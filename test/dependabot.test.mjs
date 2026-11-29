@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Guard core ADR-0089, ADR-0075 and repository baseline row B13.
+// The guard needs `package-ecosystem` as the first key of each entry.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,9 +16,11 @@ function scalar(value) {
 function dependabotGaps(text) {
   const gaps = [];
   const entries = [];
+  let items = 0;
   let entry;
   for (const raw of text.split(/\r?\n/)) {
     if (/^\s*(?:#|$)/.test(raw)) continue;
+    if (/^  - /.test(raw)) items++;
     const line = raw.replace(/\s+#.*$/, "").trimEnd();
     const start = /^  - package-ecosystem:(.*)$/.exec(line);
     if (start) {
@@ -33,6 +36,9 @@ function dependabotGaps(text) {
     if (forbidden) gaps.push(`${entry?.ecosystem || "Dependabot"}: ${forbidden[2]} is not allowed`);
   }
   if (entries.length === 0) gaps.push("Dependabot: no package-ecosystem entries");
+  if (items !== entries.length) {
+    gaps.push(`Dependabot: every updates entry must start with package-ecosystem (found ${items} items, ${entries.length} entries)`);
+  }
 
   const counts = new Map();
   for (const { ecosystem, lines } of entries) {
@@ -111,6 +117,14 @@ for (const [name, fixture, expected] of [
   ["extra schedule key", valid.replace("interval: monthly", 'interval: monthly\n      day: "monday"'), /github-actions:.*day/],
   ["duplicate npm ecosystem", valid + valid.slice(valid.indexOf("  - package-ecosystem: npm")).replace("/x", "/y"), /npm:.*found 2/],
   ["no entries", valid.replace(/updates:[\s\S]*/, "updates: []\n"), /no package-ecosystem entries/],
+  ["entry with directory first", valid + `  - directory: "/y"
+    package-ecosystem: npm
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+`, /must start with package-ecosystem/],
   ["group-by", valid.replace('patterns: ["*"]', 'patterns: ["*"]\n        group-by: dependency-name'), /github-actions: group-by/],
   ["applies-to", valid.replace('patterns: ["*"]', 'patterns: ["*"]\n        applies-to: security-updates'), /github-actions: applies-to/],
   ["two groups", valid.replace('patterns: ["*"]', 'patterns: ["*"]\n      other:\n        patterns: ["*"]'), /github-actions: groups/],
