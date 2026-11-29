@@ -85,7 +85,7 @@ common_ignored_paths=(
 # Workflows that never run on push/PR (scheduled, dispatch-only, or
 # issue/review-event) plus repository metadata: changing them cannot affect
 # any push/PR-triggered build or contract job, so none of the expensive
-# workflows may re-run for them (dependabot bumps these files weekly).
+# workflows may re-run for them (Dependabot bumps these files).
 inert_ci_paths=(
     '.github/workflows/ai-fix-requested.yml'
     '.github/workflows/bootc-secure-nightly.yml'
