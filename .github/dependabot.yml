@@ -1,15 +1,18 @@
 # Keep SHA-pinned GitHub Actions current (Dependabot updates the pin and the
 # trailing version comment together).
 #
-# Each entry has 1 group with `patterns: ["*"]`, so each entry opens at most 1
-# version-update pull request for each run (ADR-0075). The group has no
-# `applies-to`, so security updates stay 1 pull request each.
+# Version updates run monthly (frostyard core ADR-0089): each schedule holds
+# only `interval: monthly`, and each ecosystem has exactly 1 entry. Each entry
+# has 1 group with `patterns: ["*"]` and no `group-by`, so each ecosystem
+# opens at most 1 version-update pull request a month (ADR-0075). The group
+# has no `applies-to`, so security updates stay immediate and 1 pull request
+# each. test/dependabot.test.mjs checks these rules.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: "chore"
     groups:
@@ -29,7 +32,7 @@ updates:
     # caret range; those need a hand PR changing the L1 package.json (risk:high).
     versioning-strategy: lockfile-only
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: "chore"
     groups:
