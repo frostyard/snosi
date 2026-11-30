@@ -125,9 +125,9 @@ if grep -Eq '^[[:space:]]*echo' <<<"$nvpcr_module_code"; then
     exit 1
 fi
 grep -Fqx '    validate_initrd_nvpcr_masks "$initrd_root" || return 1' "$artifact_validator"
-grep -Fq 'FIXTURE_NVPCR=unmasked validate_gpt_auto_cryptsetup' "$artifact_validator"
+grep -Eq '^[[:space:]]+FIXTURE_NVPCR=unmasked validate_gpt_auto_cryptsetup 2>&1\)$' "$artifact_validator"
 grep -Fq 'has no etc/nvpcr/' "$artifact_validator"
-grep -Fq 'nvpcr_mask_negative_fixture' "$artifact_validator"
+grep -Eq '^[[:space:]]+nvpcr_mask_negative_fixture$' "$artifact_validator"
 grep -Fq -- '--nvpcr-negative-fixtures' "$root/test/bootc-secure-artifact-negative-test.sh"
 
 # systemd 261 cannot migrate its NvPCR anchor between PCR signing keys, and a

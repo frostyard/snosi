@@ -16,9 +16,10 @@ depends() {
 }
 
 install() {
-    # Dracut installs modules in sorted modules.d order, so prefix 90 runs
-    # after 11systemd-pcrextend. test/bootc-secure-artifact-test.sh checks
-    # the resulting masks in the UKI.
+    # This module masks only definitions from modules sorted before 90,
+    # such as 11systemd-pcrextend. A module sorted after 90 leaves any
+    # definition it installs unmasked. validate_initrd_nvpcr_masks in
+    # test/bootc-secure-artifact-test.sh then fails that UKI.
     local definition
     for definition in "$initdir"/usr/lib/nvpcr/*.nvpcr; do
         [[ -e "$definition" || -L "$definition" ]] || continue
