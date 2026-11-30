@@ -357,6 +357,11 @@ jobs:
         # relocation to /usr/lib/1Password must re-point (snosi#1279).
         run: ./test/1password-links-test.sh
 
+      - name: Validate LocalSend relocation and desktop file
+        # Fixture trees from the 1.18.2 and 1.19.0 deb file lists.
+        # No root, network or image build required.
+        run: ./test/localsend-relocate-test.sh
+
       - name: Validate sysext postoutput artifact naming
         # Fixture suite for the mkosi postoutput hook: versioned filenames,
         # compression extensions and manifest key/version propagation.

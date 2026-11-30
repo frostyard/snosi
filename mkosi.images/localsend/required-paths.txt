@@ -2,4 +2,6 @@
 /usr/lib/localsend_app/localsend_app
 /usr/bin/localsend
 /usr/bin/localsend_app
-/usr/share/applications/localsend_app.desktop
+# The desktop file name differs by version (1.18.2 localsend_app.desktop,
+# 1.19.0 org.localsend.localsend_app.desktop): mkosi.finalize runs
+# shared/packages/localsend/relocate.sh check, which requires exactly 1.
