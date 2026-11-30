@@ -1,0 +1,21 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+# shellcheck disable=SC1091
+source "$SRCDIR/shared/download/verified-download.sh"
+debs=$(mktemp -d)
+trap 'rm -rf "$debs"' EXIT
+verified_download t3code "$debs/t3code.deb"
+dpkg -i "$debs/t3code.deb"
+
+# The deb registers /usr/bin/t3code through /etc/alternatives. Ship a link
+# within /usr so it resolves when the extension is merged.
+mv '/opt/T3 Code (Beta)' /usr/lib/t3code
+# Keep the Electron sandbox fallback available on hosts with restricted user
+# namespaces. The deb picks its mode by probing the build host.
+chmod 4755 /usr/lib/t3code/chrome-sandbox
+ln -sfn ../lib/t3code/t3code /usr/bin/t3code
+desktop=/usr/share/applications/t3code.desktop
+sed -i 's|^Exec="/opt/T3 Code (Beta)/t3code"|Exec=/usr/bin/t3code|' "$desktop"
+grep -Fxq 'Exec=/usr/bin/t3code %U' "$desktop"
