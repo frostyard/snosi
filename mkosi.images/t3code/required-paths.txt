@@ -1,0 +1,7 @@
+/usr/bin/t3code
+/usr/lib/t3code/t3code
+/usr/lib/t3code/chrome-sandbox
+/usr/lib/t3code/resources/app.asar
+/usr/share/applications/t3code.desktop
+/usr/share/icons/hicolor/512x512/apps/t3code.png
+/usr/share/metainfo/com.t3tools.t3code.metainfo.xml

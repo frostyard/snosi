@@ -189,6 +189,16 @@ jobs:
             echo "paseo_version=$LATEST_PASEO" >> $GITHUB_OUTPUT
           fi
 
+          # Check T3 Code desktop app
+          CURRENT_T3CODE=$(jq -r '.t3code.version' "$CHECKSUMS")
+          LATEST_T3CODE=$(gh_api https://api.github.com/repos/pingdotgg/t3code/releases/latest | jq -r '.tag_name // "" | capture("^v(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version')
+          mark_failed "t3code" "${LATEST_T3CODE}"
+          if [[ -n "$LATEST_T3CODE" && "$LATEST_T3CODE" != "null" ]] && ver_gt "$LATEST_T3CODE" "$CURRENT_T3CODE"; then
+            UPDATES="${UPDATES}t3code: $CURRENT_T3CODE -> $LATEST_T3CODE\n"
+            echo "t3code_update=true" >> "$GITHUB_OUTPUT"
+            echo "t3code_version=$LATEST_T3CODE" >> "$GITHUB_OUTPUT"
+          fi
+
           # Check Pilothouse (Snosi web administration console)
           CURRENT_PH=$(jq -r '.pilothouse.version' "$CHECKSUMS")
           LATEST_PH=$(gh_api https://api.github.com/repos/frostyard/pilothouse/releases/latest | jq -r '.tag_name' | sed 's/^v//')
@@ -301,6 +311,8 @@ jobs:
           LEMONADE_VERSION: ${{ steps.check.outputs.lemonade_version }}
           PASEO_UPDATE: ${{ steps.check.outputs.paseo_update }}
           PASEO_VERSION: ${{ steps.check.outputs.paseo_version }}
+          T3CODE_UPDATE: ${{ steps.check.outputs.t3code_update }}
+          T3CODE_VERSION: ${{ steps.check.outputs.t3code_version }}
           PILOTHOUSE_UPDATE: ${{ steps.check.outputs.pilothouse_update }}
           PILOTHOUSE_VERSION: ${{ steps.check.outputs.pilothouse_version }}
           NOTESD_UPDATE: ${{ steps.check.outputs.notesd_update }}
@@ -496,6 +508,18 @@ jobs:
             SHA=$(sha256sum "$TMP" | cut -d' ' -f1)
             jq --arg u "$URL" --arg s "$SHA" --arg v "$VER" \
               '.paseo.url=$u | .paseo.sha256=$s | .paseo.version=$v' \
+              "$CHECKSUMS" > tmp.json && mv tmp.json "$CHECKSUMS"
+            rm -f "$TMP"
+          fi
+
+          if [[ "$T3CODE_UPDATE" == "true" ]]; then
+            VER="$T3CODE_VERSION"
+            URL="https://github.com/pingdotgg/t3code/releases/download/v${VER}/T3-Code-${VER}-amd64.deb"
+            TMP=$(mktemp)
+            curl -fsSL --retry 3 --max-time 300 -o "$TMP" "$URL"
+            SHA=$(sha256sum "$TMP" | cut -d' ' -f1)
+            jq --arg u "$URL" --arg s "$SHA" --arg v "$VER" \
+              '.t3code.url=$u | .t3code.sha256=$s | .t3code.version=$v' \
               "$CHECKSUMS" > tmp.json && mv tmp.json "$CHECKSUMS"
             rm -f "$TMP"
           fi

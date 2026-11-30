@@ -1,0 +1,20 @@
+[Transfer]
+Features=t3code
+Verify=true
+
+[Source]
+Type=url-file
+Path=https://repository.frostyard.org/ext/t3code/
+MatchPattern=t3code_@v_%w_%a.raw.zst \
+             t3code_@v_%w_%a.raw.xz \
+             t3code_@v_%w_%a.raw.gz \
+             t3code_@v_%w_%a.raw
+
+[Target]
+Type=regular-file
+Path=/var/lib/extensions.d/
+MatchPattern=t3code_@v_%w_%a.raw.zst \
+             t3code_@v_%w_%a.raw.xz \
+             t3code_@v_%w_%a.raw.gz \
+             t3code_@v_%w_%a.raw
+CurrentSymlink=t3code.raw

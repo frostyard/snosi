@@ -75,6 +75,7 @@ Sysexts are overlay images that extend the immutable base OS by adding files und
 | **podman** | podman | Podman, distrobox, buildah, crun, slirp4netns |
 | **porterd** | frostyard-porterd | Porter assistant daemon (`porterd`) and Lodge porter app — downloaded via `verified_download()` from frostyard/porter GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)); useful only behind lodge (porter ADR-0003), so enable `lodge` first |
 | **sunshine** | sunshine | Sunshine self-hosted game streaming host (official pinned Trixie .deb via verified_download; trixie builds only) |
+| **t3code** | t3code | T3 Code desktop app for coding agents. The sysext installs the pinned upstream amd64 deb under `/usr/lib/t3code` and is opt-in on Snow and Snowfield. |
 | **tailscale** | tailscale | Tailscale VPN client |
 | **voxtype** | voxtype | Voxtype desktop dictation (Frostyard APT package from frostyard/omarchy-apps; bundles wtype, ydotool and wl-clipboard; built against gui-base) |
 | **vscode** | code | Visual Studio Code desktop application (from packages.microsoft.com) |
