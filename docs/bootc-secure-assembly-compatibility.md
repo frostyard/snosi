@@ -485,10 +485,11 @@ postinst builds the initramfs before `disable-nvpcr.chroot`, a
 
 `36-nvpcr-mask.conf` enables the `90snosi-nvpcr-mask` dracut module. For each
 NvPCR definition in the initrd, the module links `etc/nvpcr/<name>.nvpcr`
-to `/dev/null`. The Trixie initrd has no definitions, so the module adds
-nothing. `validate_initrd_nvpcr_masks` in `test/bootc-secure-artifact-test.sh`
-rejects a UKI if its initrd has an NvPCR definition without a `/dev/null`
-mask. `build-images.yml` and `forky-publish.yml` run this check before any push.
+to `/dev/null`. dracut 106 installs no definitions, so on Trixie the module
+adds nothing. `validate_initrd_nvpcr_masks` in
+`test/bootc-secure-artifact-test.sh` rejects a UKI if its initrd has an
+NvPCR definition without a `/dev/null` mask. `build-images.yml` and
+`forky-publish.yml` run this check before any push.
 
 After merge, dispatch `forky-publish.yml` from `main`. Boot the resulting
 Forky image in the lab. Make sure `systemd-tpm2-setup-early.service` does not

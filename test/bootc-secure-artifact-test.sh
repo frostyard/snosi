@@ -6,6 +6,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ASSEMBLER="$ROOT_DIR/shared/bootc-secure/assemble-uki.sh"
 
+# On purpose, accept only a symlink whose target is exactly the absolute
+# /dev/null. A relative target or another path that resolves to /dev/null fails.
 validate_initrd_nvpcr_masks() {
     local initrd_root=$1 dir definition name mask target count=0
     local -A seen=()
