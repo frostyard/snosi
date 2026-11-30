@@ -1,8 +1,8 @@
 {
   "1password": {
-    "url": "https://downloads.1password.com/linux/debian/amd64/pool/main/1/1password/1password-8.12.46.amd64.deb",
-    "sha256": "52ebb084b4ef6f4232611f96e160a747782fc7d5011f9a51e1c1345eaf727caa",
-    "version": "8.12.46"
+    "url": "https://downloads.1password.com/linux/debian/amd64/pool/main/1/1password/1password-8.12.48.amd64.deb",
+    "sha256": "8ffb2a2d8dd074fb4fa2dca92a02e79adbd6af4c0158a00f8fea53d5b846236a",
+    "version": "8.12.48"
   },
   "bitwarden": {
     "url": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.0/oss-Bitwarden-2026.11.0-amd64.deb",
@@ -15,14 +15,14 @@
     "version": "1.15.1"
   },
   "localsend": {
-    "url": "https://github.com/localsend/localsend/releases/download/v1.18.2/LocalSend-1.18.2-linux-x86-64.deb",
-    "sha256": "cc42a4f3eacdcb25ec31f0016b1272acb003145ab30484db8965450e20c72cd2",
-    "version": "1.18.2"
+    "url": "https://github.com/localsend/localsend/releases/download/v1.19.0/LocalSend-1.19.0-linux-x86-64.deb",
+    "sha256": "f2cc2d1f8a2542799576e4c1cc61ed1f35c6a7dba2f375870e8500eab6fbfe66",
+    "version": "1.19.0"
   },
   "microsoft-edge-stable": {
-    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_158.0.4370.33-1_amd64.deb",
-    "sha256": "9bce17d2a83e104bc6751022180c732987379d78a005221d677a81fb659068cb",
-    "version": "158.0.4370.33-1"
+    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_158.0.4370.45-1_amd64.deb",
+    "sha256": "cff51a8f3f86515ac406aa0fdd59cf74bd35b4e5a497fd40fdd8df92fa34f91c",
+    "version": "158.0.4370.45-1"
   },
   "code-server": {
     "url": "https://github.com/coder/code-server/releases/download/v4.146.0/code-server_4.146.0_amd64.deb",
@@ -30,9 +30,9 @@
     "version": "4.146.0"
   },
   "coder": {
-    "url": "https://github.com/coder/coder/releases/download/v2.38.10/coder_2.38.10_linux_amd64.deb",
-    "sha256": "eafddc5ea277862c58e36039d1aa10e505ff209713d73db5226c61e4f04ec1fe",
-    "version": "2.38.10"
+    "url": "https://github.com/coder/coder/releases/download/v2.38.11/coder_2.38.11_linux_amd64.deb",
+    "sha256": "ac1f355414cd8ee1324d1b106584a7578d49fcc697f7b62716ee7d611fc392ee",
+    "version": "2.38.11"
   },
   "github-copilot": {
     "url": "https://github.com/github/app/releases/download/v1.5.0/GitHub-Copilot-linux-x64.deb",
@@ -50,14 +50,14 @@
     "version": "1.37.2+k3s1"
   },
   "lemonade": {
-    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.47.1/lemonade-server_2026.47.1-debian13_amd64.deb",
-    "sha256": "8ea5eb8bcb36b568169c0cf82ebdcb74445da5390031c156ded0e2739915736b",
-    "version": "2026.47.1"
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.48.3/lemonade-server_2026.48.3-debian13_amd64.deb",
+    "sha256": "0b20ad6771a4d597c0c651213e4cb96726e40b4aef6b98307e78380046cd78da",
+    "version": "2026.48.3"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.17.3/Paseo-0.17.3-amd64.deb",
-    "sha256": "78dadff12817aba92084c4ad412aa179ed3c9134c1a9a142525626e6ebf5604f",
-    "version": "0.17.3"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-0.18.2-amd64.deb",
+    "sha256": "dcf68f1e306b95f44159ad79684768dd1b07a1e5f699b4d51fce7cad239ac050",
+    "version": "0.18.2"
   },
   "pilothouse": {
     "url": "https://github.com/frostyard/pilothouse/releases/download/v0.10.1/frostyard-pilothouse_0.10.1_amd64.deb",
@@ -65,18 +65,18 @@
     "version": "0.10.1"
   },
   "notesd": {
-    "url": "https://github.com/frostyard/frostnotes/releases/download/v0.7.1/frostyard-notesd_0.7.1_amd64.deb",
-    "sha256": "cd5b4adb14988acef3d70237a6c8363e6e8802bb0083e6463b806ead0cbc5482",
-    "version": "0.7.1",
+    "url": "https://github.com/frostyard/frostnotes/releases/download/v0.9.0/frostyard-notesd_0.9.0_amd64.deb",
+    "sha256": "20ccddf20c81e81109d2561e0652fa67579036ba2e4b6c95da41d4d35eeab988",
+    "version": "0.9.0",
     "attestation": {
       "repository": "frostyard/frostnotes",
       "signer_workflow": ".github/workflows/release.yml"
     }
   },
   "maild": {
-    "url": "https://github.com/frostyard/frostmail/releases/download/v0.9.0/frostyard-maild_0.9.0_amd64.deb",
-    "sha256": "e7b7c0cbba0972b1b30128a0ffd03cd0c33d0d182c7206977c89688880783970",
-    "version": "0.9.0",
+    "url": "https://github.com/frostyard/frostmail/releases/download/v0.11.0/frostyard-maild_0.11.0_amd64.deb",
+    "sha256": "1f6d55260594f92ccb3d64eed636e4de6571938b0910f36a0f020837cc4c5ea5",
+    "version": "0.11.0",
     "attestation": {
       "repository": "frostyard/frostmail",
       "signer_workflow": ".github/workflows/release.yml"
@@ -92,9 +92,9 @@
     }
   },
   "porterd": {
-    "url": "https://github.com/frostyard/porter/releases/download/v0.4.0/frostyard-porterd_0.4.0_amd64.deb",
-    "sha256": "9c99adf166f88835403ea748d7b5831fbb16120b461d35dbe87ab6bd8b4bbeb5",
-    "version": "0.4.0",
+    "url": "https://github.com/frostyard/porter/releases/download/v0.4.1/frostyard-porterd_0.4.1_amd64.deb",
+    "sha256": "c854a8268e7b90b21c8aebdeff2ae23cb7f91ff729dded14320d2c8da2b43193",
+    "version": "0.4.1",
     "attestation": {
       "repository": "frostyard/porter",
       "signer_workflow": ".github/workflows/release.yml"
