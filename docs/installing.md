@@ -257,6 +257,15 @@ older local copy of the image and it reboots only after a successful switch or
 rollback. An argument other than `forky`, `trixie` or `--reboot` is a usage
 error, and so is `--reboot` without a stream.
 
+If bootc fails while it stages the image (for example with an
+`Input/output error` after kernel `fs-verity ... FILE CORRUPTED` lines,
+[#1130](https://github.com/frostyard/snosi/issues/1130)), `snosi-stream`
+reads `bootc status` again and says what it found. When nothing was staged,
+the machine still follows its old image and you can run the same command
+again; `journalctl -k -g fs-verity` shows the kernel side. When a
+download-only deployment was left staged, it names
+`bootc-update-stage.service` as the repair.
+
 If `snosi-stream` is not on your image yet, do the same by hand. Pull the
 image with Podman under the strict update policy first, then switch from local
 storage, as `bootc-update-stage` does: a direct `bootc switch` from the

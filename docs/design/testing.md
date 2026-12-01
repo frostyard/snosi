@@ -136,7 +136,13 @@ mode, a target that is already followed (unlocked: exit 0; locked: exit 1 with
 queued rollback that appears under the lock (the re-read decides again), the
 exact argv order of the strict-policy pull and the local-tag check, the locked
 staging with its digest and `downloadOnly` checks, the rollback branch, a
-failed pull or switch, and a held `update-stage.lock`. It also pins the
+failed pull or switch, and a held `update-stage.lock`. A failed `bootc switch`
+reads `bootc status` again and exits 1 with no retry, no unlock and no reboot
+([#1386](https://github.com/frostyard/snosi/issues/1386)): with nothing staged
+it names the followed reference and says a retry is safe; with a download-only
+deployment staged it names `bootc-update-stage.service` as the repair; with an
+unlocked deployment staged it says this run did not stage it; and when the
+status read fails it says the state is unknown. It also pins the
 command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
 every pull, no `--policy` and no `POLICY:-`.
 `test/ghostty-terminfo-test.sh` checks that base compiles the shipped

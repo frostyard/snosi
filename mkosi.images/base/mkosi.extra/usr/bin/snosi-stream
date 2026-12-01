@@ -16,7 +16,7 @@
 #   * it stages LOCKED, checks the staged digest, and unlocks only then, so a
 #     deployment staged from a tag that moved never applies.
 # A failing step stops the script: nothing falls back to an older local copy
-# and nothing is staged.
+# and the command does not reboot.
 set -euo pipefail
 
 # The strict signature policy this command enforces on its own pull. A literal
@@ -210,6 +210,12 @@ refuse_queued_rollback() {
     exit 1
 }
 
+print_locked_guidance() { # ref digest
+    local ref=$1 digest=$2
+    echo "snosi-stream: the deployment staged for $ref ($digest) is download-only, so it will not apply." >&2
+    echo "snosi-stream: run 'sudo systemctl start bootc-update-stage.service' to verify and unlock it, then 'sudo snosi-stream' to check." >&2
+}
+
 report_already_follows() {
     local staged_digest staged_locked
     staged_digest=$(jq -r '.status.staged.image.imageDigest // empty' <<<"$status")
@@ -221,8 +227,7 @@ report_already_follows() {
     # The stager's already-staged branch verifies the digest of the deployment
     # it finds and unlocks it, so starting it is the supported repair.
     if [[ -n $staged_digest && $staged_locked == true ]]; then
-        echo "snosi-stream: the deployment staged for $target ($staged_digest) is download-only, so it will not apply." >&2
-        echo "snosi-stream: run 'sudo systemctl start bootc-update-stage.service' to verify and unlock it, then 'sudo snosi-stream' to check." >&2
+        print_locked_guidance "$target" "$staged_digest"
         exit 1
     fi
     echo "This machine already follows $target; nothing to switch."
@@ -232,6 +237,37 @@ report_already_follows() {
         echo "A deployment is staged and applies at the next reboot."
     fi
     exit 0
+}
+
+# A bootc error (such as the EIO in frostyard/snosi#1130) does not say what
+# is staged. Read the state under the lock; never retry the switch here.
+report_failed_switch() { # rc
+    local rc=$1 after_switch has_staged current ref digest
+    echo "snosi-stream: bootc could not stage $target (bootc switch exited $rc)." >&2
+    if ! after_switch=$(bootc status --format json) ||
+            ! jq -e . >/dev/null 2>&1 <<<"$after_switch" ||
+            ! has_staged=$(jq -r '(.status.staged // {}) | type == "object" and length > 0' \
+                2>/dev/null <<<"$after_switch"); then
+        echo "snosi-stream: 'bootc status' failed after the switch, so the staged state is unknown. Run 'sudo snosi-stream' to check before you retry." >&2
+        exit 1
+    fi
+
+    if [[ $has_staged == false ]]; then
+        current=$(jq -r '.spec.image.image // empty' 2>/dev/null <<<"$after_switch") || current=''
+        echo "snosi-stream: nothing was staged; this machine still follows ${current:-$image}." >&2
+        echo "snosi-stream: a retry is safe: run 'sudo snosi-stream $STREAM' again." >&2
+        echo "snosi-stream: 'journalctl -k -g fs-verity' shows the kernel side of a read error." >&2
+        exit 1
+    fi
+
+    ref=$(jq -r '.status.staged.image.image.image // empty' 2>/dev/null <<<"$after_switch") || ref=''
+    digest=$(jq -r '.status.staged.image.imageDigest // empty' 2>/dev/null <<<"$after_switch") || digest=''
+    if jq -e '.status.staged.downloadOnly == true' >/dev/null 2>&1 <<<"$after_switch"; then
+        print_locked_guidance "${ref:-$target}" "${digest:-none}"
+    else
+        echo "snosi-stream: a deployment is staged (${ref:-$target} ${digest:-none}) that this run did not stage; it is not download-only and applies at the next reboot. Run 'sudo snosi-stream' to see it." >&2
+    fi
+    exit 1
 }
 
 if already_follows; then
@@ -321,7 +357,11 @@ else
     # then. A deployment staged from a tag that moved stays locked and never
     # boots, so a wrong deployment can be staged but not applied.
     echo "Staging $target ($pulled), locked until verified."
-    bootc switch --quiet --download-only --transport containers-storage "$target"
+    switch_rc=0
+    bootc switch --quiet --download-only --transport containers-storage "$target" || switch_rc=$?
+    if [[ $switch_rc -ne 0 ]]; then
+        report_failed_switch "$switch_rc"
+    fi
 
     # Verify bootc staged the image the strict policy accepted AND left the
     # deployment locked. Both failure modes have been observed to be silent
