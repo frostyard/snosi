@@ -15,7 +15,11 @@ failures=0
 
 run_case() {
     local name=$1 expected_status=$2 expected_output=${3:-} forbidden_output=${4:-}
-    local fixture="$work/case-$((test_number + 1))" output status
+    # A case may name its fixture so the path is deterministic; the plain
+    # directory case needs a path that literally contains the success marker
+    # word, as a random mktemp path may also do (snosi CI case 9 flake).
+    local fixture="$work/${CASE_FIXTURE:-case-$((test_number + 1))}" output status
+    CASE_FIXTURE=
 
     mkdir -p "$fixture"
     CASE_ROOT=$fixture
@@ -138,13 +142,14 @@ CASE_SETUP=setup_user_lib_symlink
 run_case "symlink at the unread directory path fails" 1 "shared/example/tree/usr/lib/user-tmpfiles.d: systemd-tmpfiles --user never reads"
 
 CASE_SETUP=setup_plain_directory
-run_case "plain directory fails without OK" 2 "guard root is not a Git work tree" "OK"
+CASE_FIXTURE=plain-directory-with-OK
+run_case "plain directory fails without OK" 2 "guard root is not a Git work tree" "check-user-tmpfiles-guard: OK"
 
 CASE_SETUP=setup_git_list_failure
-run_case "failed git ls-files fails without OK" 2 "cannot list tracked paths" "OK"
+run_case "failed git ls-files fails without OK" 2 "cannot list tracked paths" "check-user-tmpfiles-guard: OK"
 
 CASE_SETUP=setup_moved_rule
-run_case "moving the exact retired rule to usr/share fails" 1 "user tmpfiles rule names .config/containers" "OK"
+run_case "moving the exact retired rule to usr/share fails" 1 "user tmpfiles rule names .config/containers" "check-user-tmpfiles-guard: OK"
 
 # No override: the guard must find the real repository from its own path,
 # even when called from another working directory.
