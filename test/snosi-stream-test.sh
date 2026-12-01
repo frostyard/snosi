@@ -6,8 +6,8 @@
 # The command switches a bootc machine between the 2 streams of its product
 # with the stager's own guarantees: a podman pull under the strict update
 # policy in immutable /usr, the stager's run lock, and staging that is verified
-# while locked and only then unlocked. Every failure must stop the command
-# before it stages, and no failure may reboot.
+# while locked and only then unlocked. Every failure must stop the command,
+# and no failure may reboot.
 #
 # PATH stubs for `bootc`, `podman` and `systemctl` record their full argv (1
 # call per line) and serve fixture `bootc status --format json` documents, so
@@ -57,6 +57,11 @@ status)
         echo 'error: failed to connect to the booted system' >&2
         exit 1
     fi
+    if [[ ${FAIL_BOOTC_STATUS_AFTER_SWITCH:-0} == 1 ]] &&
+            grep -q '^switch ' "$FIXTURE_STATE/bootc-calls"; then
+        echo 'error: failed to read status after the switch' >&2
+        exit 1
+    fi
     # The status follows the calls made so far, so a switch or an upgrade
     # changes what the next read reports. A fixture may also answer the reads
     # made AFTER the first one and before any staging: that is the snapshot
@@ -79,7 +84,7 @@ status)
 switch | upgrade)
     if [[ ${FAIL_BOOTC_STEP:-none} == "$1" ]]; then
         echo "error: $1 failed" >&2
-        exit 1
+        exit "${FAIL_BOOTC_RC:-1}"
     fi
     ;;
 rollback)
@@ -270,6 +275,14 @@ check_no_call() { # log needle description
 check_stdout_not() { # needle description
     if grep -Fq -- "$1" "$work/output"; then
         fail "$2 (stdout: $(<"$work/output"))"
+    else
+        pass "$2"
+    fi
+}
+
+check_stderr_not() { # needle description
+    if grep -Fq -- "$1" "$work/error"; then
+        fail "$2 (stderr: $(<"$work/error"))"
     else
         pass "$2"
     fi
@@ -669,6 +682,57 @@ env_extra=(FAIL_BOOTC_STEP=switch)
 stream_run forky --reboot
 check_rc 1 "a failed bootc switch fails the command"
 check_no_reboot "a failed bootc switch does not reboot, even with --reboot"
+
+# --- a failed switch (frostyard/snosi#1386) ---
+
+new_work
+env_extra=(FAIL_BOOTC_STEP=switch FAIL_BOOTC_RC=5)
+stream_run forky --reboot
+check_rc 1 "a failed switch with nothing staged exits 1"
+check_stderr "bootc could not stage $TARGET_FORKY (bootc switch exited 5)" \
+    "a failed switch with nothing staged names the target and bootc exit code"
+check_stderr 'nothing was staged' "a failed switch with nothing staged reports no stage"
+check_stderr "still follows $TARGET_TRIXIE" "a failed switch with nothing staged names the current image"
+check_stderr 'a retry is safe' "a failed switch with nothing staged advises a retry"
+check_stderr 'journalctl -k -g fs-verity' "a failed switch with nothing staged names the kernel log command"
+check_stderr_not 'download-only' "a failed switch with nothing staged gives no locked guidance"
+check_no_reboot "a failed switch with nothing staged does not reboot"
+check_stage_calls "a failed switch with nothing staged makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
+
+new_work
+status "$TARGET_FORKY" "$manifest" true '' '' false >"$work/state/status-locked"
+env_extra=(FAIL_BOOTC_STEP=switch)
+stream_run forky --reboot
+check_rc 1 "a failed switch with a locked deployment exits 1"
+check_stderr 'bootc could not stage' "a failed switch with a locked deployment reports the switch failure"
+check_stderr 'is download-only, so it will not apply' "a failed switch with a locked deployment says it will not apply"
+check_stderr 'bootc-update-stage.service' "a failed switch with a locked deployment names the stager"
+check_stderr_not 'a retry is safe' "a failed switch with a locked deployment does not advise a retry"
+check_no_reboot "a failed switch with a locked deployment does not reboot"
+check_stage_calls "a failed switch with a locked deployment makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
+
+new_work
+env_extra=(FAIL_BOOTC_STEP=switch FAIL_BOOTC_STATUS_AFTER_SWITCH=1)
+stream_run forky --reboot
+check_rc 1 "a failed switch with a failed status read exits 1"
+check_stderr 'staged state is unknown' "a failed switch with a failed status read reports unknown state"
+check_stderr_not 'a retry is safe' "a failed switch with a failed status read does not advise a retry"
+check_no_reboot "a failed switch with a failed status read does not reboot"
+check_stage_calls "a failed switch with a failed status read makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
+
+new_work
+status "$TARGET_TRIXIE" "$manifest" false '' '' false >"$work/state/status-locked"
+env_extra=(FAIL_BOOTC_STEP=switch)
+stream_run forky --reboot
+check_rc 1 "a failed switch with an unlocked deployment exits 1"
+check_stderr 'that this run did not stage' "a failed switch with an unlocked deployment reports a prior stage"
+check_stderr_not 'a retry is safe' "a failed switch with an unlocked deployment does not advise a retry"
+check_no_reboot "a failed switch with an unlocked deployment does not reboot"
+check_stage_calls "a failed switch with an unlocked deployment makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
 
 # --- the rollback branch ----------------------------------------------------
 
