@@ -60,9 +60,9 @@
     "version": "0.18.2"
   },
   "pilothouse": {
-    "url": "https://github.com/frostyard/pilothouse/releases/download/v0.10.1/frostyard-pilothouse_0.10.1_amd64.deb",
-    "sha256": "69af77769de1fc8ab8bd695d7dcbd0b63285616b1d728f3fdb7718e7f805a0cf",
-    "version": "0.10.1"
+    "url": "https://github.com/frostyard/pilothouse/releases/download/v0.10.2/frostyard-pilothouse_0.10.2_amd64.deb",
+    "sha256": "f8c17c381c35e54e82e24981d4f032985c26d01e6dce60ae0770fab4c42e3d73",
+    "version": "0.10.2"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.9.0/frostyard-notesd_0.9.0_amd64.deb",
@@ -83,9 +83,9 @@
     }
   },
   "lodge": {
-    "url": "https://github.com/frostyard/lodge/releases/download/v0.6.1/frostyard-lodge_0.6.1_amd64.deb",
-    "sha256": "5f82367ef9fc7793650b6e07ffaff8a9c1342e03b39a4b8fbc11ef3d7b6c804d",
-    "version": "0.6.1",
+    "url": "https://github.com/frostyard/lodge/releases/download/v0.7.0/frostyard-lodge_0.7.0_amd64.deb",
+    "sha256": "d40f096115d92073d9e325432d8f23b418afdcbee0b8446a655135dff229031b",
+    "version": "0.7.0",
     "attestation": {
       "repository": "frostyard/lodge",
       "signer_workflow": ".github/workflows/release.yml"
