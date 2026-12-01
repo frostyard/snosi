@@ -70,6 +70,7 @@ Sysexts are overlay images that extend the immutable base OS by adding files und
 | **nix** | nix-setup-systemd | Nix package manager with systemd integration |
 | **notesd** | frostyard-notesd | Frostnotes notes daemon (`notesd`, `notesctl`) and Lodge notes app — downloaded via `verified_download()` from frostyard/frostnotes GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)) |
 | **obsidian** | obsidian | Obsidian desktop app (pinned upstream .deb via verified_download, relocated from /opt; built against gui-base) |
+| **openbot** | openbot | OpenBot desktop workspace for AI agents. The build extracts the pinned x86-64 AppImage under `/usr/lib/openbot`. Opt-in on Snow and Snowfield. [PolyForm Noncommercial license](https://github.com/nightly-labs/openbot/blob/v0.81.3/LICENSE). |
 | **paseo** | paseo | Paseo coding agent workspace desktop app (pinned .deb via verified_download from getpaseo/paseo GitHub releases, relocated from /opt) |
 | **pilothouse** | frostyard-pilothouse | Pilothouse web administration with capability-gated Updex/container backends (web UI + root broker) — downloaded via `verified_download()` from frostyard/pilothouse GitHub releases |
 | **podman** | podman | Podman, distrobox, buildah, crun, slirp4netns |

@@ -1,0 +1,44 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+# shellcheck disable=SC1091
+source "$SRCDIR/shared/download/verified-download.sh"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+verified_download openbot "$work/openbot.AppImage"
+version=$(jq -er '.openbot.version' "$SRCDIR/shared/download/sysext-checksums.json")
+chmod +x openbot.AppImage
+./openbot.AppImage --appimage-extract > /dev/null
+
+# Package the AppDir as a local deb so the normal manifest and sysupdate
+# filename both derive from the pinned OpenBot version.
+pkg="$work/pkg"
+mkdir -p "$pkg"/{DEBIAN,usr/bin,usr/lib}
+app="$pkg/usr/lib/openbot"
+mv squashfs-root "$app"
+desktop="$app/openbot.desktop"
+grep -Fxq "X-AppImage-Version=$version" "$desktop"
+grep -Fxq 'Exec=AppRun %U' "$desktop"
+sed -i 's|^Exec=AppRun %U$|Exec=/usr/bin/openbot %U|' "$desktop"
+install -Dm644 "$desktop" "$pkg/usr/share/applications/openbot.desktop"
+install -Dm644 "$app/openbot.png" "$pkg/usr/share/pixmaps/openbot.png"
+
+# Launch Electron with its normal user-namespace sandbox. AppRun is for
+# portable installs and can append --no-sandbox. The distribution supplies
+# the desktop libraries that AppRun would add to LD_LIBRARY_PATH.
+ln -s ../lib/openbot/openbot "$pkg/usr/bin/openbot"
+rm -rf "${app:?}/usr"
+rm -f "$desktop" "$app/AppRun" "$app/openbot.png" "$app/.DirIcon"
+
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: openbot
+Version: $version
+Architecture: amd64
+Maintainer: Frostyard <noreply@frostyard.org>
+Homepage: https://github.com/nightly-labs/openbot
+Description: Local-first desktop workspace for AI agents
+CONTROL
+dpkg-deb --build --root-owner-group -Znone "$pkg" openbot.deb
+dpkg -i openbot.deb

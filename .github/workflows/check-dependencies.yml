@@ -189,6 +189,16 @@ jobs:
             echo "paseo_version=$LATEST_PASEO" >> $GITHUB_OUTPUT
           fi
 
+          # Check OpenBot desktop app
+          CURRENT_OPENBOT=$(jq -r '.openbot.version' "$CHECKSUMS")
+          LATEST_OPENBOT=$(gh_api https://api.github.com/repos/nightly-labs/openbot/releases/latest | jq -r '.tag_name // "" | capture("^v(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version')
+          mark_failed "openbot" "${LATEST_OPENBOT}"
+          if [[ -n "$LATEST_OPENBOT" && "$LATEST_OPENBOT" != "null" ]] && ver_gt "$LATEST_OPENBOT" "$CURRENT_OPENBOT"; then
+            UPDATES="${UPDATES}openbot: $CURRENT_OPENBOT -> $LATEST_OPENBOT\n"
+            echo "openbot_update=true" >> "$GITHUB_OUTPUT"
+            echo "openbot_version=$LATEST_OPENBOT" >> "$GITHUB_OUTPUT"
+          fi
+
           # Check T3 Code desktop app
           CURRENT_T3CODE=$(jq -r '.t3code.version' "$CHECKSUMS")
           LATEST_T3CODE=$(gh_api https://api.github.com/repos/pingdotgg/t3code/releases/latest | jq -r '.tag_name // "" | capture("^v(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version')
@@ -311,6 +321,8 @@ jobs:
           LEMONADE_VERSION: ${{ steps.check.outputs.lemonade_version }}
           PASEO_UPDATE: ${{ steps.check.outputs.paseo_update }}
           PASEO_VERSION: ${{ steps.check.outputs.paseo_version }}
+          OPENBOT_UPDATE: ${{ steps.check.outputs.openbot_update }}
+          OPENBOT_VERSION: ${{ steps.check.outputs.openbot_version }}
           T3CODE_UPDATE: ${{ steps.check.outputs.t3code_update }}
           T3CODE_VERSION: ${{ steps.check.outputs.t3code_version }}
           PILOTHOUSE_UPDATE: ${{ steps.check.outputs.pilothouse_update }}
@@ -510,6 +522,17 @@ jobs:
               '.paseo.url=$u | .paseo.sha256=$s | .paseo.version=$v' \
               "$CHECKSUMS" > tmp.json && mv tmp.json "$CHECKSUMS"
             rm -f "$TMP"
+          fi
+
+          if [[ "$OPENBOT_UPDATE" == "true" ]]; then
+            VER="$OPENBOT_VERSION"
+            ASSET="OpenBot-${VER}-x86_64.AppImage"
+            RELEASE_URL="https://github.com/nightly-labs/openbot/releases/download/v${VER}"
+            SHA=$(curl -fsSL --retry 3 --max-time 120 "$RELEASE_URL/SHA256SUMS-linux.txt" | awk -v asset="$ASSET" '$2 == asset {print $1}')
+            [[ "$SHA" =~ ^[0-9a-f]{64}$ ]]
+            jq --arg u "$RELEASE_URL/$ASSET" --arg s "$SHA" --arg v "$VER" \
+              '.openbot.url=$u | .openbot.sha256=$s | .openbot.version=$v' \
+              "$CHECKSUMS" > tmp.json && mv tmp.json "$CHECKSUMS"
           fi
 
           if [[ "$T3CODE_UPDATE" == "true" ]]; then

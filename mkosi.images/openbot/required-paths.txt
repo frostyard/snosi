@@ -1,0 +1,6 @@
+/usr/bin/openbot
+/usr/lib/openbot/openbot
+/usr/lib/openbot/resources/app.asar
+/usr/lib/openbot/chrome_crashpad_handler
+/usr/share/applications/openbot.desktop
+/usr/share/pixmaps/openbot.png
