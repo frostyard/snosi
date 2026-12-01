@@ -2,15 +2,22 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Fixture for the zram generator policy step (frostyard/snosi#1400).
 #
-# The runner also configures packages.microsoft.com, and a 403 there made the
-# step's plain `apt-get update` exit 100 before test/zram-policy-test.py ran.
-# This test executes the real validate.yml step against a fixture APT source
-# tree: Ubuntu archive and security sources are present, and the Microsoft
-# source answers 403. It asserts that the scoped install succeeds, that only
-# the signed Ubuntu stanzas reach apt, and that the policy test is reached.
-# A second run makes the selected Ubuntu source fail, proving setup still
-# fails when the sources that remain are broken.
-# No root, network, image build or real apt/dpkg.
+# The GitHub Ubuntu runner (ubuntu-26.04) also configures third-party sources
+# such as packages.microsoft.com, and a 403 there made the step's plain
+# `apt-get update` exit 100 before test/zram-policy-test.py ran. GitHub's
+# configure-apt-sources.sh puts the signed Ubuntu archive/updates/backports
+# and security stanzas in /etc/apt/sources.list.d/ubuntu.sources, with the
+# mirrorlist as mirror+file:/etc/apt/apt-mirrors.txt.
+#
+# This test executes the real validate.yml step against a fixture APT tree
+# shaped like that runner: the Microsoft fragment answers 403, and the
+# Ubuntu file is available. It asserts that the install succeeds, that apt
+# is given the runner's own signed Ubuntu file as its only source part for
+# both calls, that a real apt readback selects the Ubuntu suites only, that
+# apt's default `_apt` sandbox stays enabled, and that the policy test is
+# reached. A second run makes the selected Ubuntu source fail, proving setup
+# still fails when the remaining source is broken. No root, network, image
+# build or real package installation.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,26 +48,37 @@ if [[ ! -f $HELPER ]]; then
     echo "not ok - $HELPER is missing" >&2
     exit 1
 fi
+if ! command -v apt-get >/dev/null 2>&1; then
+    echo 'not ok - apt-get is needed for the source-selection readback' >&2
+    exit 1
+fi
 
 extract_run_step "$VALIDATE" "Test zram generator policy" "$work/step.sh" || {
     echo "not ok - the zram policy step is missing from validate.yml" >&2
     exit 1
 }
 
-# Fixture runner APT tree: the Microsoft source would answer 403, and the
-# Ubuntu archive plus security sources are signed and available.
+# Fixture runner APT tree, following actions/runner-images
+# configure-apt-sources.sh: ubuntu.sources uses the mirrorlist indirection and
+# carries the security suite and Signed-By; the Microsoft fragment is present
+# and would answer 403.
 host_apt="$work/host-apt"
 mkdir -p "$host_apt/sources.list.d"
 : >"$host_apt/sources.list"
-cat >"$host_apt/sources.list.d/ubuntu.sources" <<'EOF'
+cat >"$host_apt/apt-mirrors.txt" <<'EOF'
+http://azure.archive.ubuntu.com/ubuntu/	priority:1
+https://security.ubuntu.com/ubuntu/	priority:3
+EOF
+ubuntu_sources="$host_apt/sources.list.d/ubuntu.sources"
+cat >"$ubuntu_sources" <<EOF
 Types: deb
-URIs: http://azure.archive.ubuntu.com/ubuntu/
-Suites: resolute resolute-updates
+URIs: mirror+file:$host_apt/apt-mirrors.txt
+Suites: resolute resolute-updates resolute-backports
 Components: main universe restricted multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 
 Types: deb
-URIs: http://security.ubuntu.com/ubuntu/
+URIs: mirror+file:$host_apt/apt-mirrors.txt
 Suites: resolute-security
 Components: main universe restricted multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
@@ -90,8 +108,7 @@ set -u
 printf '%s\n' "$*" >>"${APT_LOG:?}"
 
 # Without per-invocation scoping apt reads the runner's own configuration,
-# which includes the Microsoft source. With it, only the helper's temp tree
-# is read. Either way, collect exactly what apt would consult.
+# which includes the Microsoft fragment. Collect exactly what apt consults.
 parts="${SNOSI_APT_SOURCE_ROOT:?}/sources.list.d"
 list="${SNOSI_APT_SOURCE_ROOT:?}/sources.list"
 prev=
@@ -107,8 +124,10 @@ done
 
 mkdir -p "${APT_SELECTED:?}"
 : >"$APT_SELECTED/all"
+: >"$APT_SELECTED/links"
 for file in "$list" "$parts"/*; do
     [[ -f "$file" ]] || continue
+    printf '%s\n' "$(readlink -f "$file")" >>"$APT_SELECTED/links"
     printf '# %s\n' "$file" >>"$APT_SELECTED/all"
     cat "$file" >>"$APT_SELECTED/all"
 done
@@ -117,25 +136,23 @@ if grep -Fq packages.microsoft.com "$APT_SELECTED/all"; then
     echo 'E: The repository https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease returned HTTP 403' >&2
     exit 100
 fi
-if ! grep -Fq security.ubuntu.com "$APT_SELECTED/all"; then
-    echo 'E: the selected sources carry no Ubuntu security source' >&2
-    exit 100
-fi
 if [[ ${FAKE_UBUNTU_FAIL:-0} == 1 ]]; then
     echo 'E: The repository http://azure.archive.ubuntu.com/ubuntu resolute InRelease returned HTTP 403' >&2
     exit 100
 fi
 
 case " $* " in
-*' update '*) printf 'Hit:1 http://azure.archive.ubuntu.com/ubuntu resolute InRelease\n' ;;
-*' install '*) printf 'Setting up systemd-zram-generator\n' ;;
+# Real apt readback: print the targets the scoped options select, with no
+# network access, root or package change.
+*' update '*) exec /usr/bin/apt-get update --print-uris "${@:2}" ;;
+*' install '*) printf 'Setting up systemd-zram-generator (fixture)\n' ;;
+*) exit 2 ;;
 esac
-exit 0
 EOF
 chmod +x "$stub"/*
 
-run_step() { # log selected reached
-    local log=$1 selected=$2 reached=$3
+run_step() { # log selected reached out
+    local log=$1 selected=$2 reached=$3 out=$4
     (
         cd "$ROOT_DIR"
         PATH="$stub:$PATH" \
@@ -145,39 +162,68 @@ run_step() { # log selected reached
             APT_SELECTED="$selected" \
             ZRAM_REACHED="$reached" \
             bash -eo pipefail "$work/step.sh"
-    )
+    ) >"$out" 2>&1
 }
 
-# 1. Ubuntu sources available, Microsoft source answers 403: the scoped step
-#    must succeed, install the package, and reach the policy test.
-if run_step "$work/apt-fixed.log" "$work/selected-fixed" "$work/reached-fixed" \
-    >"$work/fixed.out" 2>&1; then
+# 1. Ubuntu sources available, Microsoft fragment answers 403: the scoped
+#    step must succeed, install the package, and reach the policy test.
+if run_step "$work/apt-fixed.log" "$work/selected-fixed" "$work/reached-fixed" "$work/fixed.out"; then
     pass 'the zram step succeeds when a third-party source would answer 403'
 else
     fail 'the zram step succeeds when a third-party source would answer 403'
     sed 's/^/  /' "$work/fixed.out" >&2
 fi
 
-if grep -Fq 'update' "$work/apt-fixed.log" 2>/dev/null &&
-    grep -Fq 'install -y' "$work/apt-fixed.log" 2>/dev/null &&
-    grep -Fq 'systemd-zram-generator' "$work/apt-fixed.log" 2>/dev/null; then
-    pass 'apt refreshed metadata and installed systemd-zram-generator'
+if grep -Fq 'update --error-on=any' "$work/apt-fixed.log" 2>/dev/null &&
+    grep -Eq 'install -y .*systemd-zram-generator' "$work/apt-fixed.log" 2>/dev/null; then
+    pass 'apt refreshed metadata with --error-on=any and installed systemd-zram-generator'
 else
-    fail 'apt refreshed metadata and installed systemd-zram-generator'
+    fail 'apt refreshed metadata with --error-on=any and installed systemd-zram-generator'
 fi
 
-if grep -Fq 'security.ubuntu.com' "$work/selected-fixed/all" 2>/dev/null &&
-    grep -Fq 'azure.archive.ubuntu.com' "$work/selected-fixed/all" 2>/dev/null &&
-    grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' "$work/selected-fixed/all" 2>/dev/null; then
-    pass 'the install keeps the signed Ubuntu mirror and security sources'
+# Both calls must disable source fragments the same way and name the runner's
+# file; a call that keeps the default fragments would re-read Microsoft.
+if [[ $(wc -l <"$work/apt-fixed.log" 2>/dev/null || echo 0) -eq 2 ]] &&
+    ! grep -Fq 'packages.microsoft.com' "$work/apt-fixed.log" 2>/dev/null &&
+    [[ $(grep -Fc 'Dir::Etc::SourceList=/dev/null' "$work/apt-fixed.log" 2>/dev/null || true) -eq 2 ]] &&
+    [[ $(grep -Fc 'Dir::Etc::SourceParts=' "$work/apt-fixed.log" 2>/dev/null || true) -eq 2 ]]; then
+    pass 'both apt calls disable source fragments and use one scoped source part'
 else
-    fail 'the install keeps the signed Ubuntu mirror and security sources'
+    fail 'both apt calls disable source fragments and use one scoped source part'
 fi
 
-if ! grep -Fq 'packages.microsoft.com' "$work/selected-fixed/all" 2>/dev/null; then
-    pass 'the Microsoft source is excluded from the refresh and the install'
+if [[ $(cat "$work/selected-fixed/links" 2>/dev/null) == "$ubuntu_sources" ]]; then
+    pass 'the scope exposes only the runner ubuntu.sources file, unparsed'
 else
-    fail 'the Microsoft source is excluded from the refresh and the install'
+    fail 'the scope exposes only the runner ubuntu.sources file, unparsed'
+fi
+
+if grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' "$work/selected-fixed/all" 2>/dev/null &&
+    grep -Fq 'resolute-security' "$work/selected-fixed/all" 2>/dev/null &&
+    grep -Fq "mirror+file:$host_apt/apt-mirrors.txt" "$work/selected-fixed/all" 2>/dev/null; then
+    pass 'the signed Ubuntu file keeps its security suite and runner mirrorlist'
+else
+    fail 'the signed Ubuntu file keeps its security suite and runner mirrorlist'
+fi
+
+# A real apt readback of the scoped options: the Ubuntu suites and mirrorlist
+# indirection, and no Microsoft target.
+if grep -Fq 'mirror+file:' "$work/fixed.out" 2>/dev/null &&
+    grep -Fq 'resolute-security' "$work/fixed.out" 2>/dev/null &&
+    ! grep -Fq 'packages.microsoft.com' "$work/fixed.out" 2>/dev/null; then
+    pass 'a real apt readback selects the Ubuntu suites and no Microsoft target'
+else
+    fail 'a real apt readback selects the Ubuntu suites and no Microsoft target'
+    sed 's/^/  /' "$work/fixed.out" >&2
+fi
+
+# The helper must not disable apt's unprivileged download user.
+sandbox=$(apt-config dump APT::Sandbox::User 2>/dev/null || true)
+if ! grep -Fq 'APT::Sandbox::User' "$work/apt-fixed.log" 2>/dev/null &&
+    [[ $sandbox == 'APT::Sandbox::User "_apt";' ]]; then
+    pass 'apt keeps its default _apt download sandbox'
+else
+    fail 'apt keeps its default _apt download sandbox'
 fi
 
 if [[ -f "$work/reached-fixed" ]]; then
@@ -188,8 +234,7 @@ fi
 
 # 2. The selected Ubuntu source itself fails: the step must fail, and the
 #    policy test must not run on a machine without the package.
-if FAKE_UBUNTU_FAIL=1 run_step "$work/apt-fail.log" "$work/selected-fail" "$work/reached-fail" \
-    >"$work/fail.out" 2>&1; then
+if FAKE_UBUNTU_FAIL=1 run_step "$work/apt-fail.log" "$work/selected-fail" "$work/reached-fail" "$work/fail.out"; then
     fail 'a failing selected Ubuntu source still fails the zram step'
 else
     pass 'a failing selected Ubuntu source still fails the zram step'
