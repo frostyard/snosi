@@ -21,7 +21,7 @@ assert_absent() {
     if [[ ! -e "$path" ]]; then pass "$description"; else fail "$description ($path remains)"; fi
 }
 
-mkdir -p "$work/bin"
+mkdir -p "$work/bin" "$work/fail-tee"
 cat >"$work/bin/mkosi" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$STUB_LOG"
@@ -39,28 +39,67 @@ if [[ -e "$STUB_OUTPUT/partial" ]]; then
     echo 'partial output leaked into the retry' >&2
     exit 99
 fi
+
+summary='E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?'
+mkosi_exit='‣ [base] "apt-get install ..." returned non-zero exit code 100.'
+archive_reset='E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]'
+archive_broken='E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000020:system library::Broken pipe  - openssl (32: Broken pipe) [IP: 1.2.3.4 443]'
+emit_retryable() {
+    local archive=$1
+    touch "$STUB_OUTPUT/partial"
+    echo "$archive" >&2
+    echo "$summary" >&2
+    echo "$mkosi_exit" >&2
+}
+emit_bad_failure() {
+    touch "$STUB_OUTPUT/partial"
+    echo "$1" >&2
+    echo "$summary" >&2
+    echo "$mkosi_exit" >&2
+}
+
 case "$STUB_MODE" in
     success) touch "$STUB_OUTPUT/final"; exit 0 ;;
     reset|broken)
         if (( count == 1 )); then
-            touch "$STUB_OUTPUT/partial"
-            if [[ "$STUB_MODE" == reset ]]; then
-                echo 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]' >&2
-            else
-                echo 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000020:system library::Broken pipe  - openssl (32: Broken pipe) [IP: 1.2.3.4 443]' >&2
-            fi
-            echo 'E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?' >&2
+            if [[ "$STUB_MODE" == reset ]]; then emit_retryable "$archive_reset"; else emit_retryable "$archive_broken"; fi
             exit 100
         fi
         touch "$STUB_OUTPUT/final"; exit 0 ;;
     reset-twice)
-        touch "$STUB_OUTPUT/partial"
-        echo 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  Connection reset by peer' >&2
-        echo 'E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?' >&2
+        emit_retryable "$archive_reset"
         exit 100 ;;
+    missing-summary)
+        touch "$STUB_OUTPUT/partial"
+        echo "$archive_reset" >&2
+        echo "$mkosi_exit" >&2
+        exit 100 ;;
+    later-fatal)
+        emit_retryable "$archive_reset"
+        echo 'E: A later unrelated fatal error' >&2
+        exit 100 ;;
+    summary-first)
+        touch "$STUB_OUTPUT/partial"
+        echo "$summary" >&2
+        echo "$archive_reset" >&2
+        echo "$mkosi_exit" >&2
+        exit 100 ;;
+    non-archive-host)
+        emit_bad_failure 'E: Failed to fetch https://deb.debian.org.evil/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]'
+        exit 100 ;;
+    non-archive-path)
+        emit_bad_failure 'E: Failed to fetch https://deb.debian.org/debian-security/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]'
+        exit 100 ;;
+    stray-matching)
+        emit_bad_failure 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]'
+        echo 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/other/other_1_amd64.deb  404  Not Found' >&2
+        exit 100 ;;
+    wrong-status)
+        emit_retryable "$archive_reset"
+        exit "${STUB_STATUS:-1}" ;;
     mixed)
         touch "$STUB_OUTPUT/partial"
-        echo 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  Connection reset by peer' >&2
+        echo "$archive_reset" >&2
         echo 'E: Failed to fetch https://example.com/other.deb  404  Not Found' >&2
         exit 100 ;;
     permanent)
@@ -75,21 +114,31 @@ esac
 EOF
 chmod +x "$work/bin/mkosi"
 
+cat >"$work/fail-tee/tee" <<'EOF'
+#!/bin/bash
+cat >"$1"
+exit 1
+EOF
+chmod +x "$work/fail-tee/tee"
+
 run_case() {
-    local name=$1 mode=$2
+    local name=$1 mode=$2 tee_fail=${3:-0}
     local dir="$work/$name"
+    local path="$work/bin"
     mkdir -p "$dir/output"
     : >"$dir/log"
     : >"$dir/clean"
+    if [[ "$tee_fail" == 1 ]]; then path="$work/fail-tee:$path"; fi
     set +e
     OUT=$(env \
-        PATH="$work/bin:$PATH" \
+        PATH="$path:$PATH" \
         STUB_LOG="$dir/log" \
         STUB_CLEAN="$dir/clean" \
         STUB_COUNT="$dir/count" \
         STUB_OUTPUT="$dir/output" \
         STUB_MODE="$mode" \
         STUB_CLEAN_FAIL="${STUB_CLEAN_FAIL:-0}" \
+        STUB_STATUS="${STUB_STATUS:-100}" \
         bash "$HELPER" mkosi --release forky build 2>&1)
     RC=$?
     set -e
@@ -116,27 +165,36 @@ assert_eq 'broken pipe: retried to success' 0 "$RC"
 assert_eq 'broken pipe: two builds' 2 "$BUILDS"
 assert_absent 'broken pipe: partial output cleaned' "$work/broken/output/partial"
 
+for mode in missing-summary later-fatal summary-first non-archive-host non-archive-path stray-matching mixed permanent tls; do
+    run_case "$mode" "$mode"
+    assert_eq "$mode: fail closed" 100 "$RC"
+    assert_eq "$mode: one build" 1 "$BUILDS"
+    assert_eq "$mode: no cleanup" 0 "$CLEANS"
+done
+
 run_case reset-twice reset-twice
 assert_eq 'second failure: original status propagates' 100 "$RC"
 assert_eq 'second failure: exactly two builds' 2 "$BUILDS"
 assert_eq 'second failure: one cleanup' 1 "$CLEANS"
 
-run_case mixed mixed
-assert_eq 'mixed failures: fail closed' 100 "$RC"
-assert_eq 'mixed failures: one build' 1 "$BUILDS"
-assert_eq 'mixed failures: no cleanup' 0 "$CLEANS"
+STUB_STATUS=1 run_case wrong-status-1 wrong-status
+assert_eq 'status 1: fail closed' 1 "$RC"
+assert_eq 'status 1: one build' 1 "$BUILDS"
+assert_eq 'status 1: no cleanup' 0 "$CLEANS"
 
-run_case permanent permanent
-assert_eq 'permanent download: fail closed' 100 "$RC"
-assert_eq 'permanent download: one build' 1 "$BUILDS"
-
-run_case tls tls
-assert_eq 'TLS trust: fail closed' 100 "$RC"
-assert_eq 'TLS trust: one build' 1 "$BUILDS"
+STUB_STATUS=101 run_case wrong-status-101 wrong-status
+assert_eq 'status 101: fail closed' 101 "$RC"
+assert_eq 'status 101: one build' 1 "$BUILDS"
 
 run_case interrupt interrupt
 assert_eq 'interruption: status preserved' 130 "$RC"
 assert_eq 'interruption: no retry' 1 "$BUILDS"
+
+run_case tee-fail reset 1
+assert_eq 'tee failure: original status preserved' 100 "$RC"
+assert_eq 'tee failure: no retry' 1 "$BUILDS"
+assert_eq 'tee failure: no cleanup' 0 "$CLEANS"
+[[ "$OUT" == *'output capture failed'* ]] && pass 'tee failure: reports unreliable capture' || fail 'tee failure: reports unreliable capture'
 
 STUB_CLEAN_FAIL=1 run_case clean-fail reset
 assert_eq 'cleanup failure: original status preserved' 100 "$RC"

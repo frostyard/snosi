@@ -219,6 +219,11 @@ jobs:
         # mkosi clean; all other failures, and a failed clean, fail closed.
         run: ./test/mkosi-build-retry-test.sh
 
+      - name: Validate mkosi build retry wiring
+        # The wrapper belongs only to build-forky and mechanics-build; the
+        # unwrapped build and secure-build jobs are also pinned exactly.
+        run: python3 ./test/mkosi-build-retry-wiring-test.py
+
       - name: Validate snosi-etc-diff drift tooling
         # Static, non-root regression test driving the real script against
         # fixture trees via its SNOSI_ETC_DIFF_LIVE_ETC/PRISTINE_ETC test
