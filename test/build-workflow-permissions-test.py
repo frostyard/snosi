@@ -29,6 +29,7 @@ MANIFESTS = "Upload manifests to R2"
 NAME_CHECK = "Check the forky sysext names"
 FORKY_COLLECT = "Collect forky sysext outputs"
 PUBLISHING_JOBS = ("build", "build-forky")
+FORKY_BUILD = "sudo -E ./scripts/mkosi-build-retry.sh mkosi --release forky build"
 
 
 class Failed(Exception):
@@ -235,8 +236,8 @@ def check(text: str) -> None:
             f"requests, and only its upload steps skip them; found {job_key(forky, 'if')}"
         )
     forky_text = "\n".join(forky)
-    if "sudo -E mkosi --release forky build" not in forky_text:
-        fail("build-forky must run 'sudo -E mkosi --release forky build'")
+    if FORKY_BUILD not in forky_text:
+        fail(f"build-forky must run {FORKY_BUILD!r}")
     forky_code = "\n".join(line for line in forky if not line.strip().startswith("#"))
     if "himmelblau" in forky_code:
         fail("build-forky must not build himmelblau (trixie-only, a known gap)")
@@ -360,11 +361,11 @@ def self_tests(text: str) -> int:
                           "uses: ryand56/r2-upload-action"),
          "build upload step 'Upload manifests to R2'"),
         ("the forky build without --release forky",
-         lambda t: in_forky(t, "sudo -E mkosi --release forky build", "sudo -E mkosi build"),
+         lambda t: in_forky(t, FORKY_BUILD, "sudo -E ./scripts/mkosi-build-retry.sh mkosi build"),
          "--release forky build"),
         ("a himmelblau build in the forky job",
-         lambda t: in_forky(t, "sudo -E mkosi --release forky build",
-                            "sudo -E mkosi --release forky build\n          sudo -E mkosi --dependency=himmelblau build"),
+         lambda t: in_forky(t, FORKY_BUILD,
+                            FORKY_BUILD + "\n          sudo -E mkosi --release forky --dependency=himmelblau build"),
          "himmelblau"),
         ("the forky publish without skip-published-identities",
          lambda t: in_forky(t, "skip-published-identities: true", "skip-published-identities: false"),

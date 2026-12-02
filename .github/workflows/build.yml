@@ -416,7 +416,7 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
-          sudo -E mkosi --release forky build
+          sudo -E ./scripts/mkosi-build-retry.sh mkosi --release forky build
 
       - name: Collect forky sysext outputs
         # The files are root-owned (the scripts run under sudo); hand them to

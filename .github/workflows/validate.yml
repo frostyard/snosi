@@ -213,6 +213,12 @@ jobs:
         # rebuilt, at most 3 times.
         run: ./test/kernel-initramfs-retry-test.sh
 
+      - name: Validate mkosi build retry logic
+        # Root-free, network-free stub of mkosi and apt: only a terminal
+        # Debian archive reset/broken pipe gets one retry after a non-forced
+        # mkosi clean; all other failures, and a failed clean, fail closed.
+        run: ./test/mkosi-build-retry-test.sh
+
       - name: Validate snosi-etc-diff drift tooling
         # Static, non-root regression test driving the real script against
         # fixture trees via its SNOSI_ETC_DIFF_LIVE_ETC/PRISTINE_ETC test
