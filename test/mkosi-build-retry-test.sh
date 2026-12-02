@@ -41,7 +41,7 @@ if [[ -e "$STUB_OUTPUT/partial" ]]; then
 fi
 
 summary='E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?'
-mkosi_exit='‣ [base] "apt-get -o APT::Architecture=amd64 install --reinstall pkg" returned non-zero exit code 100.'
+mkosi_exit='‣ [base] "apt-get -o APT::Architecture=amd64 -o APT::Architectures=amd64 -o APT::Install-Recommends=false -o APT::Immediate-Configure=off -o APT::Get::Assume-Yes=true -o APT::Get::AutomaticRemove=true -o APT::Get::Allow-Change-Held-Packages=true -o APT::Get::Allow-Remove-Essential=true -o APT::Sandbox::User=root -o Acquire::AllowReleaseInfoChange=true -o Acquire::Check-Valid-Until=false -o Dir::Cache=/var/cache/apt -o Dir::State=/buildroot/var/lib/apt -o Dir::State::lists=/var/lib/apt/lists/ -o Dir::Log=/var/log/apt -o Dir::State::Status=/buildroot/var/lib/dpkg/status -o Dir::Bin::DPkg=/usr/bin/dpkg -o Debug::NoLocking=true -o DPkg::Options::=--root=/buildroot -o DPkg::Options::=--force-unsafe-io -o DPkg::Options::=--force-architecture -o DPkg::Options::=--force-depends -o DPkg::Options::=--no-debsig -o DPkg::Use-Pty=false -o DPkg::Install::Recursive::Minimum=1000 -o pkgCacheGen::ForceEssential=, install --reinstall pkg-a pkg-b" returned non-zero exit code 100.'
 mkosi_tail='‣ [base] (sandbox command omitted, rerun with --debug to see the full sandbox command.)'
 archive_reset='E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]'
 archive_broken='E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000020:system library::Broken pipe  - openssl (32: Broken pipe) [IP: 1.2.3.4 443]'
@@ -62,9 +62,9 @@ emit_bad_failure() {
 
 case "$STUB_MODE" in
     success) touch "$STUB_OUTPUT/final"; exit 0 ;;
-    reset|broken)
+    reset|broken|captured)
         if (( count == 1 )); then
-            if [[ "$STUB_MODE" == reset ]]; then emit_retryable "$archive_reset"; else emit_retryable "$archive_broken"; fi
+            if [[ "$STUB_MODE" == broken ]]; then emit_retryable "$archive_broken"; else emit_retryable "$archive_reset"; fi
             exit 100
         fi
         touch "$STUB_OUTPUT/final"; exit 0 ;;
@@ -194,6 +194,12 @@ run_case broken broken
 assert_eq 'broken pipe: retried to success' 0 "$RC"
 assert_eq 'broken pipe: two builds' 2 "$BUILDS"
 assert_absent 'broken pipe: partial output cleaned' "$work/broken/output/partial"
+
+run_case captured captured
+assert_eq 'captured footer: retried to success' 0 "$RC"
+assert_eq 'captured footer: two builds' 2 "$BUILDS"
+assert_eq 'captured footer: one cleanup' 1 "$CLEANS"
+assert_eq 'captured footer: comma argument retained' 1 "$(printf '%s\n' "$OUT" | grep -Fc 'pkgCacheGen::ForceEssential=, install --reinstall pkg-a pkg-b" returned non-zero exit code 100.' || true)"
 
 for mode in missing-summary later-fatal summary-first non-archive-host non-archive-path stray-matching dists-reset footer-before unrelated-footer extra-footer mixed permanent tls; do
     run_case "$mode" "$mode"

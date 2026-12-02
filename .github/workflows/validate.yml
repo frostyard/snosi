@@ -215,8 +215,12 @@ jobs:
 
       - name: Validate mkosi build retry logic
         # Root-free, network-free stub of mkosi and apt: only a terminal
-        # Debian archive reset/broken pipe gets one retry after a non-forced
-        # mkosi clean; all other failures, and a failed clean, fail closed.
+        # deb.debian.org/debian/pool .deb reset/broken pipe gets one retry
+        # after a non-forced clean. That clean runs mkosi.clean and empties
+        # the job output tree, including output-local tools caches, so the
+        # retry may rebuild the tools tree; mkosi.cache is untouched. Other
+        # hosts, debian-security, metadata, all other failures and a failed
+        # clean fail closed.
         run: ./test/mkosi-build-retry-test.sh
 
       - name: Validate mkosi build retry wiring

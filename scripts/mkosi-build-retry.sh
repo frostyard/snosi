@@ -9,12 +9,20 @@
 #   E: Failed to fetch https://deb.debian.org/debian/... OpenSSL ... Broken pipe
 #   E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?
 # followed by mkosi's own "apt-get ... install ..." footer with exit code 100.
-# A second failure
-# propagates. Any other status or E: line, a missing or reordered terminal
-# summary, a later fatal line, a broken output capture, or a failed cleanup
-# means no retry. Cleanup is `mkosi clean` with the same configuration and no
-# force flags, so it removes only this invocation's build outputs and leaves
-# the shared caches and tools tree alone.
+# A second failure propagates. Any other status or E: line, a missing or
+# reordered terminal summary, a later fatal line, a broken output capture, or
+# a failed cleanup means no retry.
+#
+# Trigger scope is deliberately narrow: only a package archive under
+# https://deb.debian.org/debian/pool/ ending in .deb. debian-security,
+# repository metadata (dists/InRelease), other hosts and other Debian paths
+# are excluded.
+#
+# Cleanup is non-forced `mkosi clean` with the same configuration. It invokes
+# the repository's mkosi.clean, which empties this job's output/ tree,
+# including output/mkosi.tools and any output-local tools caches/manifest, so
+# a retry may rebuild the tools tree. The separate configured CacheDirectory
+# (mkosi.cache) remains untouched.
 set -euo pipefail
 
 if (( $# < 3 )) || [[ ${!#} != build ]]; then
