@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "test/verify-attestations-test.sh, build-forky wiring case",
+  "correction": "The build-forky wiring case looked for the bare 'sudo -E mkosi --release forky build' anywhere in the job. After the forky build line gained the retry wrapper, that string no longer existed and shell-lint failed in Validate sysext attestation verification. The case now extracts the named 'Build forky sysexts' step and requires the exact wrapped command as a whole line in it, so a bare command or the same line outside that step fails; the adjacent attestation step check, its GH_TOKEN check and the bare main build check are unchanged.",
+  "evidence": "frostyard/snosi PR #1415, Actions run 46950541116 job 143710188659; ./test/verify-attestations-test.sh failed on that case before the change and reports 53 passed, 0 failed after it. Negative controls in a scratch copy: removing the wrapped line, unwrapping it, moving it into the Collect step, renaming the verify step, or dropping its GH_TOKEN each fail exactly that case (52 passed, 1 failed) and the restored workflow passes 53.",
+  "promoted_to": "test/verify-attestations-test.sh"
+}
