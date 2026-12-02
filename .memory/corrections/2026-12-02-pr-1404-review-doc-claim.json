@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "docs/design/testing.md",
+  "correction": "The testing design doc still said the unlocked-deployment diagnostic attributes the staged deployment to this run. The diagnostic now states only that a deployment is staged that is not download-only and applies at the next reboot, without origin attribution.",
+  "evidence": "frostyard/snosi#1404 review round 1 at head 8beec30; test/snosi-stream-test.sh pins the wording and both new failed-switch cases now check the single staging call.",
+  "promoted_to": "docs/design/testing.md"
+}

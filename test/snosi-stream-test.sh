@@ -751,6 +751,8 @@ check_stderr 'a retry is safe' "a failed switch with staged: null advises a retr
 check_stderr "bootc switch exited 5" "a failed switch with staged: null preserves bootc's status"
 check_stderr_not 'a deployment is staged' "a failed switch with staged: null does not report a stage"
 check_no_reboot "a failed switch with staged: null does not reboot"
+check_stage_calls "a failed switch with staged: null makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
 
 # A re-read with no spec image falls back to the reference read before the switch.
 new_work
@@ -764,6 +766,8 @@ check_stderr "still follows $TARGET_TRIXIE" \
     "a failed switch with no spec image uses the reference read before the switch"
 check_stderr 'a retry is safe' "a failed switch with no spec image advises a retry"
 check_no_reboot "a failed switch with no spec image does not reboot"
+check_stage_calls "a failed switch with no spec image makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
 
 # --- the rollback branch ----------------------------------------------------
 
