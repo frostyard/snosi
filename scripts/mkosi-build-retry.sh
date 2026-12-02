@@ -8,7 +8,8 @@
 #   E: Failed to fetch https://deb.debian.org/debian/... OpenSSL ... Connection reset by peer
 #   E: Failed to fetch https://deb.debian.org/debian/... OpenSSL ... Broken pipe
 #   E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?
-# followed by mkosi's "returned non-zero exit code 100". A second failure
+# followed by mkosi's own "apt-get ... install ..." footer with exit code 100.
+# A second failure
 # propagates. Any other status or E: line, a missing or reordered terminal
 # summary, a later fatal line, a broken output capture, or a failed cleanup
 # means no retry. Cleanup is `mkosi clean` with the same configuration and no
@@ -38,36 +39,60 @@ run_build() {
 }
 
 is_retryable_transport_failure() {
-  local status=$1 log_file=$2 line
+  local status=$1 log_file=$2 entry line
   (( status == 100 )) || return 1
   [[ -s $log_file ]] || return 1
 
+  local summary='E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?'
+  local summaries summary_line summary_count
+  summaries=$(grep -n -F -x -- "$summary" "$log_file" || true)
+  summary_count=$(printf '%s\n' "$summaries" | grep -c . || true)
+  (( summary_count == 1 )) || return 1
+  summary_line=${summaries%%:*}
+
   local errors
-  errors=$(grep -E '^E: ' "$log_file" || true)
+  errors=$(grep -nE '^E: ' "$log_file" || true)
   [[ -n $errors ]] || return 1
 
-  local summary_seen=0 archive_errors=0
-  while IFS= read -r line; do
-    if [[ $line == 'E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?' ]]; then
-      (( summary_seen == 0 )) || return 1
-      summary_seen=1
+  local archive_errors=0 line_number
+  while IFS= read -r entry; do
+    line_number=${entry%%:*}
+    line=${entry#*:}
+    if [[ $line == "$summary" ]]; then
+      (( line_number == summary_line )) || return 1
       continue
     fi
 
-    # A fatal line before the terminal summary is not the observed sequence;
-    # a fatal line after it means a later, unrelated cause.
-    (( summary_seen == 0 )) || return 1
+    # The terminal summary must be the last E: line.
+    (( line_number < summary_line )) || return 1
 
     case $line in
-      "E: Failed to fetch https://deb.debian.org/debian/"*"OpenSSL system call error:"*"Connection reset by peer"*) ;;
-      "E: Failed to fetch https://deb.debian.org/debian/"*"OpenSSL system call error:"*"Broken pipe"*) ;;
+      "E: Failed to fetch https://deb.debian.org/debian/pool/"*".deb  OpenSSL system call error:"*"Connection reset by peer"*) ;;
+      "E: Failed to fetch https://deb.debian.org/debian/pool/"*".deb  OpenSSL system call error:"*"Broken pipe"*) ;;
       *) return 1 ;;
     esac
     archive_errors=$((archive_errors + 1))
   done <<<"$errors"
 
-  (( summary_seen == 1 && archive_errors > 0 )) || return 1
-  grep -Eq 'returned non-zero exit code 100\.?$' "$log_file"
+  (( archive_errors > 0 )) || return 1
+
+  local footers footer_count footer_line footer_text
+  footers=$(grep -nE 'returned non-zero exit code' "$log_file" || true)
+  footer_count=$(printf '%s\n' "$footers" | grep -c . || true)
+  (( footer_count == 1 )) || return 1
+  footer_line=${footers%%:*}
+  footer_text=${footers#*:}
+  (( footer_line > summary_line )) || return 1
+  [[ $footer_text =~ ^‣\ \[[^]]+\]\ \"apt-get\ .*\ install\ .*\"\ returned\ non-zero\ exit\ code\ 100\.$ ]] || return 1
+
+  # mkosi's post-failure diagnostic is the only allowed line after the footer;
+  # a second failure footer or any other fatal output must not retry.
+  local trailing
+  trailing=$(sed -n "$((footer_line + 1)),\$p" "$log_file")
+  while IFS= read -r line; do
+    [[ -z $line ]] && continue
+    [[ $line =~ ^‣\ \[[^]]+\]\ \(sandbox\ command\ omitted,\ rerun\ with\ --debug\ to\ see\ the\ full\ sandbox\ command\.\)$ ]] || return 1
+  done <<<"$trailing"
 }
 
 set +e

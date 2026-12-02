@@ -41,7 +41,8 @@ if [[ -e "$STUB_OUTPUT/partial" ]]; then
 fi
 
 summary='E: Unable to fetch some archives, maybe run apt update or try with --fix-missing?'
-mkosi_exit='‣ [base] "apt-get install ..." returned non-zero exit code 100.'
+mkosi_exit='‣ [base] "apt-get -o APT::Architecture=amd64 install --reinstall pkg" returned non-zero exit code 100.'
+mkosi_tail='‣ [base] (sandbox command omitted, rerun with --debug to see the full sandbox command.)'
 archive_reset='E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]'
 archive_broken='E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000020:system library::Broken pipe  - openssl (32: Broken pipe) [IP: 1.2.3.4 443]'
 emit_retryable() {
@@ -50,6 +51,7 @@ emit_retryable() {
     echo "$archive" >&2
     echo "$summary" >&2
     echo "$mkosi_exit" >&2
+    echo "$mkosi_tail" >&2
 }
 emit_bad_failure() {
     touch "$STUB_OUTPUT/partial"
@@ -93,6 +95,31 @@ case "$STUB_MODE" in
     stray-matching)
         emit_bad_failure 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/pkg/pkg_1_amd64.deb  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]'
         echo 'E: Failed to fetch https://deb.debian.org/debian/pool/main/p/other/other_1_amd64.deb  404  Not Found' >&2
+        exit 100 ;;
+    dists-reset)
+        touch "$STUB_OUTPUT/partial"
+        echo 'E: Failed to fetch https://deb.debian.org/debian/dists/stable/InRelease  OpenSSL system call error: error:80000068:system library::Connection reset by peer  - openssl (104: Connection reset by peer) [IP: 1.2.3.4 443]' >&2
+        echo "$summary" >&2
+        echo "$mkosi_exit" >&2
+        echo "$mkosi_tail" >&2
+        exit 100 ;;
+    footer-before)
+        touch "$STUB_OUTPUT/partial"
+        echo "$archive_reset" >&2
+        echo "$mkosi_exit" >&2
+        echo "$summary" >&2
+        echo "$mkosi_tail" >&2
+        exit 100 ;;
+    unrelated-footer)
+        touch "$STUB_OUTPUT/partial"
+        echo "$archive_reset" >&2
+        echo "$summary" >&2
+        echo '‣ [base] "make install" returned non-zero exit code 100.' >&2
+        echo "$mkosi_tail" >&2
+        exit 100 ;;
+    extra-footer)
+        emit_retryable "$archive_reset"
+        echo '‣ [base] "make install" returned non-zero exit code 100.' >&2
         exit 100 ;;
     wrong-status)
         emit_retryable "$archive_reset"
@@ -159,13 +186,16 @@ assert_absent 'reset: partial output cleaned before retry' "$work/reset/output/p
 [[ -f "$work/reset/output/final" ]] && pass 'reset: final output produced' || fail 'reset: final output produced'
 [[ "$OUT" == *'retrying once after a terminal Debian archive transport failure'* ]] && pass 'reset: retry diagnostics' || fail 'reset: retry diagnostics'
 [[ $(sed -n '2p' "$work/reset/log") == *'--release forky clean'* ]] && pass 'reset: clean keeps configuration arguments' || fail 'reset: clean keeps configuration arguments'
+assert_eq 'captured shape: one package .deb archive error' 1 "$(printf '%s\n' "$OUT" | grep -Ec '^E: Failed to fetch https://deb\.debian\.org/debian/pool/.*\.deb  OpenSSL system call error: .*Connection reset by peer' || true)"
+assert_eq 'captured shape: one apt-get install failure footer' 1 "$(printf '%s\n' "$OUT" | grep -Ec '^‣ \[[^]]*\] "apt-get .* install .*" returned non-zero exit code 100\.$' || true)"
+assert_eq 'captured shape: one benign trailing diagnostic' 1 "$(printf '%s\n' "$OUT" | grep -Ec '^‣ \[[^]]*\] \(sandbox command omitted, rerun with --debug to see the full sandbox command\.\)$' || true)"
 
 run_case broken broken
 assert_eq 'broken pipe: retried to success' 0 "$RC"
 assert_eq 'broken pipe: two builds' 2 "$BUILDS"
 assert_absent 'broken pipe: partial output cleaned' "$work/broken/output/partial"
 
-for mode in missing-summary later-fatal summary-first non-archive-host non-archive-path stray-matching mixed permanent tls; do
+for mode in missing-summary later-fatal summary-first non-archive-host non-archive-path stray-matching dists-reset footer-before unrelated-footer extra-footer mixed permanent tls; do
     run_case "$mode" "$mode"
     assert_eq "$mode: fail closed" 100 "$RC"
     assert_eq "$mode: one build" 1 "$BUILDS"
