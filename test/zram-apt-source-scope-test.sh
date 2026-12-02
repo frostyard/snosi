@@ -108,6 +108,10 @@ cat >"$stub/apt-get" <<'EOF'
 #!/bin/bash
 set -u
 printf '%s\n' "$*" >>"${APT_LOG:?}"
+# Keep each argument as its own record, so the checks read the real argv
+# boundaries instead of a flattened line.
+mkdir -p "${APT_ARGV_DIR:?}"
+printf '%s\0' "$@" >"$APT_ARGV_DIR/$(wc -l <"${APT_LOG:?}").argv"
 
 # Without per-invocation scoping apt reads the runner's own configuration,
 # which includes the Microsoft fragment. Collect exactly what apt consults.
@@ -165,6 +169,8 @@ chmod +x "$stub"/*
 
 run_step() { # log selected reached out
     local log=$1 selected=$2 reached=$3 out=$4
+    local argv_dir="${log%.log}.argv"
+    mkdir -p "$argv_dir"
     (
         cd "$ROOT_DIR"
         PATH="$stub:$PATH" \
@@ -173,6 +179,7 @@ run_step() { # log selected reached out
             FAKE_APT_UPDATE_FAIL="${FAKE_APT_UPDATE_FAIL:-0}" \
             FAKE_APT_INSTALL_FAIL="${FAKE_APT_INSTALL_FAIL:-0}" \
             APT_LOG="$log" \
+            APT_ARGV_DIR="$argv_dir" \
             APT_SELECTED="$selected" \
             ZRAM_REACHED="$reached" \
             bash -eo pipefail "$work/step.sh"
@@ -231,35 +238,55 @@ else
     sed 's/^/  /' "$work/fixed.out" >&2
 fi
 
-# Each call keeps apt's unprivileged download user under the options the
-# helper really passed: apt-config reads the captured -o pairs (no sources, no
-# package change, no network), and a call that names APT::Sandbox::User is an
-# override this fixture refuses to accept.
-mkdir -p "$work/apt-readback"
-apt_options() { # line: each -o value, without its flag or a trailing argument
-    sed -e 's/ -o /\n-o /g' <<<"$1" | sed -n 's/^-o \([^ ]*\).*/\1/p'
-}
-sandbox_of() { # logfile index
-    local line
-    line=$(sed -n "${2}p" "$1")
-    if grep -Fq 'APT::Sandbox::User' <<<"$line"; then
-        return 1
+# Each call keeps apt's unprivileged download user, and its argv is exactly
+# the supported shape: the verb, its own flag, then the two -o pairs the
+# helper documents, with the packages last. An attached -o, --option, -c, an
+# extra option or an APT::Sandbox::User of any case fails here, so a spelling
+# the helper might silently stop passing cannot hide. The readback runs the
+# real apt-config on the captured pairs, offline; apt-config accepts the
+# helper's already-removed source-parts path, so no path is substituted.
+argv_ok() { # argv file, verb
+    local -a a=()
+    mapfile -d '' -t a <"$1"
+    local verb=$2 i=1 token
+    [[ ${a[0]:-} == "$verb" ]] || return 1
+    if [[ $verb == update ]]; then
+        [[ ${a[i]:-} == --error-on=any ]] || return 1
+    else
+        [[ ${a[i]:-} == -y ]] || return 1
     fi
-    # apt-config validates the source-parts directory, which the helper's trap
-    # has removed by now; point the captured option at an existing empty one,
-    # so the readback keeps the call's options and names no sandbox user.
-    local args=() opt
-    while IFS= read -r opt; do
-        args+=(-o "$(sed -E "s#^Dir::Etc::SourceParts=.*#Dir::Etc::SourceParts=$work/apt-readback#" <<<"$opt")")
-    done < <(apt_options "$line")
+    i=$((i + 1))
+    [[ ${a[i]:-} == -o && ${a[i + 1]:-} == Dir::Etc::SourceList=/dev/null ]] || return 1
+    [[ ${a[i + 2]:-} == -o && ${a[i + 3]:-} == Dir::Etc::SourceParts=*/sources.list.d ]] || return 1
+    i=$((i + 4))
+    if [[ $verb == install ]]; then
+        ((i < ${#a[@]})) || return 1
+    else
+        ((i == ${#a[@]})) || return 1
+    fi
+    for token in "${a[@]}"; do
+        [[ $token == --option* || $token == -c || $token == -o?* ]] && return 1
+        [[ ${token,,} == *apt::sandbox::user* ]] && return 1
+    done
+    return 0
+}
+sandbox_of() { # argv file
+    local -a a=() args=()
+    local i
+    mapfile -d '' -t a <"$1"
+    for ((i = 0; i < ${#a[@]}; i++)); do
+        [[ ${a[i]} == -o ]] && args+=(-o "${a[i + 1]}")
+    done
     apt-config "${args[@]}" dump APT::Sandbox::User 2>/dev/null
 }
-if [[ $(wc -l <"$work/apt-fixed.log") -eq 2 ]] &&
-    [[ $(sandbox_of "$work/apt-fixed.log" 1) == 'APT::Sandbox::User "_apt";' ]] &&
-    [[ $(sandbox_of "$work/apt-fixed.log" 2) == 'APT::Sandbox::User "_apt";' ]]; then
-    pass 'both apt calls keep the _apt download sandbox under their own options'
+if [[ -f "$work/apt-fixed.argv/1.argv" && -f "$work/apt-fixed.argv/2.argv" ]] &&
+    argv_ok "$work/apt-fixed.argv/1.argv" update &&
+    argv_ok "$work/apt-fixed.argv/2.argv" install &&
+    [[ $(sandbox_of "$work/apt-fixed.argv/1.argv") == 'APT::Sandbox::User "_apt";' ]] &&
+    [[ $(sandbox_of "$work/apt-fixed.argv/2.argv") == 'APT::Sandbox::User "_apt";' ]]; then
+    pass 'both apt calls pass only the supported scoped options and keep the _apt sandbox'
 else
-    fail 'both apt calls keep the _apt download sandbox under their own options'
+    fail 'both apt calls pass only the supported scoped options and keep the _apt sandbox'
 fi
 
 if [[ -f "$work/reached-fixed" ]]; then
@@ -284,7 +311,7 @@ fi
 # 3. The refresh alone fails: the step must fail before install runs, and the
 #    policy test must not run. A helper that masked the update error with
 #    `|| true` would still install and reach the test.
-if FAKE_APT_UPDATE_FAIL=1 run_step "$work/apt-update-fail.log" "$work/selected-update-fail" "$work/reached-update-fail" "$work/update-fail.out"; then
+if FAKE_APT_UPDATE_FAIL=1 FAKE_APT_INSTALL_FAIL=0 run_step "$work/apt-update-fail.log" "$work/selected-update-fail" "$work/reached-update-fail" "$work/update-fail.out"; then
     fail 'an update-only failure fails the zram step'
 else
     pass 'an update-only failure fails the zram step'
@@ -297,6 +324,12 @@ else
     fail 'the update failure stops the step before the install'
     sed 's/^/  /' "$work/apt-update-fail.log" >&2 2>/dev/null || true
 fi
+if grep -Fq 'fixture update failure' "$work/update-fail.out" 2>/dev/null; then
+    pass 'the update-only run carries the injected update failure'
+else
+    fail 'the update-only run carries the injected update failure'
+    sed 's/^/  /' "$work/update-fail.out" >&2 2>/dev/null || true
+fi
 if [[ ! -f "$work/reached-update-fail" ]]; then
     pass 'the policy test does not run after an update-only failure'
 else
@@ -306,7 +339,7 @@ fi
 # 4. The install alone fails, after a successful refresh: the step must fail
 #    and the policy test must not run. A helper that masked the install error
 #    would reach the test on a machine without the package.
-if FAKE_APT_INSTALL_FAIL=1 run_step "$work/apt-install-fail.log" "$work/selected-install-fail" "$work/reached-install-fail" "$work/install-fail.out"; then
+if FAKE_APT_INSTALL_FAIL=1 FAKE_APT_UPDATE_FAIL=0 run_step "$work/apt-install-fail.log" "$work/selected-install-fail" "$work/reached-install-fail" "$work/install-fail.out"; then
     fail 'an install-only failure fails the zram step'
 else
     pass 'an install-only failure fails the zram step'
@@ -318,6 +351,12 @@ if [[ $(wc -l <"$work/apt-install-fail.log" 2>/dev/null || echo 0) -eq 2 ]] &&
 else
     fail 'the install failure comes after the refresh succeeded'
     sed 's/^/  /' "$work/apt-install-fail.log" >&2 2>/dev/null || true
+fi
+if grep -Fq 'fixture install failure' "$work/install-fail.out" 2>/dev/null; then
+    pass 'the install-only run carries the injected install failure'
+else
+    fail 'the install-only run carries the injected install failure'
+    sed 's/^/  /' "$work/install-fail.out" >&2 2>/dev/null || true
 fi
 if [[ ! -f "$work/reached-install-fail" ]]; then
     pass 'the policy test does not run after an install-only failure'
