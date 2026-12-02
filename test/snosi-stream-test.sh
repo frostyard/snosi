@@ -728,10 +728,45 @@ status "$TARGET_TRIXIE" "$manifest" false '' '' false >"$work/state/status-locke
 env_extra=(FAIL_BOOTC_STEP=switch)
 stream_run forky --reboot
 check_rc 1 "a failed switch with an unlocked deployment exits 1"
-check_stderr 'that this run did not stage' "a failed switch with an unlocked deployment reports a prior stage"
+check_stderr 'a deployment is staged that is not download-only' \
+    "a failed switch with an unlocked deployment names the observed state"
+check_stderr_not 'did not stage' \
+    "a failed switch with an unlocked deployment does not attribute the stage"
 check_stderr_not 'a retry is safe' "a failed switch with an unlocked deployment does not advise a retry"
 check_no_reboot "a failed switch with an unlocked deployment does not reboot"
 check_stage_calls "a failed switch with an unlocked deployment makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
+
+# Real bootc status prints staged: null when nothing is staged.
+new_work
+status "$TARGET_TRIXIE" "$manifest" false '' '' false >"$work/state/status-locked"
+jq '.status.staged = null' "$work/state/status-locked" >"$work/state/status-locked.tmp"
+mv "$work/state/status-locked.tmp" "$work/state/status-locked"
+env_extra=(FAIL_BOOTC_STEP=switch FAIL_BOOTC_RC=5)
+stream_run forky --reboot
+check_rc 1 "a failed switch with staged: null exits 1"
+check_stderr 'nothing was staged' "a failed switch with staged: null reports nothing staged"
+check_stderr "still follows $TARGET_TRIXIE" "a failed switch with staged: null names the current image"
+check_stderr 'a retry is safe' "a failed switch with staged: null advises a retry"
+check_stderr "bootc switch exited 5" "a failed switch with staged: null preserves bootc's status"
+check_stderr_not 'a deployment is staged' "a failed switch with staged: null does not report a stage"
+check_no_reboot "a failed switch with staged: null does not reboot"
+check_stage_calls "a failed switch with staged: null makes only one staging call" \
+    "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
+
+# A re-read with no spec image falls back to the reference read before the switch.
+new_work
+status "$TARGET_TRIXIE" '' false '' '' false >"$work/state/status-locked"
+jq 'del(.spec.image.image)' "$work/state/status-locked" >"$work/state/status-locked.tmp"
+mv "$work/state/status-locked.tmp" "$work/state/status-locked"
+env_extra=(FAIL_BOOTC_STEP=switch)
+stream_run forky --reboot
+check_rc 1 "a failed switch with no spec image exits 1"
+check_stderr "still follows $TARGET_TRIXIE" \
+    "a failed switch with no spec image uses the reference read before the switch"
+check_stderr 'a retry is safe' "a failed switch with no spec image advises a retry"
+check_no_reboot "a failed switch with no spec image does not reboot"
+check_stage_calls "a failed switch with no spec image makes only one staging call" \
     "switch --quiet --download-only --transport containers-storage $TARGET_FORKY"
 
 # --- the rollback branch ----------------------------------------------------

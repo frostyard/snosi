@@ -141,8 +141,9 @@ reads `bootc status` again and exits 1 with no retry, no unlock and no reboot
 ([#1386](https://github.com/frostyard/snosi/issues/1386)): with nothing staged
 it names the followed reference and says a retry is safe; with a download-only
 deployment staged it names `bootc-update-stage.service` as the repair; with an
-unlocked deployment staged it says this run did not stage it; and when the
-status read fails it says the state is unknown. It also pins the
+unlocked deployment staged it reports that a deployment is staged that is not
+download-only and applies at the next reboot, without attributing its origin;
+and when the status read fails it says the state is unknown. It also pins the
 command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
 every pull, no `--policy` and no `POLICY:-`.
 `test/ghostty-terminfo-test.sh` checks that base compiles the shipped
