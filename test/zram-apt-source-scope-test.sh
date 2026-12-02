@@ -260,7 +260,10 @@ argv_ok() { # argv file, verb
     [[ ${a[i + 2]:-} == -o && ${a[i + 3]:-} == Dir::Etc::SourceParts=*/sources.list.d ]] || return 1
     i=$((i + 4))
     if [[ $verb == install ]]; then
-        ((i < ${#a[@]})) || return 1
+        # This step installs one package: any other argument after the scoped
+        # pairs (another -o, -cFILE, a flag, a second package) fails here.
+        ((i + 1 == ${#a[@]})) || return 1
+        [[ ${a[i]} == systemd-zram-generator ]] || return 1
     else
         ((i == ${#a[@]})) || return 1
     fi
@@ -270,14 +273,10 @@ argv_ok() { # argv file, verb
     done
     return 0
 }
-sandbox_of() { # argv file
-    local -a a=() args=()
-    local i
+sandbox_of() { # argv file: the two pairs argv_ok validated, and no other
+    local -a a=()
     mapfile -d '' -t a <"$1"
-    for ((i = 0; i < ${#a[@]}; i++)); do
-        [[ ${a[i]} == -o ]] && args+=(-o "${a[i + 1]}")
-    done
-    apt-config "${args[@]}" dump APT::Sandbox::User 2>/dev/null
+    apt-config -o "${a[3]}" -o "${a[5]}" dump APT::Sandbox::User 2>/dev/null
 }
 if [[ -f "$work/apt-fixed.argv/1.argv" && -f "$work/apt-fixed.argv/2.argv" ]] &&
     argv_ok "$work/apt-fixed.argv/1.argv" update &&
