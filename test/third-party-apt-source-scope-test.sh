@@ -409,10 +409,13 @@ expect_failure "missing final himmelblau fail step" check_build_workflow "$dir"
 
 # A himmelblau build added to the forky job.
 dir=$(fixture_root workflow-forky-himmelblau)
-sed -i 's|^          sudo -E mkosi --release forky build$|&\n          sudo -E mkosi --release forky --dependency=himmelblau build|' \
+sed -i 's|^          sudo -E ./scripts/mkosi-build-retry.sh mkosi --release forky build$|&\n          sudo -E mkosi --release forky --dependency=himmelblau build|' \
     "$dir/.github/workflows/build.yml"
-grep -q -- '--release forky --dependency=himmelblau build' "$dir/.github/workflows/build.yml" ||
+if grep -q -- '--release forky --dependency=himmelblau build' "$dir/.github/workflows/build.yml"; then
+    pass "self-check fixture: the forky himmelblau line was added"
+else
     fail "self-check fixture: the forky himmelblau line was not added"
+fi
 expect_failure "a himmelblau build in build-forky" check_build_workflow "$dir"
 
 # The scoped invocation dropped from the Justfile target.
