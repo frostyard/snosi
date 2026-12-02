@@ -265,7 +265,7 @@ report_failed_switch() { # rc
     if jq -e '.status.staged.downloadOnly == true' >/dev/null 2>&1 <<<"$after_switch"; then
         print_locked_guidance "${ref:-$target}" "${digest:-none}"
     else
-        echo "snosi-stream: a deployment is staged (${ref:-$target} ${digest:-none}) that this run did not stage; it is not download-only and applies at the next reboot. Run 'sudo snosi-stream' to see it." >&2
+        echo "snosi-stream: a deployment is staged that is not download-only (${ref:-$target} ${digest:-none}); it applies at the next reboot. Run 'sudo snosi-stream' to see it." >&2
     fi
     exit 1
 }
