@@ -14,10 +14,12 @@
 # Ubuntu file is available. It asserts that the install succeeds, that apt
 # is given the runner's own signed Ubuntu file as its only source part for
 # both calls, that a real apt readback selects the Ubuntu suites only, that
-# apt's default `_apt` sandbox stays enabled, and that the policy test is
-# reached. A second run makes the selected Ubuntu source fail, proving setup
-# still fails when the remaining source is broken. No root, network, image
-# build or real package installation.
+# each call keeps apt's default `_apt` sandbox under the options the helper
+# actually passed, and that the policy test is reached. Later runs make the
+# selected Ubuntu source fail, then an update alone fail, then an install
+# alone fail (frostyard/snosi#1405): each must stop the step, and the two
+# failure modes must stay independent. No root, network, image build or real
+# package installation.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -144,8 +146,18 @@ fi
 case " $* " in
 # Real apt readback: print the targets the scoped options select, with no
 # network access, root or package change.
-*' update '*) exec /usr/bin/apt-get update --print-uris "${@:2}" ;;
-*' install '*) printf 'Setting up systemd-zram-generator (fixture)\n' ;;
+*' update '*)
+    if [[ ${FAKE_APT_UPDATE_FAIL:-0} == 1 ]]; then
+        echo 'E: Failed to fetch the scoped Ubuntu InRelease (fixture update failure)' >&2
+        exit 100
+    fi
+    exec /usr/bin/apt-get update --print-uris "${@:2}" ;;
+*' install '*)
+    if [[ ${FAKE_APT_INSTALL_FAIL:-0} == 1 ]]; then
+        echo 'E: Failed to fetch the package archive (fixture install failure)' >&2
+        exit 100
+    fi
+    printf 'Setting up systemd-zram-generator (fixture)\n' ;;
 *) exit 2 ;;
 esac
 EOF
@@ -158,6 +170,8 @@ run_step() { # log selected reached out
         PATH="$stub:$PATH" \
             SNOSI_APT_SOURCE_ROOT="$host_apt" \
             FAKE_UBUNTU_FAIL="${FAKE_UBUNTU_FAIL:-0}" \
+            FAKE_APT_UPDATE_FAIL="${FAKE_APT_UPDATE_FAIL:-0}" \
+            FAKE_APT_INSTALL_FAIL="${FAKE_APT_INSTALL_FAIL:-0}" \
             APT_LOG="$log" \
             APT_SELECTED="$selected" \
             ZRAM_REACHED="$reached" \
@@ -217,13 +231,35 @@ else
     sed 's/^/  /' "$work/fixed.out" >&2
 fi
 
-# The helper must not disable apt's unprivileged download user.
-sandbox=$(apt-config dump APT::Sandbox::User 2>/dev/null || true)
-if ! grep -Fq 'APT::Sandbox::User' "$work/apt-fixed.log" 2>/dev/null &&
-    [[ $sandbox == 'APT::Sandbox::User "_apt";' ]]; then
-    pass 'apt keeps its default _apt download sandbox'
+# Each call keeps apt's unprivileged download user under the options the
+# helper really passed: apt-config reads the captured -o pairs (no sources, no
+# package change, no network), and a call that names APT::Sandbox::User is an
+# override this fixture refuses to accept.
+mkdir -p "$work/apt-readback"
+apt_options() { # line: each -o value, without its flag or a trailing argument
+    sed -e 's/ -o /\n-o /g' <<<"$1" | sed -n 's/^-o \([^ ]*\).*/\1/p'
+}
+sandbox_of() { # logfile index
+    local line
+    line=$(sed -n "${2}p" "$1")
+    if grep -Fq 'APT::Sandbox::User' <<<"$line"; then
+        return 1
+    fi
+    # apt-config validates the source-parts directory, which the helper's trap
+    # has removed by now; point the captured option at an existing empty one,
+    # so the readback keeps the call's options and names no sandbox user.
+    local args=() opt
+    while IFS= read -r opt; do
+        args+=(-o "$(sed -E "s#^Dir::Etc::SourceParts=.*#Dir::Etc::SourceParts=$work/apt-readback#" <<<"$opt")")
+    done < <(apt_options "$line")
+    apt-config "${args[@]}" dump APT::Sandbox::User 2>/dev/null
+}
+if [[ $(wc -l <"$work/apt-fixed.log") -eq 2 ]] &&
+    [[ $(sandbox_of "$work/apt-fixed.log" 1) == 'APT::Sandbox::User "_apt";' ]] &&
+    [[ $(sandbox_of "$work/apt-fixed.log" 2) == 'APT::Sandbox::User "_apt";' ]]; then
+    pass 'both apt calls keep the _apt download sandbox under their own options'
 else
-    fail 'apt keeps its default _apt download sandbox'
+    fail 'both apt calls keep the _apt download sandbox under their own options'
 fi
 
 if [[ -f "$work/reached-fixed" ]]; then
@@ -243,6 +279,50 @@ if [[ ! -f "$work/reached-fail" ]]; then
     pass 'the policy test does not run after a failed Ubuntu refresh'
 else
     fail 'the policy test does not run after a failed Ubuntu refresh'
+fi
+
+# 3. The refresh alone fails: the step must fail before install runs, and the
+#    policy test must not run. A helper that masked the update error with
+#    `|| true` would still install and reach the test.
+if FAKE_APT_UPDATE_FAIL=1 run_step "$work/apt-update-fail.log" "$work/selected-update-fail" "$work/reached-update-fail" "$work/update-fail.out"; then
+    fail 'an update-only failure fails the zram step'
+else
+    pass 'an update-only failure fails the zram step'
+fi
+if [[ $(wc -l <"$work/apt-update-fail.log" 2>/dev/null || echo 0) -eq 1 ]] &&
+    grep -Eq '^update ' "$work/apt-update-fail.log" 2>/dev/null &&
+    ! grep -Eq '^install ' "$work/apt-update-fail.log" 2>/dev/null; then
+    pass 'the update failure stops the step before the install'
+else
+    fail 'the update failure stops the step before the install'
+    sed 's/^/  /' "$work/apt-update-fail.log" >&2 2>/dev/null || true
+fi
+if [[ ! -f "$work/reached-update-fail" ]]; then
+    pass 'the policy test does not run after an update-only failure'
+else
+    fail 'the policy test does not run after an update-only failure'
+fi
+
+# 4. The install alone fails, after a successful refresh: the step must fail
+#    and the policy test must not run. A helper that masked the install error
+#    would reach the test on a machine without the package.
+if FAKE_APT_INSTALL_FAIL=1 run_step "$work/apt-install-fail.log" "$work/selected-install-fail" "$work/reached-install-fail" "$work/install-fail.out"; then
+    fail 'an install-only failure fails the zram step'
+else
+    pass 'an install-only failure fails the zram step'
+fi
+if [[ $(wc -l <"$work/apt-install-fail.log" 2>/dev/null || echo 0) -eq 2 ]] &&
+    grep -Eq '^update ' <<<"$(sed -n 1p "$work/apt-install-fail.log")" &&
+    grep -Eq '^install ' <<<"$(sed -n 2p "$work/apt-install-fail.log")"; then
+    pass 'the install failure comes after the refresh succeeded'
+else
+    fail 'the install failure comes after the refresh succeeded'
+    sed 's/^/  /' "$work/apt-install-fail.log" >&2 2>/dev/null || true
+fi
+if [[ ! -f "$work/reached-install-fail" ]]; then
+    pass 'the policy test does not run after an install-only failure'
+else
+    fail 'the policy test does not run after an install-only failure'
 fi
 
 printf '\n%d checks, %s\n' "$((PASS + FAIL))" "$([ "$FAIL" -eq 0 ] && echo PASS || echo FAIL)"
