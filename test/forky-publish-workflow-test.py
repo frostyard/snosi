@@ -872,19 +872,31 @@ def self_test(forky_text: str, images_text: str) -> int:
     if images_mutated == images_text or not check(forky_text, images_mutated):
         print(f"{PREFIX} FAIL self-test mutation passed: secure-build description changed", file=sys.stderr)
         failures += 1
-    # The pin mutation must not rest on the current pin: run it on an older one.
-    old_pin = re.compile(r'cosign-release: "v[0-9][^"]*"')
-    old_forky = old_pin.sub('cosign-release: "v2.6.2"', forky_text)
-    old_images = old_pin.sub('cosign-release: "v2.6.2"', images_text)
-    if old_forky == forky_text or old_images == images_text:
-        print(f"{PREFIX} FAIL self-test old-pin fixture has no cosign-release pin", file=sys.stderr)
+    # The pin mutation must not rest on the live pin: run it on another one.
+    # Take the live pin from the fixture and bump its patch, so the fixture is
+    # valid whatever release the workflows currently name.
+    pin = re.compile(r'(cosign-release: ")(v\d+\.\d+\.\d+)(")')
+    live_versions = {m.group(2) for m in pin.finditer(forky_text)}
+    live_versions |= {m.group(2) for m in pin.finditer(images_text)}
+    if len(live_versions) != 1:
+        print(f"{PREFIX} FAIL self-test needs one live cosign-release version; found {sorted(live_versions)}", file=sys.stderr)
         failures += 1
-    elif check(old_forky, old_images):
-        print(f"{PREFIX} FAIL self-test old-pin baseline is not clean", file=sys.stderr)
-        failures += 1
-    elif not check(_mutate_promote_cosign_release(old_forky), old_images):
-        print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an older pin", file=sys.stderr)
-        failures += 1
+    else:
+        live = next(iter(live_versions))
+        major, minor, patch = (int(part) for part in live[1:].split("."))
+        alternate = f"v{major}.{minor}.{patch + 1}"
+        count = len(pin.findall(forky_text))
+        alt_forky, forky_count = pin.subn(rf"\g<1>{alternate}\g<3>", forky_text)
+        alt_images, images_count = pin.subn(rf"\g<1>{alternate}\g<3>", images_text)
+        if count < 2 or forky_count != count or images_count == 0:
+            print(f"{PREFIX} FAIL self-test pin fixture is missing a cosign-release pin", file=sys.stderr)
+            failures += 1
+        elif check(alt_forky, alt_images):
+            print(f"{PREFIX} FAIL self-test alternate-pin baseline is not clean", file=sys.stderr)
+            failures += 1
+        elif not check(_mutate_promote_cosign_release(alt_forky), alt_images):
+            print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an alternate pin", file=sys.stderr)
+            failures += 1
     return len(cases) + 4 if failures == 0 else -failures
 
 
