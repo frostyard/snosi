@@ -113,22 +113,15 @@ for shared keys and installer ISO publication references.
 - [plans/2026-09-24-native-ab-nbc-retirement-plan.md](plans/2026-09-24-native-ab-nbc-retirement-plan.md)
   — **Superseded:** historical exact-object disposal worksheet, replaced by ADR-0018.
 - [plans/2026-10-05-sundog-desktop-completeness-plan.md](plans/2026-10-05-sundog-desktop-completeness-plan.md)
-  — **Shipped:** native desktop payload composed and VM package validation recorded;
-  manual laptop/hardware validation deferred.
+  — **In progress:** desktop payload and VM validation recorded; manual laptop/Thunderbolt evidence outstanding, not waived.
 - [plans/2026-10-05-sundog-flatpak-defaults-plan.md](plans/2026-10-05-sundog-flatpak-defaults-plan.md)
-  — **In progress:** Phases 2, 4 and 6 and Phase 3's release, ISO-embedding
-  removal and documentation items landed (Firn v0.7.0); Phase 3's out-of-band
-  install from the published ISO checking Sundog's core set is deferred, not
-  waived.
+  — **In progress:** Phases 2, 4, 6 and Phase 3's release/embedding/docs landed; the out-of-band ISO check is deferred, not waived.
 - [plans/2026-10-05-sundog-printer-support-plan.md](plans/2026-10-05-sundog-printer-support-plan.md)
-  — **Shipped:** immediate, independent addition of KDE's recommended printer helpers
-  with package-availability and static checks.
+  — **Shipped:** KDE's recommended printer helpers, with package and static checks.
 - [plans/2026-10-29-container-policy-scope-plan.md](plans/2026-10-29-container-policy-scope-plan.md)
-  — **In progress:** Phases 1-3 landed and the Phase 1-2 lab proof passed (Snow and
-  Floe, Secure Boot); Phase 4 remains unproven. Diagnosis of the Floe
-  `qa-controlled` copy, a per-command workaround, the strict container policy
-  scoped to bootc updates (ADR-0025), and removal of the unread rootless
-  provisioning rule (#1265).
+  — **In progress:** Phases 1-3 and the Phase 1-2 lab proof landed (Snow and Floe,
+  Secure Boot); Phase 4 is unproven. Diagnosis, workaround, scoped policy (ADR-0025) and
+  rootless-rule removal (#1265) are recorded.
 - [plans/ab-deploy-checklist.md](plans/ab-deploy-checklist.md)
   — **Superseded:** native A/B production-deploy checklist.
 

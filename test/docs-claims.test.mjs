@@ -14,13 +14,9 @@ const firstWord = (text) => text.trim().split(/\s+/)[0]
 // docs/plans/TEMPLATE.md lists exactly these status words. A plan's status is
 // the word alone, or the word followed by " — " and a short justification.
 const PLAN_STATUS_WORDS = ["Proposed", "Planned", "In progress", "Shipped", "Superseded", "Abandoned"];
-const STATUS_ALTERNATION = PLAN_STATUS_WORDS
-  .map((word) => word.replace(/ /g, "\\s+")).join("|");
-const PLAN_STATUS_PATTERN = new RegExp(
-  `^(${STATUS_ALTERNATION})(?=$|[\\t ]+—[\\t ]+\\S)`,
-);
+const STATUS_ALTERNATION = PLAN_STATUS_WORDS.map((word) => word.replace(/ /g, "\\s+")).join("|");
+const PLAN_STATUS_PATTERN = new RegExp(`^(${STATUS_ALTERNATION})(?=$|[\\t ]+—[\\t ]+\\S)`);
 const INDEX_STATUS_PATTERN = new RegExp(`^(${STATUS_ALTERNATION})(?=$|:)`);
-
 // The status word a plan or index status starts with, or null when it does not
 // start with one of the template's words. The index may add a colon before its
 // justification.
@@ -29,32 +25,22 @@ const statusWord = (text, { allowColon = false } = {}) => {
     .exec(text.trim());
   return match ? match[1].replace(/\s+/g, " ") : null;
 };
-
-// A plan's own status is authoritative only at the top of the document: the
-// first non-blank line must be its H1, then the first non-blank line after that
-// the **Status:** line. Nothing later in the file can stand in for it.
+// Only the first H1 and its following **Status:** line are authoritative; a
+// later marker cannot stand in for them.
 const readPlanStatus = (text) => {
   const lines = text.split(/\r?\n/);
   let line = 0;
   while (line < lines.length && lines[line].trim() === "") line += 1;
-  if (!/^#[ \t]+\S/.test(lines[line] ?? "")) {
-    return { problem: `must start with its H1 heading (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})` };
-  }
+  if (!/^#[ \t]+\S/.test(lines[line] ?? "")) return { problem: `must start with its H1 heading (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})` };
   line += 1;
   while (line < lines.length && lines[line].trim() === "") line += 1;
   const status = /^\*\*Status:\*\*[\t ]*(.*)$/.exec(lines[line] ?? "");
-  if (!status) {
-    return { problem: `must put its **Status:** line immediately after the H1 (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})` };
-  }
-  if (!PLAN_STATUS_PATTERN.test(status[1].trim())) {
-    return { problem: `has an invalid **Status:** value '${status[1]}' (use ${PLAN_STATUS_WORDS.join(", ")}, optionally followed by " — " and a justification)` };
-  }
+  if (!status) return { problem: `must put its **Status:** line immediately after the H1 (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})` };
+  if (!PLAN_STATUS_PATTERN.test(status[1].trim())) return { problem: `has an invalid **Status:** value '${status[1]}' (use ${PLAN_STATUS_WORDS.join(", ")}, optionally followed by " — " and a justification)` };
   return { word: statusWord(status[1]) };
 };
-
 // A plan file's status problem, or null when the plan is well formed.
 const planStatusProblem = (text) => readPlanStatus(text).problem ?? null;
-
 test("AGENTS.md counts the Frostyard policy scopes", () => {
   const claim = read("AGENTS.md").match(/\b([a-z]+)\s+Frostyard\s+scopes\b/i);
   assert.ok(claim, "AGENTS.md must give a number word before 'Frostyard scopes'");
@@ -122,12 +108,10 @@ test("the ADR index agrees with every ADR status", () => {
 });
 
 test("the plan status guard rejects invalid words and misplaced lines", () => {
-  assert.match(planStatusProblem("# Plan\n\n**Status:** Done — shipped.\n"),
-    /invalid \*\*Status:\*\* value 'Done/);
-  assert.match(planStatusProblem("# Plan\n\n**Status:** Closed\n"),
-    /invalid \*\*Status:\*\* value 'Closed/);
-  assert.match(planStatusProblem("# Plan\n\n**Status:** Superseded by ADR-0018\n"),
-    /invalid \*\*Status:\*\* value 'Superseded by ADR-0018/);
+  for (const word of ["Done — shipped.", "Closed", "Superseded by ADR-0018"]) {
+    assert.match(planStatusProblem(`# Plan\n\n**Status:** ${word}\n`),
+      new RegExp(`invalid \\*\\*Status:\\*\\* value '${word.split(" ")[0]}`));
+  }
   assert.match(planStatusProblem("# Plan\n\n**Date:** 2026-07-20\n**Status:** Abandoned — never scheduled.\n"),
     /immediately after the H1/);
   assert.equal(planStatusProblem("# Plan\n\n**Status:** Abandoned — never scheduled.\n"), null);
@@ -137,7 +121,6 @@ test("the plan status guard rejects invalid words and misplaced lines", () => {
   assert.equal(statusWord("Done: design only.", { allowColon: true }), null);
   assert.equal(statusWord("In progress: Phase 4 is open.", { allowColon: true }), "In progress");
 });
-
 test("the plan status guard reads only the document's own first heading", () => {
   const commented = "<!--\n# Example\n**Status:** Shipped — decoy\n-->\n# Real Plan\n\n**Date:** 2026-07-20\n**Status:** Abandoned — never scheduled.\n";
   const fenced = "```markdown\n# Example\n\n**Status:** Shipped — decoy\n```\n# Real Plan\n\n**Status:** Done — not the template's word.\n";
@@ -153,7 +136,6 @@ test("the plan status guard reads only the document's own first heading", () => 
   assert.equal(readPlanStatus("# Plan\n\n**Status:** In progress\n\n<!--\n**Status:** Shipped — decoy\n-->\n").word,
     "In progress");
 });
-
 test("every plan file puts a valid status word immediately after its H1", (t) => {
   const files = readdirSync(new URL("docs/plans/", root))
     .filter((name) => name.endsWith(".md") && name !== "TEMPLATE.md")
@@ -169,7 +151,6 @@ test("every plan file puts a valid status word immediately after its H1", (t) =>
     `plan status problems (\n${problems.join("\n")}\n)`);
   t.diagnostic(`checked ${files.length} plan files`);
 });
-
 test("the Plans index agrees with every linked plan status", (t) => {
   const index = read("docs/README.md");
   const heading = /^### Plans[ \t]*\r?\n/m.exec(index);
@@ -204,7 +185,6 @@ test("the Plans index agrees with every linked plan status", (t) => {
         `Plans entry ${entry}\nIndex word '${indexedWord}' differs from ${path} word '${parsed.word}'`);
     }
   }
-
   const files = readdirSync(new URL("docs/plans/", root))
     .filter((name) => name.endsWith(".md") && name !== "TEMPLATE.md")
     .map((name) => `plans/${name}`)

@@ -4,7 +4,8 @@
 (merged 2026-10-06) selects `system-config-printer-common` and
 `system-config-printer-udev` in the printing block of
 `shared/packages/sundog/mkosi.conf`. The checkboxes below were not ticked
-when it landed.
+when it landed. The Sundog mechanics build passed
+([run 37408322350](https://github.com/frostyard/snosi/actions/runs/37408322350/job/112090807420)).
 **Last verified:** 2026-11-13
 
 Add KDE's missing printer-management backend and automatic printer-setup

@@ -1,11 +1,14 @@
 # Plan: Complete Sundog's native Plasma desktop
 
-**Status:** Shipped — 2026-11-13. [PR #1050](https://github.com/frostyard/snosi/pull/1050)
+**Status:** In progress — 2026-12-03. [PR #1050](https://github.com/frostyard/snosi/pull/1050)
 (merged 2026-10-05) composed the payload in `shared/packages/sundog/mkosi.conf`,
 with the VM results in [Retained validation](#retained-validation--2026-10-05).
-Note: the manual laptop and Thunderbolt authorization checks stay deferred;
-no hardware result is recorded.
-**Last verified:** 2026-11-13
+The mechanics build passed
+([run 37372977977](https://github.com/frostyard/snosi/actions/runs/37372977977/job/111974484070)).
+Phase 2 remains open: the manual laptop desktop checks and Thunderbolt
+device authorization have no hardware evidence; they are deferred, not
+waived, and no hardware run is claimed.
+**Last verified:** 2026-12-03
 
 This is the immediate Sundog work: fix missing desktop helpers and provide
 the settings, previews, hardware controls, and offline documentation

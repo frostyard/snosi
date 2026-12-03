@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "docs/plans/2026-10-05-sundog-desktop-completeness-plan.md",
+  "correction": "A phase whose Done when keeps unavailable hardware checks open keeps the plan In progress; deferred hardware evidence is named, never waived.",
+  "evidence": "docs/plans/2026-10-05-sundog-desktop-completeness-plan.md Phase 2 Done-when; manual laptop and Thunderbolt authorization checks have no hardware evidence; cross-review round 2 at head 6eea8101",
+  "promoted_to": "docs/plans/TEMPLATE.md"
+}

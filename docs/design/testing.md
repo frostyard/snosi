@@ -53,9 +53,9 @@ from bketelsen/agentic-template: copy them again, never edit them by hand.
 The repository's own `test/docs-claims.test.mjs` checks that `AGENTS.md`
 counts the system policy's Frostyard scopes correctly, that every plan file
 (except `docs/plans/TEMPLATE.md`) starts with one of the template's status
-words immediately after its H1 and that each plan index status uses the same
-complete status word, that each ADR index status marker
-equals the first word of its ADR's `**Status:**` line (a Proposed ADR must
+words after its H1 and each plan index status uses the same complete word,
+that each ADR index status marker equals the first word of its ADR's
+`**Status:**` line (a Proposed ADR must
 have a marker), and that the "Current Sysexts" table of
 `docs/design/sysexts.md` has exactly 1 row for each `Format=sysext` image in
 `mkosi.images/`. It reads `Format=` from `mkosi.conf` and sorted
