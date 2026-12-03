@@ -44,7 +44,7 @@ def check(files: dict[str, str]) -> list[str]:
             "isos/native/v1/", "redirect", "native-retention.yml",
             "never run successfully", "no R2 object", "exact-object", PLAN)
     require(f"docs/{PREVIOUS}", "**Status:** Superseded by [0018]")
-    require(f"docs/{PLAN}", "**Status:** Superseded by [ADR-0018]",
+    require(f"docs/{PLAN}", "**Status:** Superseded — [ADR-0018](../adr/0018-remove-native-ab-and-nbc-lanes.md)",
             "read-only R2", "explicit maintainer authorization")
     require("docs/README.md", ADR, PREVIOUS, PLAN)
     catalog = files["shared/firn-installer/catalog.json"]
@@ -71,6 +71,12 @@ def main() -> int:
         "**Status:** Superseded by [0018]", "**Status:** Proposed")
     if not any("Superseded" in e for e in check(obsolete)):
         raise SystemExit("ADR status regression fixture was not rejected")
+    obsolete = files.copy()
+    obsolete[f"docs/{PLAN}"] = obsolete[f"docs/{PLAN}"].replace(
+        "**Status:** Superseded — [ADR-0018](../adr/0018-remove-native-ab-and-nbc-lanes.md)",
+        "**Status:** Superseded by [ADR-0018]")
+    if not any(PLAN in e and "missing" in e for e in check(obsolete)):
+        raise SystemExit("retirement plan status regression fixture was not rejected")
     errors = check(files)
     if errors:
         raise SystemExit("\n".join(errors))
