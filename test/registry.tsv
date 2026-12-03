@@ -94,12 +94,12 @@ ghostty-terminfo-test.sh	ci	validate.yml
 openssh-agent-group-test.py	ci	validate.yml
 output-organizer-test.sh	ci	validate.yml
 package-metadata-test.py	ci	validate.yml
-pilothouse-sysext-test.sh	ci	validate.yml
 podman-socket-policy-test.py	ci	validate.yml
 policy-as-code-test.py	ci	validate.yml
 preset-vendor-pin-test.sh	ci	validate.yml
 publication-guards.bats	ci	validate.yml
 required-by-guard-test.sh	ci	validate.yml
+retired-pilothouse-wiring-test.sh	ci	validate.yml
 retirement-plan-test.py	ci	validate.yml
 risk-paths-test.py	ci	validate.yml
 run-qemu.sh	helper	-

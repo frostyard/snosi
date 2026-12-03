@@ -21,9 +21,8 @@ secret:
 
 1. Create or update the organization Actions secret named
    `COPILOT_ASSIGNMENT_TOKEN`.
-2. Grant it to `frostyard/snosi`, `frostyard/pilothouse`, `frostyard/lab`,
-   `frostyard/testsuite`, and `frostyard/updex` using selected-repository
-   access. Confirm each repository reports access without printing the value.
+2. Grant it to `frostyard/snosi`, `frostyard/lab`, `frostyard/testsuite`,
+   and `frostyard/updex` using selected-repository access. Confirm each repository reports access without printing the value.
 3. In each participating repository, change the Copilot automation workflow to
    reference the canonical name. Do not retain aliases for the historical
    `COPILOT_AGENT_TOKEN` or `COPILOT_ASSIGN_PAT` spellings; aliases hide drift

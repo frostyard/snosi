@@ -404,8 +404,7 @@ for live Firn install, update or rollback evidence. See
   - attested first-party sysext debs in `shared/download/sysext-checksums.json`:
     `lodge` (frostyard/lodge), `notesd` (frostyard/frostnotes), `maild`
     (frostyard/frostmail), `porterd` (frostyard/porter), checked by
-    `shared/download/verify-attestations.sh` (ADR-0024); `pilothouse`
-    (frostyard/pilothouse) in the same file has no attestation entry.
+    `shared/download/verify-attestations.sh` (ADR-0024).
     `check-dependencies.yml` (weekly) opens the bump PR for these pins.
   - the newest Frostyard APT version at build time, unpinned:
     `frostyard-updex` (`mkosi.images/base/mkosi.conf`), `frostyard-chairlift`

@@ -14,11 +14,10 @@ before changing an interface.
 | Producer | Consumer | Contract |
 | --- | --- | --- |
 | Frostyard bootc/libostree debs | `shared/packages/bootc/mkosi.conf` in each OCI profile; each suite's pair in `shared/packages/bootc/{trixie,forky}.conf` | The bootc CLI/storage digest implementation must work against the selected Forky systemd family; repeat build-root bwrap checks on version changes. |
-| `frostyard-updex` deb | Base sysext `.feature`/`.transfer` registrations, chairlift and Pilothouse | Per-component systemd-sysupdate discovery and Updex's CLI/Go SDK schema; keep the component-capable release ahead of clients. |
+| `frostyard-updex` deb | Base sysext `.feature`/`.transfer` registrations and chairlift | Per-component systemd-sysupdate discovery and Updex's CLI/Go SDK schema; keep the component-capable release ahead of clients. |
 | `frostyard-chairlift` deb | Snow/Snowfield and Sundog package sets | Desktop feature UI; the retired native OS firstboot backend does not ship. |
 | `frostyard-chairlift` deb (`/usr/bin/chairlift-first-run`, chairlift ADR-0014) | Snow tree autostart entry `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` | `Type=Application`, only the keys `Name`, `GenericName`, `Comment` (and their localized forms), `Exec`, `Icon`, `Terminal=false`, `NoDisplay`, `StartupNotify`, `Categories` and `Version` (no `TryExec`, `OnlyShowIn`, `Hidden` or other launch condition), `Exec=/usr/bin/chairlift-first-run` exactly, and the program executable by every user; the program gates on `${XDG_CONFIG_HOME:-~/.config}/chairlift/first-run.done` or the legacy `snow-first-setup.done`, and `--mark-done` writes both. The deb ships no autostart entry. 🟢 `first-login.finalize` fails Snow/Snowfield without the executable, with another `Exec`, or with zero or two first-login entries ([ADR-0028](adr/0028-first-login-runs-chairlift-first-run.md)). |
 | Snow tree `/usr/share/snow/first-run/apps.json` | chairlift first run (`first_run_apps_group`, default `apps_path`) | First-setup's shape: category → `[{name, id, active?}]`, `active` defaults to true, ids are valid Flatpak application IDs and unique. Snosi ships no chairlift config. At most 1 MiB. 🟢 `first-login-check.py` (finalize and `test/first-login-trigger-test.sh`) fails the build on every fault chairlift's `LoadApps`/`ParseApps` rejects, and also on a duplicate JSON key or an empty category key; chairlift hides the Apps step on a bad list. |
-| Pilothouse deb | Optional `pilothouse` sysext | Broker probes Updex and container backends independently; absent endpoints must not prevent startup. |
 | frostyard/apt-publisher | Snosi APT sandbox (`frostyard.sources`) | Signed `trixie` indexes (components `main` and `image`) under `https://repository.frostyard.org/debian/`, signed with the same `frostyard.gpg` key; a `build` dispatch to Snosi after each publication from a producer that notifies it. |
 | repogen | Sysext transfers | Per-component `SHA256SUMS.gpg` and versioned EROFS filenames under `ext/<component>/`. |
 | Snosi ISO publisher | Firn download and `workers/native-installer-redirect/` | Signed `isos/native/v1/SHA256SUMS` and detached signature; Worker reads the index and redirects to the named immutable ISO. |
@@ -34,7 +33,7 @@ lanes use that path; the native-named directory is not an OS update source.
 The base ships one `sysupdate.<name>.d/` directory per sysext with
 `<name>.feature` and `<name>.transfer`. These download `/usr`-only EROFS
 overlays into `/var/lib/extensions.d/` for systemd-sysext; Updex exposes
-components and features to chairlift/Pilothouse. Keep each component in its
+components and features to chairlift. Keep each component in its
 own definitions directory: systemd-sysupdate version-locks enabled transfers
 sharing a directory. The source uses `Verify=true` with the Frostyard
 repository key installed at both systemd vendor keyring names; the client
@@ -45,8 +44,8 @@ and, with `--rootfs`, on every built OCI tree. For the `/usr`-only authoring and
 constraints see [sysext design](design/sysexts.md).
 
 Updex `features check --json` and `features update --json` can emit top-level
-or nested `null` instead of `[]` for an empty Go nil slice. Pilothouse's
-feature-check parser accepts the terminal `null` as empty; `features list`
+or nested `null` instead of `[]` for an empty Go nil slice. A consumer's
+feature-check parser must accept the terminal `null` as empty; `features list`
 is still expected to be an array. Downstream broker maintenance state may
 emit `updates:null` and clients must not assume `[]`. Chairlift uses Updex's
 Go SDK for its feature read path and is nil-safe; its SDK version must remain
