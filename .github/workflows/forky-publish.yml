@@ -414,7 +414,7 @@ jobs:
           # 2.6.2 last good) -- the same class as the v3 exclusion below in
           # check-dependencies. Do not bump past 2.6.2 without the
           # "Re-verify key signature after attestation" step passing.
-          cosign-release: "v2.6.2"
+          cosign-release: "v2.6.6"
 
       - name: Sign immutable image digest
         # docker/login-action writes the user-context registry credentials used
@@ -613,7 +613,7 @@ jobs:
         with:
           # The pin of forky-publish: v2.6.3-v2.6.5 break `verify --key` on
           # digests that carry provenance-attestation referrers.
-          cosign-release: "v2.6.2"
+          cosign-release: "v2.6.6"
 
       - name: Resolve the source digest and record the plan
         # Read only. The plan is in the step summary before anything moves.

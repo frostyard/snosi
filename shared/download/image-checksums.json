@@ -1,8 +1,8 @@
 {
   "brew-install": {
-    "url": "https://raw.githubusercontent.com/Homebrew/install/e09ddecb4d4f/install.sh",
-    "sha256": "34090c61925f5d5c4caca7f1f7089efac33056b1603b4d62b4671d8d22f28fb3",
-    "version": "e09ddecb4d4f"
+    "url": "https://raw.githubusercontent.com/Homebrew/install/fd85e9884c12/install.sh",
+    "sha256": "1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b",
+    "version": "fd85e9884c12"
   },
   "hotedge": {
     "url": "https://codeload.github.com/frostyard/hotedge/tar.gz/861614636da151c3177b3c9c89bc9ddb217094c4",
@@ -20,8 +20,8 @@
     "version": "0d3af1137b1b2407499c72d1e7aecc528eebccf5"
   },
   "cosign-installer": {
-    "url": "https://github.com/sigstore/cosign/releases/download/v2.6.2/cosign-linux-amd64",
-    "sha256": "d437b8f0d30f5dec169337607fcfa0238de1348503e175f1bb5b94330b1ee409",
-    "version": "2.6.2"
+    "url": "https://github.com/sigstore/cosign/releases/download/v2.6.6/cosign-linux-amd64",
+    "sha256": "5fa3aa8eb78b8bdb29f129ee080a7581b411fa2240e270174f8b0ce18ef78905",
+    "version": "2.6.6"
   }
 }
