@@ -20,8 +20,8 @@
     "version": "0d3af1137b1b2407499c72d1e7aecc528eebccf5"
   },
   "cosign-installer": {
-    "url": "https://github.com/sigstore/cosign/releases/download/v2.6.6/cosign-linux-amd64",
-    "sha256": "5fa3aa8eb78b8bdb29f129ee080a7581b411fa2240e270174f8b0ce18ef78905",
-    "version": "2.6.6"
+    "url": "https://github.com/sigstore/cosign/releases/download/v2.6.2/cosign-linux-amd64",
+    "sha256": "d437b8f0d30f5dec169337607fcfa0238de1348503e175f1bb5b94330b1ee409",
+    "version": "2.6.2"
   }
 }
