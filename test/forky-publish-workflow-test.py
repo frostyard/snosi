@@ -656,6 +656,47 @@ def _pin_line(text: str, action: str) -> str:
     return match.group()
 
 
+def _job_span(text: str, name: str) -> tuple[int, int]:
+    """The character span of the top-level job named `name`."""
+    marker = f"\n  {name}:\n"
+    if text.count(marker) != 1:
+        raise SystemExit(f"{PREFIX} FAIL self-test job is not unique: {name!r}")
+    start = text.index(marker) + 1
+    match = re.search(r"\n  [A-Za-z0-9_-]+:[ \t]*(?:#.*)?\n", text[start:])
+    return start, start + match.start() + 1 if match else len(text)
+
+
+def _promote_cosign_release(text: str) -> str:
+    """The cosign-release line of the promote job's Install Cosign step.
+
+    Taken from the workflow copy, so the self-test anchor survives a pin bump
+    (core ADR-0088).
+    """
+    job = job_block(text.splitlines(), PROMOTE_JOB)
+    if job is None:
+        raise SystemExit(f"{PREFIX} FAIL self-test anchor is missing: job {PROMOTE_JOB!r}")
+    for line in dict(steps(job)).get("Install Cosign", []):
+        if line.strip().startswith("cosign-release:"):
+            return line
+    raise SystemExit(
+        f"{PREFIX} FAIL self-test anchor is missing: {PROMOTE_JOB} Install Cosign cosign-release"
+    )
+
+
+def _mutate_promote_cosign_release(text: str) -> str:
+    """Point the promote job's cosign at a release other than publish's."""
+    line = _promote_cosign_release(text)
+    match = re.search(r'cosign-release:\s*"([^"]+)"', line)
+    if match is None:
+        raise SystemExit(f"{PREFIX} FAIL self-test anchor is missing: {line.strip()!r}")
+    mutated_line = line[: match.start(1)] + match.group(1) + "-self-test" + line[match.end(1) :]
+    start, end = _job_span(text, PROMOTE_JOB)
+    body = text[start:end]
+    if body.count(line) != 1:
+        raise SystemExit(f"{PREFIX} FAIL self-test anchor is not unique: {line.strip()!r}")
+    return text[:start] + body.replace(line, mutated_line, 1) + text[end:]
+
+
 def _swap_steps(text: str, first: str, second: str) -> str:
     """Swap 2 uniquely named step blocks (not the last step of the file)."""
     def span(name: str) -> tuple[int, int]:
@@ -783,7 +824,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         "checkout keeps credentials": lambda t: _replace_nth(
             t, "persist-credentials: false", "persist-credentials: true", t.count("persist-credentials: false")
         ),
-        "cosign pin differs from publish": lambda t: _replace_nth(t, 'cosign-release: "v2.6.2"', 'cosign-release: "v2.6.5"', 2),
+        "cosign pin differs from publish": _mutate_promote_cosign_release,
         "plan omits the previous digest": sub(PLAN_LINES[3] + "\n", ""),
         "plan after the move": lambda t: _swap_steps(t, RESOLVE_STEP, MOVE_STEP),
         "move before the signature verify": lambda t: _swap_steps(t, VERIFY_STEP, MOVE_STEP),
@@ -831,7 +872,32 @@ def self_test(forky_text: str, images_text: str) -> int:
     if images_mutated == images_text or not check(forky_text, images_mutated):
         print(f"{PREFIX} FAIL self-test mutation passed: secure-build description changed", file=sys.stderr)
         failures += 1
-    return len(cases) + 3 if failures == 0 else -failures
+    # The pin mutation must not rest on the live pin: run it on another one.
+    # Take the live pin from the fixture and bump its patch, so the fixture is
+    # valid whatever release the workflows currently name.
+    pin = re.compile(r'(cosign-release: ")(v\d+\.\d+\.\d+)(")')
+    live_versions = {m.group(2) for m in pin.finditer(forky_text)}
+    live_versions |= {m.group(2) for m in pin.finditer(images_text)}
+    if len(live_versions) != 1:
+        print(f"{PREFIX} FAIL self-test needs one live cosign-release version; found {sorted(live_versions)}", file=sys.stderr)
+        failures += 1
+    else:
+        live = next(iter(live_versions))
+        major, minor, patch = (int(part) for part in live[1:].split("."))
+        alternate = f"v{major}.{minor}.{patch + 1}"
+        count = len(pin.findall(forky_text))
+        alt_forky, forky_count = pin.subn(rf"\g<1>{alternate}\g<3>", forky_text)
+        alt_images, images_count = pin.subn(rf"\g<1>{alternate}\g<3>", images_text)
+        if count < 2 or forky_count != count or images_count == 0:
+            print(f"{PREFIX} FAIL self-test pin fixture is missing a cosign-release pin", file=sys.stderr)
+            failures += 1
+        elif check(alt_forky, alt_images):
+            print(f"{PREFIX} FAIL self-test alternate-pin baseline is not clean", file=sys.stderr)
+            failures += 1
+        elif not check(_mutate_promote_cosign_release(alt_forky), alt_images):
+            print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an alternate pin", file=sys.stderr)
+            failures += 1
+    return len(cases) + 4 if failures == 0 else -failures
 
 
 def main() -> int:

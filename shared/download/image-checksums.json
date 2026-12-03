@@ -1,8 +1,8 @@
 {
   "brew-install": {
-    "url": "https://raw.githubusercontent.com/Homebrew/install/e09ddecb4d4f/install.sh",
-    "sha256": "34090c61925f5d5c4caca7f1f7089efac33056b1603b4d62b4671d8d22f28fb3",
-    "version": "e09ddecb4d4f"
+    "url": "https://raw.githubusercontent.com/Homebrew/install/fd85e9884c12/install.sh",
+    "sha256": "1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b",
+    "version": "fd85e9884c12"
   },
   "hotedge": {
     "url": "https://codeload.github.com/frostyard/hotedge/tar.gz/861614636da151c3177b3c9c89bc9ddb217094c4",
