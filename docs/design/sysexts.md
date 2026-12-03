@@ -72,7 +72,6 @@ Sysexts are overlay images that extend the immutable base OS by adding files und
 | **obsidian** | obsidian | Obsidian desktop app (pinned upstream .deb via verified_download, relocated from /opt; built against gui-base) |
 | **openbot** | openbot | OpenBot desktop workspace for AI agents. The build extracts the pinned x86-64 AppImage under `/usr/lib/openbot`. Opt-in on Snow and Snowfield. [PolyForm Noncommercial license](https://github.com/nightly-labs/openbot/blob/v0.81.3/LICENSE). |
 | **paseo** | paseo | Paseo coding agent workspace desktop app (pinned .deb via verified_download from getpaseo/paseo GitHub releases, relocated from /opt) |
-| **pilothouse** | frostyard-pilothouse | Pilothouse web administration with capability-gated Updex/container backends (web UI + root broker) — downloaded via `verified_download()` from frostyard/pilothouse GitHub releases |
 | **podman** | podman | Podman, distrobox, buildah, crun, slirp4netns |
 | **porterd** | frostyard-porterd | Porter assistant daemon (`porterd`) and Lodge porter app — downloaded via `verified_download()` from frostyard/porter GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)); useful only behind lodge (porter ADR-0003), so enable `lodge` first |
 | **sunshine** | sunshine | Sunshine self-hosted game streaming host (official pinned Trixie .deb via verified_download; trixie builds only) |
@@ -429,16 +428,6 @@ The nix system tmpfiles rules (`/usr/lib/tmpfiles.d`) target the bind-mount sour
 
 `nixbld` is a group only, never an owner. The sysext file name must not equal a base path: mkosi `Overlay=yes` drops such files from the delta (snosi#1111; `test/sysext-authoring-contract-test.sh` enforces it). `test/nix-state-ownership-test.py` tests the base+sysext composition, retained store outputs and local-config preservation.
 
-### pilothouse
-- `mkosi.postinst.chroot` — Downloads the frostyard-pilothouse .deb (GitHub release, no apt repo) via `verified_download()`, then uses `shared/download/deb-dependencies.sh` to verify its declared `Depends` against the merged buildroot before `dpkg -i` can mutate it. Runtime dependencies must be explicit in `Packages=` or supplied by the base; everything ships natively under `/usr`, so no relocation is needed
-- `mkosi.finalize` — Captures `/etc/pam.d/pilothouse` to factory defaults; `pilothoused` authenticates admin actions through the "pilothouse" PAM service and sysexts cannot ship `/etc`
-- The deb's own `usr/lib/sysusers.d/pilothouse.conf` creates the `pilothouse` user/group at boot (ships in `/usr`, so it survives the delta — no extra sysusers fragment needed)
-- `usr/lib/tmpfiles.d/pilothouse.conf` — Factory PAM config injection
-- `usr/lib/systemd/system-preset/40-pilothouse.preset` — Enables `pilothoused.service` (root broker on `/run/pilothouse/broker.sock`) and `pilothouse.service` (web UI on 127.0.0.1:8888)
-- `usr/lib/systemd/system/multi-user.target.d/10-pilothouse.conf` — `Upholds=pilothoused.service pilothouse.service` drop-in for reliable boot activation
-- `usr/lib/systemd/system/pilothoused.service.d/10-snosi-backends.conf` — Resets only `pilothoused.service`'s broker command while retaining the package's socket, socket-group, and sudo admin-group arguments. It explicitly opts in to `--updex /usr/bin/updex`, `--podman-socket /run/podman/podman.sock`, `--docker unix:///var/run/docker.sock`, `--incus`, and `--k3s /usr/bin/k3s`. These flags permit Pilothouse probes but do not force registration or make startup fail when an executable or socket endpoint is unavailable
-- `usr/lib/extension-release.d/extension-release.pilothouse` — `EXTENSION_RELOAD_MANAGER=1`, so `systemd-sysext` reloads PID 1 after a merge and the units start in the same boot, for example after `updex features enable pilothouse --now` (snosi#1189; [ADR-0026](../adr/0026-sysexts-with-system-units-reload-the-manager.md)). The build guard `sysext-reload-manager-guard.sh` requires it.
-
 ### podman
 - No `mkosi.extra/` unit files: the Debian packages ship the units (`podman.socket`, `podman.service` and others) in `/usr/lib/systemd/system`, and the build guard checks the delta for them
 - `usr/lib/extension-release.d/extension-release.podman` — `EXTENSION_RELOAD_MANAGER=1`, so `systemd-sysext` reloads PID 1 after a merge and the units start in the same boot, for example after `updex features enable podman --now` (snosi#1189; [ADR-0026](../adr/0026-sysexts-with-system-units-reload-the-manager.md)). The build guard `sysext-reload-manager-guard.sh` requires it. `SYSEXT_REVISION=1` republishes it at the same package version; remove it when the package version bumps
@@ -477,6 +466,50 @@ The nix system tmpfiles rules (`/usr/lib/tmpfiles.d`) target the bind-mount sour
 - `usr/lib/systemd/system/multi-user.target.d/10-porterd.conf` — `Upholds=frostporter.socket frostporter.service` (core ADR-0058)
 - `usr/lib/extension-release.d/extension-release.porterd` — `EXTENSION_RELOAD_MANAGER=1`, as for notesd
 - No `RequisiteFeatures=` in the transfer, as for notesd. porterd is useful only behind lodge (porter ADR-0003), so its documentation says to enable `lodge` first
+
+### pilothouse (retired)
+The pilothouse sysext (frostyard-pilothouse, the web administration console
+and its root broker) is retired: frostyard/pilothouse is archived. snosi no
+longer builds or publishes it, base no longer ships
+`usr/lib/sysupdate.pilothouse.d/`, and `check-dependencies.yml` no longer
+tracks frostyard/pilothouse. The images already published under
+`ext/pilothouse/` stay; any R2 deletion is gated per object (ADR-0018).
+
+A host that has the feature enabled keeps it until an administrator removes
+it. Once the host boots a base image without the pilothouse transfer, updex no
+longer knows the feature: `updex-update.timer` does not update it, and
+`updex features disable pilothouse` fails with
+`feature 'pilothouse' not found`. The link
+`/var/lib/extensions/pilothouse.raw` and the staged image in
+`/var/lib/extensions.d/` stay, so systemd-sysext merges the last image at
+every trixie boot, and its `Upholds=` keeps `pilothoused.service` and
+`pilothouse.service` running. After a suite switch to forky, systemd-sysext
+refuses that trixie image, and updex cannot relink it.
+
+To remove it:
+
+- Before the update, while base still ships the transfer:
+  `sudo updex features disable pilothouse --now --force`, then reboot. The
+  unmerge reloads PID 1 but stops no running unit, so also run
+  `sudo systemctl stop pilothouse.service pilothoused.service` before the
+  reboot when the same boot must not keep them.
+- After the update: `sudo rm -f /var/lib/extensions/pilothouse.raw
+  /var/lib/extensions.d/pilothouse.raw /var/lib/extensions.d/pilothouse_*`,
+  then reboot.
+
+Neither path deletes the `pilothouse` system user/group that the deb's
+sysusers fragment created, the copied PAM service file
+`/etc/pam.d/pilothouse`, or the updex drop-in
+`/etc/sysupdate.pilothouse.d/pilothouse.feature.d/00-updex.conf`. All three
+are inert once no unit of the sysext is merged: the drop-in names no feature
+that exists, and nothing else authenticates through the `pilothouse` PAM
+service.
+
+To verify on a host: `updex features list` no longer names pilothouse,
+`systemd-sysext status` lists no pilothouse extension,
+`ls /var/lib/extensions* | grep pilothouse` is empty after the removal, and
+`systemctl status pilothouse.service pilothoused.service` reports no such unit
+after the reboot.
 
 ### readd (retired)
 The readd sysext (frostyard-readd, the frostread feed reader daemon and its
@@ -1340,9 +1373,8 @@ used anything the base stopped supplying.
    A non-empty intersection means its published delta is missing those packages.
 
 For #771 this gave: incus (88 packages: the whole GTK3/mesa/pulse/gstreamer
-closure) and dev (81 of the same). `debdev`, `podman`, `nix`, `pilothouse`,
-`1password-cli` and `tailscale` also predated the change but intersected
-empty — they link nothing the accidental desktop had supplied. `paseo` looked
+closure) and dev (81 of the same). `debdev`, `podman`, `nix`, `1password-cli`
+and `tailscale` also predated the change but intersected empty — they link nothing the accidental desktop had supplied. `paseo` looked
 suspect but had already been republished at 0.7.0 after the base change, so it
 self-healed through an ordinary version bump.
 

@@ -392,10 +392,11 @@ jobs:
         # exercise the sysext's factory relocation and tmpfiles wiring.
         run: ./test/lemonade-sysext-test.sh
 
-      - name: Validate Pilothouse sysext integration
-        # Structural service/drop-in and direct-DEB dependency fixtures. No root,
-        # network, live endpoints, or image build.
-        run: ./test/pilothouse-sysext-test.sh
+      - name: Validate the retired Pilothouse sysext has no wiring left
+        # Static absence guard: the retired sysext must stay out of the image
+        # list, the base sysupdate registrations, the checksum pins, the
+        # workflows and the docs claims. No root, network or image build.
+        run: ./test/retired-pilothouse-wiring-test.sh
 
       - name: Validate suite sysexts (lodge, notesd, maild, porterd)
         # Static unit/preset/extension-release/required-paths/pin checks for the

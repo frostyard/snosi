@@ -64,11 +64,6 @@
     "sha256": "dcf68f1e306b95f44159ad79684768dd1b07a1e5f699b4d51fce7cad239ac050",
     "version": "0.18.2"
   },
-  "pilothouse": {
-    "url": "https://github.com/frostyard/pilothouse/releases/download/v0.10.2/frostyard-pilothouse_0.10.2_amd64.deb",
-    "sha256": "f8c17c381c35e54e82e24981d4f032985c26d01e6dce60ae0770fab4c42e3d73",
-    "version": "0.10.2"
-  },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.9.0/frostyard-notesd_0.9.0_amd64.deb",
     "sha256": "20ccddf20c81e81109d2561e0652fa67579036ba2e4b6c95da41d4d35eeab988",

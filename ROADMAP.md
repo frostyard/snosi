@@ -55,7 +55,7 @@ run deletes at most 30 objects.
   [older graphical-installer plan](docs/plans/2026-07-17-graphical-installer-plan.md)
   describes a removed prototype.
 - **Update/sysext API:** consider whether a schema-owning daemon simplifies
-  the currently point-to-point updex, pilothouse and chairlift contracts
+  the currently point-to-point updex and chairlift contracts
   ([design](docs/plans/2026-07-20-update-api-daemon-design.md)).
 - **Contract governance:** decide which live cross-tool interfaces belong
   under `docs/specs/` with executable checks.
