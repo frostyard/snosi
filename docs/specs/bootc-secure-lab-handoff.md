@@ -20,9 +20,10 @@ One UTF-8 JSON object per run, passed **unchanged** to the offline validator
 before submitting the lane:
 `python3 test/bootc-secure-lab-manifest.py <manifest.json>`. The validator
 mirrors the pinned lab `normalize()` shape gate and checks shape only, not
-signature, hash contents, registry state, or boot. The lab re-validates the same
-bytes at submission and retains their canonical SHA-256 with its sanitized run
-record. The exact, closed schema (no additional keys) is:
+signature, hash contents, registry state, or boot. The lab runs its own gate on
+the same bytes at submission and retains the canonical manifest SHA-256 with its
+sanitized run record (see [custody of the bytes](#custody-of-the-bytes-and-the-retained-hash)).
+The exact, closed schema (no additional keys) is:
 
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
@@ -37,7 +38,7 @@ record. The exact, closed schema (no additional keys) is:
 | `image_n_plus_1` | string | yes | Distinct immutable Snow digest reference for N+1 |
 | `version_n_plus_1` | string | yes | Valid 14-digit UTC version strictly later than `version_n` |
 | `version_tag_n_plus_1` | string | yes | `ghcr.io/frostyard/snow:<version_n_plus_1>` or `:forky-<version_n_plus_1>` mapping to `image_n_plus_1`; N and N+1 choose the form independently |
-| `target_ref` | string | yes | Tagged `ghcr.io/frostyard/snow:<tag>` mapping to N+1; tag begins lowercase alphanumeric, then at most 127 lowercase alphanumeric, underscore, dot or hyphen characters; never `latest`, never `version_tag_n` |
+| `target_ref` | string | yes | Tagged `ghcr.io/frostyard/snow:<tag>` mapping to N+1; tag begins lowercase alphanumeric, then at most 127 lowercase alphanumeric, underscore, dot or hyphen characters; never `latest`, never `version_tag_n`. The mutable `qa-controlled` style tag and the immutable `version_tag_n_plus_1` itself are both accepted (see [intentional differences](#intentional-differences-from-the-lab-gate)) |
 | `snosi_commit` | string | yes | Exactly `39cf19887547f83200866e94e5753888706b49fa` |
 | `index_key_sha256` | string | yes | 64 lowercase hex characters; SHA-256 of public `shared/native-ab/keys/import-pubring.gpg` at `snosi_commit` |
 | `cosign_key_sha256` | string | yes | 64 lowercase hex characters; SHA-256 of public `cosign.pub` at `snosi_commit` |
@@ -50,16 +51,57 @@ record. The exact, closed schema (no additional keys) is:
 The parser caps input at 16384 bytes (the lab's `input_size` limit) and refuses
 duplicate, missing, extra, wrong-type or malformed fields. These constraints
 describe preflight, not proof that any ref is signed, reachable, or actually
-booted. Synthetic examples in `test/bootc-secure-lab-manifest-test.py` are
+booted.
+
+### Custody of the bytes and the retained hash
+
+Two independent validators see one manifest. The submitter runs Snosi's
+offline preflight locally; it reads at most 16385 bytes, refuses anything over
+16384, refuses any shape violation, prints `manifest: valid` and writes nothing.
+The submitter then hands the **same bytes** to the lane. The lane does not trust
+that local result: its first step, in `run.sh`, is
+`python3 /opt/snow-qa/qa.py validate <input.json> <normalized.json>`.
+
+That command parses the submitted bytes, normalizes them, writes the canonical
+form to `normalized.json`, and prints the SHA-256 of the **canonical form**, not
+of the submitted bytes. Canonical here is the lab's `canonical()`: JSON with
+sorted keys, `,`/`:` separators, ASCII escapes and a trailing newline. `run.sh`
+persists that value as `manifest-sha256.txt`, and `preflight.json` repeats it as
+`manifest_sha256`; both come from the same `sha(canonical(m))` call. A hash of
+the raw input bytes is **not** retained. Two byte-different submissions with the
+same canonical form therefore share one retained hash value.
+
+From `preflight` onward the lane re-reads `normalized.json` with a frozen load
+that requires exactly canonical bytes and fails closed with `not_canonical`
+otherwise. Snosi's preflight imposes no canonical form: any valid JSON of at
+most 16384 bytes passes, so a submission need only be canonically identical to
+another, never byte-identical.
+
+### Where `/opt/snow-qa/qa.py` comes from
+
+The validator material is not a file in the lab checkout. It is the `data:` of
+the Argo `ConfigMap` `snow-bootc-lifecycle-scripts`, committed as
+[`argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml`](https://github.com/frostyard/lab/blob/a8b9c332acde69f0a51552af45852c6944d9a2cd/argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml).
+The workflow template
+[`run-snow-bootc-lifecycle.yaml`](https://github.com/frostyard/lab/blob/a8b9c332acde69f0a51552af45852c6944d9a2cd/argo/workflow-templates/run-snow-bootc-lifecycle.yaml)
+mounts that ConfigMap read-only at `/opt/snow-qa` and runs `run.sh`, which is
+another key of the same ConfigMap; `qa.py` is a third. Nothing else supplies
+those paths. The lab's own operator preflight
+(`scripts/snow-lifecycle-preflight/run.sh`) extracts `qa.py` from that YAML with
+the same regex used for the [recorded comparison](#recorded-comparison-against-the-pinned-material),
+so the gate that runs against the committed YAML is the gate the lane runs. Synthetic examples in `test/bootc-secure-lab-manifest-test.py` are
 **not** authorized lab identities. The earlier Snosi-only shape (`schema`,
 `family: bootc`, `installer_iso_url`, `installer_iso_sha256`) is retired: the
 live lane never accepted it, and no supported caller uses it.
 
 ## Rules
 
-1. **Preflight and custody:** the lab MUST run the offline validator on the
-   unchanged manifest before VM creation; a failure stops the run. It MUST
-   compute and retain the manifest's canonical SHA-256 with the sanitized run
+1. **Preflight and custody:** the submitter MUST run Snosi's offline validator
+   on the unchanged manifest before VM creation; a failure stops the run. The
+   lab MUST re-run its own `qa.py validate` on the submitted bytes before VM
+   creation; a failure stops the run. It MUST compute and retain the SHA-256 of
+   the lab's canonical form of the manifest (not the SHA-256 of the submitted
+   bytes, and not only the submitter's local result) with the sanitized run
    record. No private key, recovery passphrase, MOK password, TPM state, or
    writable firmware variables may enter the manifest or retained logs. Missing
    verified N, N+1, or channel identity means BLOCKED, not a fixture PASS.
@@ -117,8 +159,71 @@ live lane never accepted it, and no supported caller uses it.
 
 | Artifact | Derivation |
 | --- | --- |
-| Sanitized manual run record | Exact manifest SHA-256 plus redacted public artifact, registry, stage, boot, rollback and persistence observations (no credentials or firmware/TPM state) |
-| CI fixture | `python3 test/bootc-secure-lab-manifest-test.py` checks the validator shape, the fixture, and this spec's key lab obligations only; it does not run a VM or the lab |
+| Sanitized manual run record | Exact canonical manifest SHA-256 (never a raw input-byte hash) plus redacted public artifact, registry, stage, boot, rollback and persistence observations (no credentials or firmware/TPM state) |
+| CI fixture | `python3 test/bootc-secure-lab-manifest-test.py` checks the validator shape, the fixture, and this spec's key lab obligations only; it does not run a VM or the lab. Its optional pinned comparison runs only when `SNOSI_LAB_CHECKOUT` names a lab checkout at the pinned commit |
+
+## Intentional differences from the lab gate
+
+Both validators pin the same `normalize()` field set, the same 16384-byte cap,
+the same timeouts, the same tag forms and the same `target_ref` exclusions. They
+differ on purpose in the places below; a run must not force agreement there.
+
+| Aspect | Snosi preflight | Pinned lab gate at `a8b9c33` | Why it differs |
+| --- | --- | --- | --- |
+| Calendar dates | `datetime.strptime(value, "%Y%m%d%H%M%S")` round-trip, so `20260230010101` is refused | `re.fullmatch(r"[0-9]{14}")` only, so `20260230010101` is accepted as a shape | Snosi is stricter on purpose: a non-existent UTC date can never name a published ISO or image, so the handoff refuses it before the lab spends a VM on it. The lab's looser check is not a licence to submit one |
+| Optional probe manifests | refused as an unexpected field | accepted: `sysext_probe`, `first_login_probe`, `problems_probe`, `report_probe` | Those are separate lab probes with their own phases and rules. This spec is the standard Snow lifecycle handoff only, so a probe manifest is out of scope here, not invalid there |
+| Non-Snow products | refused: `product` must be `snow` | accepted for `floe`, `snowfield` and `sundog` | This handoff is Snow-only; the lane stays product-general |
+| Canonical form | not required | required from `preflight` onward (`not_canonical`) | The lab freezes the normalized file between phases; Snosi only checks shape, so it accepts any valid JSON of at most 16384 bytes |
+| Version order | `version_n` strictly earlier than `version_n_plus_1` | the same for this handoff; probe manifests only need them to differ | The standard handoff stages N+1, so N must be older; probes that never stage do not need it |
+| Size over the cap | `manifest: file too large` | `qa_failed:input_size` | Same decision, different vocabulary: the lab emits fixed codes, Snosi names the field |
+| Error text | names the offending field | fixed code, never the value | Both fail closed without echoing manifest content |
+
+Both accept the same 16384-byte document and both refuse 16385 bytes. Both
+accept the `forky-<version>` tag form for `version_tag_n` and
+`version_tag_n_plus_1`, chosen independently per side (a trixie N with a forky
+N+1 is valid on both), and both accept the immutable N+1 version tag as
+`target_ref`.
+
+## Recorded comparison against the pinned material
+
+The comparison below was run by hand on 2026-12-03 against the pinned lab object
+and Snosi's own validator; it is a recorded audit, not a CI step, because Snosi
+CI cannot reach the lab repository. Reproduce it offline:
+
+```bash
+git clone https://github.com/frostyard/lab /tmp/lab-handoff-audit
+cd /tmp/lab-handoff-audit && git checkout --quiet a8b9c332acde69f0a51552af45852c6944d9a2cd
+cd "$SNOSI_CHECKOUT" && SNOSI_LAB_CHECKOUT=/tmp/lab-handoff-audit \
+  python3 -m unittest test/bootc-secure-lab-manifest-test.py -k lab_gate -v
+```
+
+The test extracts `qa.py` from the `snow-bootc-lifecycle-scripts` ConfigMap with
+the lab's own regex and runs `qa.py validate INPUT NORMALIZED` next to Snosi's
+validator on one fixture set. Recorded statuses, `lab` first:
+
+| Case | Lab `qa.py validate` | Snosi preflight |
+| --- | --- | --- |
+| Standard synthetic manifest | accept, hash `b4483a704b30187b4a0990e8b9764cc97b182a95b738e534a568d4f19aa488c3` | `manifest: valid` |
+| Forky tags for N and N+1 | accept | accept |
+| Trixie N, forky N+1 | accept | accept |
+| `target_ref` = `version_tag_n_plus_1` | accept | accept |
+| Valid JSON padded to exactly 16384 bytes | accept, same hash as the unpadded form | accept |
+| Valid JSON padded to exactly 16385 bytes | `qa_failed:input_size` | `manifest: file too large` |
+| `version_n` = `20260230010101`, tags and URL consistent | accept | `version_n: expected valid UTC timestamp` |
+| Valid `sysext_probe` manifest | accept | `manifest: unexpected field` |
+| Non-canonical bytes at `qa.py preflight` | `qa_failed:not_canonical` | accept (no canonical rule) |
+
+The last four rows are the differences listed above, size included; the fixture
+asserts both sides' actual status and does not bend either one to the other. The
+canonical/raw distinction is also recorded: for the standard synthetic manifest
+the raw `json.dumps` bytes hash to
+`dd3f908eea2ff5f8621c62194054656e4981187510e87f5d9fc40ea84605c59b`, while the
+lab printed hash is the canonical form's, and the 16384-byte padded copy of the
+same object reproduced that canonical hash unchanged.
+
+Note what this does not cover: the comparison runs `validate` (and `preflight`
+only up to its own load), never the lane's `preflight` trust-material fetch, a
+registry resolution, or a VM. The lab owns those and retains their evidence.
 
 ## References
 

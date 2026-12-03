@@ -1,18 +1,43 @@
 #!/usr/bin/env python3
-"""Offline CLI fixtures for the manual Snow bootc lab manifest preflight."""
+"""Offline CLI fixtures for the manual Snow bootc lab manifest preflight.
 
+One optional test compares this validator with the pinned lab gate. Set
+SNOSI_LAB_CHECKOUT to a lab checkout at LAB_COMMIT to run it; it extracts
+qa.py from the committed Argo ConfigMap the way the lab's own operator
+preflight does and runs only `qa.py validate`, which needs no network. The
+lane's `preflight` (trust material, registry) is never run here.
+"""
+
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 
 VALIDATOR = Path(__file__).with_name("bootc-secure-lab-manifest.py")
 SPEC = Path(__file__).resolve().parents[1] / "docs/specs/bootc-secure-lab-handoff.md"
 LAB_COMMIT = "a8b9c332acde69f0a51552af45852c6944d9a2cd"
+LAB_CHECKOUT = os.environ.get("SNOSI_LAB_CHECKOUT")
+LAB_QA_PATTERN = r"(?m)^  qa\.py: \|\n((?:^    .*\n|^\n)*)"
+# Spelled out in the spec's recorded comparison; it moves only with VALID.
+RECORDED_CANONICAL_SHA256 = (
+    "b4483a704b30187b4a0990e8b9764cc97b182a95b738e534a568d4f19aa488c3"
+)
+RECORDED_RAW_SHA256 = (
+    "dd3f908eea2ff5f8621c62194054656e4981187510e87f5d9fc40ea84605c59b"
+)
+
+
+def canonical_form(manifest):
+    """The lab's canonical() shape: sorted keys, compact, ASCII, one newline."""
+    return (json.dumps(manifest, sort_keys=True, separators=(",", ":"),
+                       ensure_ascii=True) + "\n").encode("utf-8")
 SNOSI_COMMIT = "39cf19887547f83200866e94e5753888706b49fa"
 VALID = {
     "family": "snow",
@@ -48,7 +73,11 @@ class ManifestCliTest(unittest.TestCase):
     def invoke(self, payload, *, raw=False):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "manifest.json"
-            path.write_text(payload if raw else json.dumps(payload), encoding="utf-8")
+            if raw:
+                data = payload.encode("utf-8") if isinstance(payload, str) else payload
+            else:
+                data = json.dumps(payload).encode("utf-8")
+            path.write_bytes(data)
             return subprocess.run(
                 [sys.executable, str(VALIDATOR), str(path)],
                 capture_output=True, text=True, check=False,
@@ -68,6 +97,177 @@ class ManifestCliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "manifest: valid\n")
         self.assertEqual(result.stderr, "")
+
+    def test_forky_version_tags_are_accepted_for_either_side(self):
+        for label, tags in (
+            ("forky N and N+1", (
+                "ghcr.io/frostyard/snow:forky-20260924010101",
+                "ghcr.io/frostyard/snow:forky-20260925010101",
+            )),
+            ("trixie N, forky N+1", (
+                VALID["version_tag_n"],
+                "ghcr.io/frostyard/snow:forky-20260925010101",
+            )),
+            ("forky N, trixie N+1", (
+                "ghcr.io/frostyard/snow:forky-20260924010101",
+                VALID["version_tag_n_plus_1"],
+            )),
+        ):
+            with self.subTest(label=label):
+                payload = {**VALID, "version_tag_n": tags[0],
+                           "version_tag_n_plus_1": tags[1]}
+                result = self.invoke(payload)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "manifest: valid\n")
+
+    def test_target_ref_may_be_the_immutable_n_plus_1_version_tag(self):
+        for target in (VALID["version_tag_n_plus_1"],
+                       "ghcr.io/frostyard/snow:forky-20260925010101",
+                       "ghcr.io/frostyard/snow:qa-controlled"):
+            with self.subTest(target=target):
+                result = self.invoke({**VALID, "target_ref": target})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "manifest: valid\n")
+
+    def test_size_cap_is_the_lab_byte_boundary(self):
+        body = json.dumps(VALID).encode("utf-8")
+        exact = body + b" " * (16384 - len(body))
+        self.assertEqual(len(exact), 16384)
+        result = self.invoke(exact, raw=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "manifest: valid\n")
+
+        over = exact + b" "
+        self.assertEqual(len(over), 16385)
+        result = self.invoke(over, raw=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        # Refused for size, not for the shape of the bytes.
+        self.assertEqual(result.stderr, "manifest: file too large\n")
+        self.assertNotIn("invalid JSON", result.stderr)
+
+    def test_invalid_calendar_dates_are_refused_even_when_consistent(self):
+        # The lab gate checks only the 14-digit shape for these; a date that
+        # does not exist is refused here, and never because a tag disagrees.
+        for field, value in (
+            ("version_n", "20260230010101"),
+            ("version_n", "20270229010101"),
+            ("version_n_plus_1", "20260431010101"),
+            ("iso_version", "20260931010101"),
+        ):
+            with self.subTest(field=field, value=value):
+                payload = {**VALID, field: value}
+                if field == "version_n":
+                    payload["version_tag_n"] = "ghcr.io/frostyard/snow:" + value
+                if field == "version_n_plus_1":
+                    payload["version_tag_n_plus_1"] = "ghcr.io/frostyard/snow:" + value
+                if field == "iso_version":
+                    for key in ("iso_version", "version_n", "version_tag_n"):
+                        payload[key] = value
+                    payload["iso_url"] = ("https://repository.frostyard.org/isos/native/v1/"
+                                          "snosi-installer_" + value + "_x86-64.iso")
+                    payload["version_n_plus_1"] = "20261001010101"
+                    payload["version_tag_n_plus_1"] = (
+                        "ghcr.io/frostyard/snow:20261001010101")
+                self.assert_rejected(payload, field)
+
+    def test_optional_lab_probe_manifests_are_outside_this_handoff(self):
+        # The lab gate accepts these blocks; the standard Snow handoff does not.
+        probes = {
+            "sysext_probe": {"features": ["lodge"], "units": ["lodge.service"],
+                             "first_start": [{"unit": "lodge.service",
+                                               "path": "/etc/lodge/config"}]},
+            "first_login_probe": {"session_wait": 300, "app_wait": 120},
+            "problems_probe": {"path": "fresh"},
+            "report_probe": {"intake": "lab"},
+        }
+        for field, probe in probes.items():
+            with self.subTest(probe=field):
+                result = self.invoke({**VALID, field: probe})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr, "manifest: unexpected field\n")
+
+    @unittest.skipUnless(
+        LAB_CHECKOUT,
+        "set SNOSI_LAB_CHECKOUT to a lab checkout at LAB_COMMIT to compare validators",
+    )
+    def test_lab_gate_comparison_matches_the_recorded_statuses(self):
+        lab = Path(LAB_CHECKOUT)
+        head = subprocess.run(["git", "-C", str(lab), "rev-parse", "HEAD"],
+                              capture_output=True, text=True, check=False)
+        if head.stdout.strip() != LAB_COMMIT:
+            self.skipTest("checkout is not at the pinned lab commit " + LAB_COMMIT)
+        source = (lab / "argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml").read_text(
+            encoding="utf-8")
+        match = re.search(LAB_QA_PATTERN, source)
+        self.assertIsNotNone(match, "ConfigMap qa.py payload missing")
+        with tempfile.TemporaryDirectory() as temp:
+            lab_qa = Path(temp) / "qa.py"
+            lab_qa.write_text(textwrap.dedent(match.group(1)), encoding="utf-8")
+
+            def lab_validate(payload):
+                path = Path(temp) / "input.json"
+                path.write_bytes(payload)
+                normalized = Path(temp) / "normalized.json"
+                return subprocess.run(
+                    [sys.executable, str(lab_qa), "validate", str(path), str(normalized)],
+                    capture_output=True, text=True, check=False,
+                ), normalized
+
+            body = json.dumps(VALID).encode("utf-8")
+            exact = body + b" " * (16384 - len(body))
+            forky = {**VALID,
+                     "version_tag_n": "ghcr.io/frostyard/snow:forky-20260924010101",
+                     "version_tag_n_plus_1": "ghcr.io/frostyard/snow:forky-20260925010101"}
+            mixed = {**VALID, "version_tag_n_plus_1": forky["version_tag_n_plus_1"]}
+            calendar = {**VALID, "version_n": "20260230010101",
+                        "version_tag_n": "ghcr.io/frostyard/snow:20260230010101"}
+            probe = {**VALID,
+                     "sysext_probe": {"features": ["lodge"],
+                                      "units": ["lodge.service"],
+                                      "first_start": []}}
+            cases = (
+                ("standard", body, True, True),
+                ("forky tags", json.dumps(forky).encode(), True, True),
+                ("trixie N, forky N+1", json.dumps(mixed).encode(), True, True),
+                ("target_ref = N+1 version tag",
+                 json.dumps({**VALID, "target_ref": VALID["version_tag_n_plus_1"]}).encode(),
+                 True, True),
+                ("exactly 16384 bytes", exact, True, True),
+                ("exactly 16385 bytes", exact + b" ", False, False),
+                ("invalid calendar date", json.dumps(calendar).encode(), True, False),
+                ("probe manifest", json.dumps(probe).encode(), True, False),
+            )
+            for label, payload, lab_ok, snosi_ok in cases:
+                with self.subTest(case=label):
+                    lab_result, _ = lab_validate(payload)
+                    self.assertEqual(lab_result.returncode == 0, lab_ok,
+                                     label + ": " + (lab_result.stderr.strip() or "accepted"))
+                    snosi_result = self.invoke(payload, raw=True)
+                    self.assertEqual(snosi_result.returncode == 0, snosi_ok,
+                                     label + ": " + snosi_result.stderr.strip())
+                    # The intentional differences keep their own vocabulary, and
+                    # neither tool echoes manifest content in a failure line.
+                    if not lab_ok:
+                        self.assertIn("qa_failed:", lab_result.stderr)
+                    if not snosi_ok:
+                        self.assertEqual(snosi_result.stdout, "")
+                        failure = snosi_result.stderr.splitlines()
+                        self.assertEqual(len(failure), 1, snosi_result.stderr)
+                        self.assertNotIn("ghcr.io/", snosi_result.stderr)
+                        self.assertNotIn("https://", snosi_result.stderr)
+
+            # The retained hash is the canonical form's, not the raw bytes'.
+            lab_result, normalized = lab_validate(body)
+            self.assertEqual(lab_result.returncode, 0, lab_result.stderr)
+            self.assertEqual(lab_result.stdout.strip(), RECORDED_CANONICAL_SHA256)
+            self.assertEqual(hashlib.sha256(body).hexdigest(), RECORDED_RAW_SHA256)
+            self.assertEqual(normalized.read_bytes(), canonical_form(VALID))
+            self.assertEqual(hashlib.sha256(normalized.read_bytes()).hexdigest(),
+                             RECORDED_CANONICAL_SHA256)
+            padded, _ = lab_validate(exact)
+            self.assertEqual(padded.stdout.strip(), RECORDED_CANONICAL_SHA256)
 
     def test_missing_and_extra_fields_are_refused(self):
         for field in VALID:
@@ -239,6 +439,8 @@ class ManifestCliTest(unittest.TestCase):
             r"ISO at `iso_url`.*verify its bytes against `iso_sha256`",
             r"`image_n` and `image_n_plus_1` with Cosign.*committed key",
             r"`target_ref`.*`image_n_plus_1`.*before.*after.*stage",
+            r"`qa\.py validate`.*before VM creation",
+            r"SHA-256 of\s+the lab's canonical form.*not the SHA-256 of the submitted",
             r"\.status\.staged\.image\.imageDigest.*N\+1",
             r"fresh-boot `.status.booted.image.imageDigest` equality to N\+1",
             r"`bootc rollback`.*reboot to N.*\.status\.booted\.image\.imageDigest.*`image_n`",
@@ -246,6 +448,25 @@ class ManifestCliTest(unittest.TestCase):
         ):
             with self.subTest(requirement=requirement):
                 self.assertRegex(rules, re.compile(requirement, re.IGNORECASE))
+
+    def test_spec_records_both_validators_and_their_differences(self):
+        spec = " ".join(SPEC.read_text(encoding="utf-8").split())
+        for statement in (
+            r"`manifest-sha256\.txt`.*`preflight\.json`.*`manifest_sha256`",
+            r"hash of the raw input bytes is \*\*not\*\* retained",
+            r"`not_canonical`",
+            r"`snow-bootc-lifecycle-scripts`.*read-only at `/opt/snow-qa`",
+            r"`datetime\.strptime",
+            r"20260230010101",
+            r"`sysext_probe`, `first_login_probe`, `problems_probe`, `report_probe`",
+            r"16384",
+            r"16385",
+            r"immutable N\+1 version tag as `target_ref`",
+            r"`forky-<version>` tag form",
+            r"SNOSI_LAB_CHECKOUT",
+        ):
+            with self.subTest(statement=statement):
+                self.assertRegex(spec, re.compile(statement, re.IGNORECASE))
 
 
 if __name__ == "__main__":
