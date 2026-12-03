@@ -14,7 +14,8 @@ justification naming the paths that prove it:
   Proposed     Written up, not agreed to schedule it.
   Planned      Agreed and scheduled; implementation has not started.
   In progress  Some phases have landed; others are still open.
-  Shipped      Every phase landed. Say where the code lives.
+  Shipped      Every phase landed and every phase's "Done when" holds. Say
+               where the code lives.
   Superseded   Replaced by another doc. Link it.
   Abandoned    Deliberately dropped. Say why.
 

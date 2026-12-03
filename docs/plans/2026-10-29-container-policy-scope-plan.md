@@ -1,12 +1,13 @@
 # Plan: Scope the strict container policy to bootc updates
 
-**Status:** Phases 1-3 implemented — Brian chose option A on 2026-10-29 (desk
-T478b); see [ADR-0025](../adr/0025-scope-strict-container-policy-to-bootc-updates.md).
+**Status:** In progress — Phases 1-3 landed; Phase 4 remains unproven. Brian
+chose option A on 2026-10-29 (desk T478b); see
+[ADR-0025](../adr/0025-scope-strict-container-policy-to-bootc-updates.md).
 Phase 3 removed the unread rootless provisioning rule
 ([#1265](https://github.com/frostyard/snosi/issues/1265)).
 Phases 1-2 landed in one change. One image ships both, and the previous
 image's stager stages the update under its own strict policy, so no window
-exists between them. Phase 4 remains unproven.
+exists between them.
 
 **Last verified:** 2026-11-10 (Phase 3 path diagnosis and regression guards);
 2026-10-29 (Phases 1-2 lab proof)

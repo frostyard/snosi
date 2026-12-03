@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "docs/plans/2026-10-05-sundog-flatpak-defaults-plan.md",
+  "correction": "A plan whose phase \"Done when\" is deferred is In progress, not Shipped, even when every phase's code has landed; the deferred proof stays named and is not waived.",
+  "evidence": "docs/plans/2026-10-05-sundog-flatpak-defaults-plan.md Phase 3 Done-when: out-of-band ISO install checking Sundog's core set is deferred; cross-review round 1 at head eb3fd33c",
+  "promoted_to": "docs/plans/TEMPLATE.md"
+}

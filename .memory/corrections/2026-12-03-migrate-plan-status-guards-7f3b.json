@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "test/retirement-plan-test.py",
+  "correction": "Migrating a plan status marker must update every guard that asserts the old text: the Node docs-claims guard passing does not cover the Python retirement-plan guard.",
+  "evidence": "PR #1425 head d58600bfb3ebef9ea25f429105c47ca74fe184e5 job publication-guard-tests failed: docs/plans/2026-09-24-native-ab-nbc-retirement-plan.md missing '**Status:** Superseded by [ADR-0018]'",
+  "promoted_to": ""
+}

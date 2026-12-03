@@ -1,9 +1,8 @@
 # Native A/B Boot Validation in CI — Design
 
-Date: 2026-07-17
-
-**Status:** Shipped, partly retired — implemented per [the plan](2026-07-17-native-boot-validation-plan.md); `native-nightly.yml` was retired on 2026-08-28 (see the status update below).  
+**Status:** Shipped — implemented per [the plan](2026-07-17-native-boot-validation-plan.md); the non-blocking `native-nightly.yml` lane was retired on 2026-08-28 (see the status update below).\
 **Last verified:** 2026-08-29
+**Date:** 2026-07-17
 
 > **Status update (2026-08-28):** Tier 1 remains the promotion gate.
 > `native-nightly.yml` was retired; Firn's lab matrix now owns secure native

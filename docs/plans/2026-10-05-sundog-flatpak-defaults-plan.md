@@ -1,18 +1,20 @@
 # Plan: Provision Sundog-specific Flatpak application defaults
 
-**Status:** Done — 2026-11-13. Firn v0.7.0 shipped
+**Status:** In progress — 2026-12-03. Firn v0.7.0 shipped
 [firn#111](https://github.com/frostyard/firn/pull/111) and
 [firn#112](https://github.com/frostyard/firn/pull/112); snosi
 [#1054](https://github.com/frostyard/snosi/pull/1054),
 [#1055](https://github.com/frostyard/snosi/pull/1055) and
 [#1058](https://github.com/frostyard/snosi/pull/1058) (merged 2026-10-07)
-did Phases 2, 3, 4 and 6. The published ISO
+did Phases 2, 4 and 6 and Phase 3's release, embedding removal and docs.
+The published ISO
 `snosi-installer_20261113193003_x86-64.iso` carries Firn 0.12.0
 ([run 43491794246](https://github.com/frostyard/snosi/actions/runs/43491794246)),
 and published `sundog:latest` (`20261113191753`) carries Sundog's set
-label. Note: no out-of-band install from the published ISO that checks
-Sundog's core set is recorded; that check stays deferred.
-**Last verified:** 2026-11-13
+label. Phase 3's "Done when" remains an out-of-band install from the
+published ISO that checks Sundog's core set; the embedding removal is done,
+and that check is deferred, not waived, with no run recorded.
+**Last verified:** 2026-12-03
 
 This follows the
 [native desktop-completeness plan](2026-10-05-sundog-desktop-completeness-plan.md).

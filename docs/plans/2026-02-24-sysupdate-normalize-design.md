@@ -1,6 +1,6 @@
 # Normalize sysupdate transfer and feature files
 
-**Status:** Shipped with a changed layout — every sysext now owns a drop-in directory (`mkosi.images/base/mkosi.extra/usr/lib/sysupdate.<name>.d/<name>.transfer`) instead of the single shared `sysupdate.d/` this doc assumed.  
+**Status:** Shipped — every sysext now owns a drop-in directory (`mkosi.images/base/mkosi.extra/usr/lib/sysupdate.<name>.d/<name>.transfer`) instead of the single shared `sysupdate.d/` this doc assumed.\
 **Last verified:** 2026-08-29
 
 ## Problem

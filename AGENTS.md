@@ -425,11 +425,12 @@ for live Firn install, update or rollback evidence. See
 
 ## Documentation
 
-A Done, Shipped or Superseded plan status must state what landed, checked
+A Shipped or Superseded plan status must state what landed, checked
 against `git log` and `docs/native-ab-prototype-history.md`, not the plan's
 checkboxes. The `docs/README.md` plan index must show the plan file's status;
-`test/docs-claims.test.mjs` checks that agreement, the ADR index status
-markers against each ADR's status, the sysext table against `mkosi.images/`
+`test/docs-claims.test.mjs` checks that agreement, every plan's status word
+and its placement after the H1 against the template's vocabulary, the ADR
+index status markers against each ADR's status, the sysext table against `mkosi.images/`
 and the policy scope count.
 
 Keep living design and user guidance current with code. New decisions start
