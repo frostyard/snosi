@@ -1,53 +1,75 @@
 # Spec: Manual Secure Snow Bootc Lab Handoff
 
 This contract governs one disposable, manual, non-release-gating Snow **bootc**
-install → signed update → rollback run. Snosi owns the input manifest and its
-offline shape validator (`test/bootc-secure-lab-manifest.py`); the downstream lab
-owns artifact authentication, Firn installation, guest execution, and retained
-results. This is the **first increment planned**, not evidence of a completed
-secure lifecycle run. Without retained live proof, the result is BLOCKED and
-update/rollback remain unproven.
+lifecycle run through the downstream lab. Snosi owns the input manifest and an
+offline shape validator (`test/bootc-secure-lab-manifest.py`) that mirrors the
+lab's manifest gate. The lab's live contract is authoritative: at lab commit
+`a8b9c332acde69f0a51552af45852c6944d9a2cd`,
+[`docs/specs/bootc-lifecycle-lane.md`](https://github.com/frostyard/lab/blob/a8b9c332acde69f0a51552af45852c6944d9a2cd/docs/specs/bootc-lifecycle-lane.md)
+and the `normalize()` function embedded in
+[`argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml`](https://github.com/frostyard/lab/blob/a8b9c332acde69f0a51552af45852c6944d9a2cd/argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml)
+define the accepted fields. If this spec and that contract disagree, the lab
+contract wins. The lab owns artifact authentication, Firn installation, guest
+execution, and retained results. This is the **first increment planned**, not
+evidence of a completed secure lifecycle run. Without retained live proof, the
+result is BLOCKED and update/rollback remain unproven.
 
 ## Interface
 
-One UTF-8 JSON object per run, passed **unchanged** to the validator before
-creating a VM: `python3 test/bootc-secure-lab-manifest.py <manifest.json>`.
-The validator checks shape only, not signature, hash, registry state, or boot.
-The lab MUST retain the SHA-256 of the exact manifest bytes alongside its
-sanitized run record. No producer of real N/N+1 refs is supplied by this
-contract. The exact, closed schema (no additional keys) is:
+One UTF-8 JSON object per run, passed **unchanged** to the offline validator
+before submitting the lane:
+`python3 test/bootc-secure-lab-manifest.py <manifest.json>`. The validator
+mirrors the pinned lab `normalize()` shape gate and checks shape only, not
+signature, hash contents, registry state, or boot. The lab re-validates the same
+bytes at submission and retains their canonical SHA-256 with its sanitized run
+record. The exact, closed schema (no additional keys) is:
 
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `schema` | integer | yes | Exactly `1` (not a JSON boolean) |
-| `family` | string | yes | Exactly `bootc` |
-| `product` | string | yes | Exactly `snow` |
-| `installer_iso_url` | string | yes | HTTPS host and versioned `snosi-installer_YYYYMMDDHHMMSS_x86-64.iso` path; no query/fragment, whitespace or credentials |
-| `installer_iso_sha256` | string | yes | 64 lowercase hex characters |
-| `image_n` | string | yes | Immutable `ghcr.io/frostyard/snow@sha256:<64 lowercase hex>` |
-| `image_n_plus_1` | string | yes | Same immutable Snow digest grammar, distinct from `image_n` |
-| `version_n` | string | yes | Valid 14-digit UTC `YYYYMMDDHHMMSS` timestamp |
-| `version_n_plus_1` | string | yes | Valid 14-digit UTC timestamp strictly later than `version_n` |
-| `target_ref` | string | yes | Tagged `ghcr.io/frostyard/snow:<tag>` (tag begins alphanumeric/underscore, then at most 127 alphanumeric/underscore/dot/hyphen characters) |
-| `cosign_key_sha256` | string | yes | 64 lowercase hex characters; hash of committed `cosign.pub` |
+| `family` | string | yes | Equal to `product`: exactly `snow` (the lab accepts the other bootc products; this handoff is Snow-only) |
+| `product` | string | yes | Exactly `snow`; selects `ghcr.io/frostyard/snow` and the Firn catalog entry |
+| `iso_url` | string | yes | Exactly `https://repository.frostyard.org/isos/native/v1/snosi-installer_<iso_version>_x86-64.iso`; never `latest` |
+| `iso_sha256` | string | yes | 64 lowercase hex characters |
+| `iso_version` | string | yes | Valid 14-digit UTC `YYYYMMDDHHMMSS` timestamp matching the URL |
+| `image_n` | string | yes | Immutable `ghcr.io/frostyard/snow@sha256:<64 lowercase hex>` for N |
+| `version_n` | string | yes | Valid 14-digit UTC OCI image version for N |
+| `version_tag_n` | string | yes | `ghcr.io/frostyard/snow:<version_n>` (trixie) or `ghcr.io/frostyard/snow:forky-<version_n>` (forky test image) mapping to `image_n` |
+| `image_n_plus_1` | string | yes | Distinct immutable Snow digest reference for N+1 |
+| `version_n_plus_1` | string | yes | Valid 14-digit UTC version strictly later than `version_n` |
+| `version_tag_n_plus_1` | string | yes | `ghcr.io/frostyard/snow:<version_n_plus_1>` or `:forky-<version_n_plus_1>` mapping to `image_n_plus_1`; N and N+1 choose the form independently |
+| `target_ref` | string | yes | Tagged `ghcr.io/frostyard/snow:<tag>` mapping to N+1; tag begins lowercase alphanumeric, then at most 127 lowercase alphanumeric, underscore, dot or hyphen characters; never `latest`, never `version_tag_n` |
+| `snosi_commit` | string | yes | Exactly `39cf19887547f83200866e94e5753888706b49fa` |
+| `index_key_sha256` | string | yes | 64 lowercase hex characters; SHA-256 of public `shared/native-ab/keys/import-pubring.gpg` at `snosi_commit` |
+| `cosign_key_sha256` | string | yes | 64 lowercase hex characters; SHA-256 of public `cosign.pub` at `snosi_commit` |
+| `mok_cert_sha256` | string | yes | 64 lowercase hex characters; SHA-256 of public `shared/native-ab/keys/mok-2026.crt` at `snosi_commit` |
+| `trust_fingerprint` | string | yes | Exactly `F37282A35CB6BDFEBFC8FE775A2EAC5C8216FD68`, the signed ISO index primary-key fingerprint |
+| `secureboot` | boolean | yes | Exactly JSON `true` |
+| `encryption` | string | yes | Exactly `tpm2-luks-passphrase` |
+| `timeouts` | object | yes | Exactly `iso_boot`, `install`, `installed_boot`, `stage` and `reboot` as integer seconds, each at least 300, with maxima 1800, 7200, 1800, 3600 and 1800 respectively |
 
-The parser caps input at 65536 bytes and refuses duplicate, missing, extra,
-wrong-type or malformed fields. These constraints describe preflight, not proof
-that any ref is signed, reachable, or actually booted. Synthetic examples in
-`test/bootc-secure-lab-manifest-test.py` are **not** authorized lab identities.
+The parser caps input at 16384 bytes (the lab's `input_size` limit) and refuses
+duplicate, missing, extra, wrong-type or malformed fields. These constraints
+describe preflight, not proof that any ref is signed, reachable, or actually
+booted. Synthetic examples in `test/bootc-secure-lab-manifest-test.py` are
+**not** authorized lab identities. The earlier Snosi-only shape (`schema`,
+`family: bootc`, `installer_iso_url`, `installer_iso_sha256`) is retired: the
+live lane never accepted it, and no supported caller uses it.
 
 ## Rules
 
 1. **Preflight and custody:** the lab MUST run the offline validator on the
    unchanged manifest before VM creation; a failure stops the run. It MUST
-   compute and retain the manifest's SHA-256 with the sanitized run record. No
-   private key, recovery passphrase, MOK password, TPM state, or writable
-   firmware variables may enter the manifest or retained logs. Missing verified
-   N, N+1, or channel identity means BLOCKED, not a fixture PASS.
-2. **Authenticate inputs independently:** download the exact versioned ISO
-   at `installer_iso_url` and verify its bytes against `installer_iso_sha256`
-   (and apply Firn's normal ISO trust checks). Hash the committed `cosign.pub`
-   and require `cosign_key_sha256` equality; verify **both** immutable OCI refs
+   compute and retain the manifest's canonical SHA-256 with the sanitized run
+   record. No private key, recovery passphrase, MOK password, TPM state, or
+   writable firmware variables may enter the manifest or retained logs. Missing
+   verified N, N+1, or channel identity means BLOCKED, not a fixture PASS.
+2. **Authenticate inputs independently:** download the exact versioned ISO at
+   `iso_url` and verify its bytes against `iso_sha256`
+   (and apply Firn's normal ISO trust checks). At `snosi_commit`, hash the
+   committed `shared/native-ab/keys/import-pubring.gpg`, `cosign.pub` and
+   `shared/native-ab/keys/mok-2026.crt`, and require `index_key_sha256`,
+   `cosign_key_sha256` and `mok_cert_sha256` equality; require the signed ISO
+   index fingerprint `trust_fingerprint`. Verify **both** immutable OCI refs
    `image_n` and `image_n_plus_1` with Cosign using that committed key, and
    confirm their signed repository/digest identities, secure-capable labels,
    and declared versions match the manifest. Never accept `:mechanics`, a
@@ -67,10 +89,10 @@ that any ref is signed, reachable, or actually booted. Synthetic examples in
    fail closed; the lab MUST NOT rewrite or move the tag. The shipped updater
    pulls `.spec.image.image` with Podman under the shipped strict update policy
    in `/usr` (`/usr/lib/snosi/containers/bootc-policy.json`); it first switches
-   to `containers-storage` and compares
-   the staged registry manifest digest to its pulled digest. The lab MUST
-   independently record the signed-image check and `bootc status --format json`
-   at each boundary rather than treating a stager exit code as boot proof.
+   to `containers-storage` and compares the staged registry manifest digest to
+   its pulled digest. The lab MUST independently record the signed-image check
+   and `bootc status --format json` at each boundary rather than treating a
+   stager exit code as boot proof.
 5. **Live sequence:** install and boot N with Firn, record unique
    `/proc/sys/kernel/random/boot_id`, then run production
    `/usr/libexec/bootc-update-stage` in the guest. Require
@@ -96,10 +118,12 @@ that any ref is signed, reachable, or actually booted. Synthetic examples in
 | Artifact | Derivation |
 | --- | --- |
 | Sanitized manual run record | Exact manifest SHA-256 plus redacted public artifact, registry, stage, boot, rollback and persistence observations (no credentials or firmware/TPM state) |
-| CI fixture | `python3 test/bootc-secure-lab-manifest-test.py` checks parser shape and this spec's key lab obligations only; it does not run a VM |
+| CI fixture | `python3 test/bootc-secure-lab-manifest-test.py` checks the validator shape, the fixture, and this spec's key lab obligations only; it does not run a VM or the lab |
 
 ## References
 
+- Live contract: [lab lifecycle lane](https://github.com/frostyard/lab/blob/a8b9c332acde69f0a51552af45852c6944d9a2cd/docs/specs/bootc-lifecycle-lane.md)
+  and its [manifest gate](https://github.com/frostyard/lab/blob/a8b9c332acde69f0a51552af45852c6944d9a2cd/argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml).
 - Rationale: [ADR-0008](../adr/0008-digest-first-release-latest-is-promotion.md)
   (immutable digest and tag boundary), [ADR-0010](../adr/0010-credential-handoff-paths-not-bytes.md)
   (no secret bytes in handoffs), and [core ADR-0031](https://github.com/frostyard/core/blob/main/docs/adr/0031-retire-dakota-secure-bootc-installer.md)
