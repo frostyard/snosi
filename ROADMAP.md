@@ -45,8 +45,10 @@ run deletes at most 30 objects.
 - **Assess any published-object disposal separately.** Preserve the Firn ISO
   namespace and public-key dependencies. Do not delete an R2 prefix by name;
   use ADR-0018's exact-object gate.
-- **Enforce plan status metadata.** Plans have a `**Status:**` field, but no
-  fail-closed repository guard yet verifies it.
+- **Plan status metadata.** `test/docs-claims.test.mjs` enforces the
+  [plan template](docs/plans/TEMPLATE.md)'s status vocabulary, its placement
+  immediately after each plan's H1, and the [plan index](docs/README.md)
+  agreement; new plans start from the template.
 
 ## Mid term
 

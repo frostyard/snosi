@@ -1,8 +1,8 @@
 # Bootc and Native A/B Coexistence Plan
 
-**Date:** 2026-07-14
 **Status:** Superseded — 2026-08-29. The coexistence this plan describes shipped, but native A/B and nbc support and routine publication end 2026-09-30; coexistence is no longer the direction snosi is taking.
 **Last verified:** 2026-08-29
+**Date:** 2026-07-14
 **Superseded by:** the transport position in [`ROADMAP.md`](../../ROADMAP.md) ("Position: bootc is the transport; native A/B and nbc are retiring"). Retirement obligations are tracked in frostyard/snosi#889.
 **Scope:** Keep the existing bootc products supported while introducing secure
 native A/B variants of Cayo, Snow, and Snowfield, an R2 publication pipeline,

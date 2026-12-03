@@ -1,6 +1,6 @@
 # Plan: Provision Sundog-specific Flatpak application defaults
 
-**Status:** Done — 2026-11-13. Firn v0.7.0 shipped
+**Status:** Shipped — 2026-11-13. Firn v0.7.0 shipped
 [firn#111](https://github.com/frostyard/firn/pull/111) and
 [firn#112](https://github.com/frostyard/firn/pull/112); snosi
 [#1054](https://github.com/frostyard/snosi/pull/1054),

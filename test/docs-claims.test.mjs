@@ -11,6 +11,43 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 const firstWord = (text) => text.trim().split(/\s+/)[0]
   .replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
+// docs/plans/TEMPLATE.md lists exactly these status words. A plan's status is
+// the word alone, or the word followed by " — " and a short justification.
+const PLAN_STATUS_WORDS = ["Proposed", "Planned", "In progress", "Shipped", "Superseded", "Abandoned"];
+const STATUS_ALTERNATION = PLAN_STATUS_WORDS
+  .map((word) => word.replace(/ /g, "\\s+")).join("|");
+const PLAN_STATUS_PATTERN = new RegExp(
+  `^(${STATUS_ALTERNATION})(?=$|[\\t ]+—[\\t ]+\\S)`,
+);
+const INDEX_STATUS_PATTERN = new RegExp(`^(${STATUS_ALTERNATION})(?=$|:)`);
+
+// The status word a plan or index status starts with, or null when it does not
+// start with one of the template's words. The index may add a colon before its
+// justification.
+const statusWord = (text, { allowColon = false } = {}) => {
+  const match = (allowColon ? INDEX_STATUS_PATTERN : PLAN_STATUS_PATTERN)
+    .exec(text.trim());
+  return match ? match[1].replace(/\s+/g, " ") : null;
+};
+
+// A plan file's status must be the first non-blank line after its H1 and must
+// use the template's vocabulary. Returns a problem description, or null.
+const planStatusProblem = (text) => {
+  const lines = text.split(/\r?\n/);
+  const h1 = lines.findIndex((line) => /^#[ \t]+\S/.test(line));
+  if (h1 === -1) return "has no H1 heading";
+  let line = h1 + 1;
+  while (line < lines.length && lines[line].trim() === "") line += 1;
+  const status = /^\*\*Status:\*\*[\t ]*(.*)$/.exec(lines[line] ?? "");
+  if (!status) {
+    return `must put its **Status:** line immediately after the H1 (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})`;
+  }
+  if (!PLAN_STATUS_PATTERN.test(status[1].trim())) {
+    return `has an invalid **Status:** value '${status[1]}' (use ${PLAN_STATUS_WORDS.join(", ")}, optionally followed by " — " and a justification)`;
+  }
+  return null;
+};
+
 test("AGENTS.md counts the Frostyard policy scopes", () => {
   const claim = read("AGENTS.md").match(/\b([a-z]+)\s+Frostyard\s+scopes\b/i);
   assert.ok(claim, "AGENTS.md must give a number word before 'Frostyard scopes'");
@@ -77,7 +114,40 @@ test("the ADR index agrees with every ADR status", () => {
   assert.ok(files.length > 40, `expected more than 40 checked ADRs, got ${files.length}`);
 });
 
-test("the Plans index agrees with every linked plan status", () => {
+test("the plan status guard rejects invalid words and misplaced lines", () => {
+  assert.match(planStatusProblem("# Plan\n\n**Status:** Done — shipped.\n"),
+    /invalid \*\*Status:\*\* value 'Done/);
+  assert.match(planStatusProblem("# Plan\n\n**Status:** Closed\n"),
+    /invalid \*\*Status:\*\* value 'Closed/);
+  assert.match(planStatusProblem("# Plan\n\n**Status:** Superseded by ADR-0018\n"),
+    /invalid \*\*Status:\*\* value 'Superseded by ADR-0018/);
+  assert.match(planStatusProblem("# Plan\n\n**Date:** 2026-07-20\n**Status:** Abandoned — never scheduled.\n"),
+    /immediately after the H1/);
+  assert.equal(planStatusProblem("# Plan\n\n**Status:** Abandoned — never scheduled.\n"), null);
+  assert.equal(planStatusProblem("# Plan\n\n**Status:** In progress\n"), null);
+  assert.equal(planStatusProblem("# Plan\n\n**Status:** Shipped — `test/plan-test.sh` guards it.\n"), null);
+  // A matching index entry does not make an invalid plan value valid.
+  assert.equal(statusWord("Done: design only.", { allowColon: true }), null);
+  assert.equal(statusWord("In progress: Phase 4 is open.", { allowColon: true }), "In progress");
+});
+
+test("every plan file puts a valid status word immediately after its H1", (t) => {
+  const files = readdirSync(new URL("docs/plans/", root))
+    .filter((name) => name.endsWith(".md") && name !== "TEMPLATE.md")
+    .sort();
+  assert.ok(files.length > 20,
+    `expected more than 20 checked plan files, got ${files.length}`);
+  const problems = [];
+  for (const file of files) {
+    const problem = planStatusProblem(read(`docs/plans/${file}`));
+    if (problem) problems.push(`${file} ${problem}`);
+  }
+  assert.deepEqual(problems, [],
+    `plan status problems (\n${problems.join("\n")}\n)`);
+  t.diagnostic(`checked ${files.length} plan files`);
+});
+
+test("the Plans index agrees with every linked plan status", (t) => {
   const index = read("docs/README.md");
   const heading = /^### Plans[ \t]*\r?\n/m.exec(index);
   assert.ok(heading, "docs/README.md must have a ### Plans section");
@@ -85,6 +155,7 @@ test("the Plans index agrees with every linked plan status", () => {
     .split(/^#{1,6}[ \t]/m)[0];
   const entries = [...section.matchAll(/^[-*][ \t]+.*(?:\r?\n[ \t]+.*)*/gm)];
   assert.ok(entries.length > 0, "the Plans section must contain list entries");
+  const linked = new Set();
   for (const [entry] of entries) {
     const links = [...entry.matchAll(/\[[^\]]*\]\((plans\/[^)\s]+\.md)\)/g)];
     assert.ok(links.length > 0, `Plans entry must link a plan: ${entry}`);
@@ -92,8 +163,11 @@ test("the Plans index agrees with every linked plan status", () => {
     const status = entry.slice(lastLink.index + lastLink[0].length)
       .match(/\*\*([^*]+)\*\*/);
     assert.ok(status, `Plans entry must have a bold status after its links: ${entry}`);
-    const indexedWord = firstWord(status[1]);
+    const indexedWord = statusWord(status[1], { allowColon: true });
+    assert.ok(indexedWord,
+      `Plans entry status '${status[1].trim()}' must start with one of ${PLAN_STATUS_WORDS.join(", ")}: ${entry}`);
     for (const [, path] of links) {
+      linked.add(path);
       let plan;
       try {
         plan = read(`docs/${path}`);
@@ -102,11 +176,21 @@ test("the Plans index agrees with every linked plan status", () => {
       }
       const planStatus = /^\*\*Status:\*\*[ \t]*(.+)$/m.exec(plan);
       assert.ok(planStatus, `${path} must have a **Status:** line: ${entry}`);
-      const planWord = firstWord(planStatus[1]);
+      const planWord = statusWord(planStatus[1]);
+      assert.ok(planWord, `${path} must have a valid **Status:** value: ${entry}`);
       assert.equal(indexedWord, planWord,
         `Plans entry ${entry}\nIndex word '${indexedWord}' differs from ${path} word '${planWord}'`);
     }
   }
+
+  const files = readdirSync(new URL("docs/plans/", root))
+    .filter((name) => name.endsWith(".md") && name !== "TEMPLATE.md")
+    .map((name) => `plans/${name}`)
+    .sort();
+  const unindexed = files.filter((file) => !linked.has(file));
+  assert.deepEqual(unindexed, [],
+    `plan files missing from the Plans index: ${unindexed.join(", ")}`);
+  t.diagnostic(`checked ${entries.length} index entries and ${files.length} plan files`);
 });
 
 export function imageFormats(imagesDir) {
