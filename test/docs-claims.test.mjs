@@ -30,23 +30,30 @@ const statusWord = (text, { allowColon = false } = {}) => {
   return match ? match[1].replace(/\s+/g, " ") : null;
 };
 
-// A plan file's status must be the first non-blank line after its H1 and must
-// use the template's vocabulary. Returns a problem description, or null.
-const planStatusProblem = (text) => {
+// A plan's own status is authoritative only at the top of the document: the
+// first non-blank line must be its H1, then the first non-blank line after that
+// the **Status:** line. Nothing later in the file can stand in for it.
+const readPlanStatus = (text) => {
   const lines = text.split(/\r?\n/);
-  const h1 = lines.findIndex((line) => /^#[ \t]+\S/.test(line));
-  if (h1 === -1) return "has no H1 heading";
-  let line = h1 + 1;
+  let line = 0;
+  while (line < lines.length && lines[line].trim() === "") line += 1;
+  if (!/^#[ \t]+\S/.test(lines[line] ?? "")) {
+    return { problem: `must start with its H1 heading (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})` };
+  }
+  line += 1;
   while (line < lines.length && lines[line].trim() === "") line += 1;
   const status = /^\*\*Status:\*\*[\t ]*(.*)$/.exec(lines[line] ?? "");
   if (!status) {
-    return `must put its **Status:** line immediately after the H1 (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})`;
+    return { problem: `must put its **Status:** line immediately after the H1 (line ${line + 1} is ${JSON.stringify((lines[line] ?? "").trim())})` };
   }
   if (!PLAN_STATUS_PATTERN.test(status[1].trim())) {
-    return `has an invalid **Status:** value '${status[1]}' (use ${PLAN_STATUS_WORDS.join(", ")}, optionally followed by " — " and a justification)`;
+    return { problem: `has an invalid **Status:** value '${status[1]}' (use ${PLAN_STATUS_WORDS.join(", ")}, optionally followed by " — " and a justification)` };
   }
-  return null;
+  return { word: statusWord(status[1]) };
 };
+
+// A plan file's status problem, or null when the plan is well formed.
+const planStatusProblem = (text) => readPlanStatus(text).problem ?? null;
 
 test("AGENTS.md counts the Frostyard policy scopes", () => {
   const claim = read("AGENTS.md").match(/\b([a-z]+)\s+Frostyard\s+scopes\b/i);
@@ -131,6 +138,22 @@ test("the plan status guard rejects invalid words and misplaced lines", () => {
   assert.equal(statusWord("In progress: Phase 4 is open.", { allowColon: true }), "In progress");
 });
 
+test("the plan status guard reads only the document's own first heading", () => {
+  const commented = "<!--\n# Example\n**Status:** Shipped — decoy\n-->\n# Real Plan\n\n**Date:** 2026-07-20\n**Status:** Abandoned — never scheduled.\n";
+  const fenced = "```markdown\n# Example\n\n**Status:** Shipped — decoy\n```\n# Real Plan\n\n**Status:** Done — not the template's word.\n";
+  for (const text of [commented, fenced]) {
+    assert.match(planStatusProblem(text), /must start with its H1 heading/);
+    assert.equal(readPlanStatus(text).word, undefined);
+  }
+  // A later H1 with a status cannot stand in for one missing after the real H1.
+  assert.match(planStatusProblem("# Plan\n\n# Example\n\n**Status:** Shipped — decoy\n"),
+    /must put its \*\*Status:\*\* line immediately after the H1/);
+  // Initial blank lines are allowed, and a later marker is not authoritative.
+  assert.equal(planStatusProblem("\n\n# Plan\n\n**Status:** In progress\n"), null);
+  assert.equal(readPlanStatus("# Plan\n\n**Status:** In progress\n\n<!--\n**Status:** Shipped — decoy\n-->\n").word,
+    "In progress");
+});
+
 test("every plan file puts a valid status word immediately after its H1", (t) => {
   const files = readdirSync(new URL("docs/plans/", root))
     .filter((name) => name.endsWith(".md") && name !== "TEMPLATE.md")
@@ -174,12 +197,11 @@ test("the Plans index agrees with every linked plan status", (t) => {
       } catch (error) {
         assert.fail(`Plans entry links an unreadable file ${path}: ${entry}\n${error.message}`);
       }
-      const planStatus = /^\*\*Status:\*\*[ \t]*(.+)$/m.exec(plan);
-      assert.ok(planStatus, `${path} must have a **Status:** line: ${entry}`);
-      const planWord = statusWord(planStatus[1]);
-      assert.ok(planWord, `${path} must have a valid **Status:** value: ${entry}`);
-      assert.equal(indexedWord, planWord,
-        `Plans entry ${entry}\nIndex word '${indexedWord}' differs from ${path} word '${planWord}'`);
+      const parsed = readPlanStatus(plan);
+      assert.ok(!parsed.problem, `${path} ${parsed.problem}: ${entry}`);
+      assert.ok(parsed.word, `${path} must have a valid **Status:** value: ${entry}`);
+      assert.equal(indexedWord, parsed.word,
+        `Plans entry ${entry}\nIndex word '${indexedWord}' differs from ${path} word '${parsed.word}'`);
     }
   }
 
