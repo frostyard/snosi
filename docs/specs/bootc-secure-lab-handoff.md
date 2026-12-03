@@ -59,23 +59,30 @@ Two independent validators see one manifest. The submitter runs Snosi's
 offline preflight locally; it reads at most 16385 bytes, refuses anything over
 16384, refuses any shape violation, prints `manifest: valid` and writes nothing.
 The submitter then hands the **same bytes** to the lane. The lane does not trust
-that local result: its first step, in `run.sh`, is
-`python3 /opt/snow-qa/qa.py validate <input.json> <normalized.json>`.
+that local result: its first gate on the manifest is
+`python3 /opt/snow-qa/qa.py validate <input.json> <normalized.json>`. It is not
+the first step of the workflow — tool availability and the input file write run
+before it in `run.sh` — it is the first thing that judges the manifest.
 
 That command parses the submitted bytes, normalizes them, writes the canonical
 form to `normalized.json`, and prints the SHA-256 of the **canonical form**, not
 of the submitted bytes. Canonical here is the lab's `canonical()`: JSON with
 sorted keys, `,`/`:` separators, ASCII escapes and a trailing newline. `run.sh`
-persists that value as `manifest-sha256.txt`, and `preflight.json` repeats it as
-`manifest_sha256`; both come from the same `sha(canonical(m))` call. A hash of
-the raw input bytes is **not** retained. Two byte-different submissions with the
-same canonical form therefore share one retained hash value.
+persists that printed value as `manifest-sha256.txt`, and `preflight` writes
+`manifest_sha256` into `preflight.json`. Those are two independent computations
+of the same expression, `sha(canonical(m))`, in two different stages — not one
+value copied from the other — so the two retained files agreeing is a real
+cross-check. A hash of the raw input bytes is **not** retained. Two
+byte-different submissions with the same canonical form therefore share one
+retained hash value.
 
 From `preflight` onward the lane re-reads `normalized.json` with a frozen load
 that requires exactly canonical bytes and fails closed with `not_canonical`
-otherwise. Snosi's preflight imposes no canonical form: any valid JSON of at
-most 16384 bytes passes, so a submission need only be canonically identical to
-another, never byte-identical.
+otherwise. That is read from the pinned source (`read_json` and
+`load(path, frozen=True)` in `qa.py`), not a row the validate-only comparison
+reproduces. Snosi's preflight imposes no canonical form at all: any valid JSON
+of at most 16384 bytes passes, so a submission need only be canonically
+identical to another, never byte-identical.
 
 ### Where `/opt/snow-qa/qa.py` comes from
 
@@ -174,7 +181,7 @@ differ on purpose in the places below; a run must not force agreement there.
 | Optional probe manifests | refused as an unexpected field | accepted: `sysext_probe`, `first_login_probe`, `problems_probe`, `report_probe` | Those are separate lab probes with their own phases and rules. This spec is the standard Snow lifecycle handoff only, so a probe manifest is out of scope here, not invalid there |
 | Non-Snow products | refused: `product` must be `snow` | accepted for `floe`, `snowfield` and `sundog` | This handoff is Snow-only; the lane stays product-general |
 | Canonical form | not required | required from `preflight` onward (`not_canonical`) | The lab freezes the normalized file between phases; Snosi only checks shape, so it accepts any valid JSON of at most 16384 bytes |
-| Version order | `version_n` strictly earlier than `version_n_plus_1` | the same for this handoff; probe manifests only need them to differ | The standard handoff stages N+1, so N must be older; probes that never stage do not need it |
+| Version order | `version_n` strictly earlier than `version_n_plus_1` | strictly earlier for the standard handoff and for a `problems_probe` on its `update` path; only distinct for the probes that never stage, and a sysext suite switch may stage an N+1 with an older timestamp | The standard handoff stages N+1 by version, so N must be older. A sysext suite switch (trixie N → forky N+1) stages by digest, so the lab accepts an N that is newer; that manifest is a probe manifest this handoff excludes, so the looser rule never applies here |
 | Size over the cap | `manifest: file too large` | `qa_failed:input_size` | Same decision, different vocabulary: the lab emits fixed codes, Snosi names the field |
 | Error text | names the offending field | fixed code, never the value | Both fail closed without echoing manifest content |
 
@@ -188,18 +195,27 @@ N+1 is valid on both), and both accept the immutable N+1 version tag as
 
 The comparison below was run by hand on 2026-12-03 against the pinned lab object
 and Snosi's own validator; it is a recorded audit, not a CI step, because Snosi
-CI cannot reach the lab repository. Reproduce it offline:
+CI cannot reach the lab repository. Reproduce it from the Snosi repository root:
 
 ```bash
-git clone https://github.com/frostyard/lab /tmp/lab-handoff-audit
-cd /tmp/lab-handoff-audit && git checkout --quiet a8b9c332acde69f0a51552af45852c6944d9a2cd
-cd "$SNOSI_CHECKOUT" && SNOSI_LAB_CHECKOUT=/tmp/lab-handoff-audit \
-  python3 -m unittest test/bootc-secure-lab-manifest-test.py -k lab_gate -v
+# Network, once: the clone. The comparison itself does no network I/O.
+git clone https://github.com/frostyard/lab ../lab
+
+SNOSI_LAB_CHECKOUT=../lab python3 test/bootc-secure-lab-manifest-test.py -k lab_gate -v
 ```
 
-The test extracts `qa.py` from the `snow-bootc-lifecycle-scripts` ConfigMap with
-the lab's own regex and runs `qa.py validate INPUT NORMALIZED` next to Snosi's
-validator on one fixture set. Recorded statuses, `lab` first:
+Run the file directly, not as `python3 -m unittest test/…`: the file name is not
+an importable module name, so `-m unittest` fails with `ModuleNotFoundError`.
+Without `SNOSI_LAB_CHECKOUT` the same test is skipped and the rest of the suite
+still runs (`python3 test/bootc-secure-lab-manifest-test.py`).
+
+The test reads the ConfigMap YAML as the immutable blob at `LAB_COMMIT`
+(`git -C <checkout> show a8b9c332…:argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml`),
+never the checkout's worktree file, so a dirty or locally edited checkout cannot
+change what is compared; and a checkout that lacks that object fails the test
+instead of skipping it. It extracts `qa.py` with the lab's own regex and runs
+`qa.py validate INPUT NORMALIZED` next to Snosi's validator on one fixture set.
+Recorded statuses, `lab` first:
 
 | Case | Lab `qa.py validate` | Snosi preflight |
 | --- | --- | --- |
@@ -211,19 +227,25 @@ validator on one fixture set. Recorded statuses, `lab` first:
 | Valid JSON padded to exactly 16385 bytes | `qa_failed:input_size` | `manifest: file too large` |
 | `version_n` = `20260230010101`, tags and URL consistent | accept | `version_n: expected valid UTC timestamp` |
 | Valid `sysext_probe` manifest | accept | `manifest: unexpected field` |
-| Non-canonical bytes at `qa.py preflight` | `qa_failed:not_canonical` | accept (no canonical rule) |
+| `sysext_probe` suite switch with `version_n` newer than `version_n_plus_1` | accept | `manifest: unexpected field` (refused as a probe manifest before any version rule) |
 
-The last four rows are the differences listed above, size included; the fixture
-asserts both sides' actual status and does not bend either one to the other. The
-canonical/raw distinction is also recorded: for the standard synthetic manifest
-the raw `json.dumps` bytes hash to
+The rejected rows are asserted by their exact status, not by a nonzero exit: the
+lab's fixed code (`qa_failed:input_size`) and Snosi's exact line
+(`manifest: file too large`) are both checked. The rows from the calendar case
+down are the differences listed above, size included; the fixture asserts both
+sides' actual status and does not bend either one to the other.
+
+The canonical/raw distinction is also recorded: for the standard synthetic
+manifest the raw `json.dumps` bytes hash to
 `dd3f908eea2ff5f8621c62194054656e4981187510e87f5d9fc40ea84605c59b`, while the
 lab printed hash is the canonical form's, and the 16384-byte padded copy of the
 same object reproduced that canonical hash unchanged.
 
-Note what this does not cover: the comparison runs `validate` (and `preflight`
-only up to its own load), never the lane's `preflight` trust-material fetch, a
-registry resolution, or a VM. The lab owns those and retains their evidence.
+Note what this does not cover. The comparison runs `validate` only: no
+trust-material fetch, no registry resolution, no VM, and no `preflight`, so the
+`not_canonical` rule above is stated from the pinned source and is not a row
+this command reproduces. The lab owns the live stages and retains their
+evidence.
 
 ## References
 

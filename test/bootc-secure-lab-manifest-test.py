@@ -2,10 +2,18 @@
 """Offline CLI fixtures for the manual Snow bootc lab manifest preflight.
 
 One optional test compares this validator with the pinned lab gate. Set
-SNOSI_LAB_CHECKOUT to a lab checkout at LAB_COMMIT to run it; it extracts
-qa.py from the committed Argo ConfigMap the way the lab's own operator
-preflight does and runs only `qa.py validate`, which needs no network. The
-lane's `preflight` (trust material, registry) is never run here.
+SNOSI_LAB_CHECKOUT to a lab checkout and run this file directly from the Snosi
+repository root:
+
+    SNOSI_LAB_CHECKOUT=../lab python3 test/bootc-secure-lab-manifest-test.py -k lab_gate -v
+
+The comparison reads the ConfigMap YAML as the immutable blob at LAB_COMMIT
+(`git show LAB_COMMIT:path`), never the checkout's worktree file, so an edited
+or dirty checkout cannot change what is compared, and a checkout without that
+object fails instead of skipping. It extracts qa.py the way the lab's own
+operator preflight does and runs only `qa.py validate`, which performs no
+network I/O. Cloning the lab once is the only network step; the lane's
+`preflight` (trust material, registry) is never run here.
 """
 
 import hashlib
@@ -25,6 +33,7 @@ SPEC = Path(__file__).resolve().parents[1] / "docs/specs/bootc-secure-lab-handof
 LAB_COMMIT = "a8b9c332acde69f0a51552af45852c6944d9a2cd"
 LAB_CHECKOUT = os.environ.get("SNOSI_LAB_CHECKOUT")
 LAB_QA_PATTERN = r"(?m)^  qa\.py: \|\n((?:^    .*\n|^\n)*)"
+LAB_SCRIPTS = "argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml"
 # Spelled out in the spec's recorded comparison; it moves only with VALID.
 RECORDED_CANONICAL_SHA256 = (
     "b4483a704b30187b4a0990e8b9764cc97b182a95b738e534a568d4f19aa488c3"
@@ -194,13 +203,16 @@ class ManifestCliTest(unittest.TestCase):
     )
     def test_lab_gate_comparison_matches_the_recorded_statuses(self):
         lab = Path(LAB_CHECKOUT)
-        head = subprocess.run(["git", "-C", str(lab), "rev-parse", "HEAD"],
-                              capture_output=True, text=True, check=False)
-        if head.stdout.strip() != LAB_COMMIT:
-            self.skipTest("checkout is not at the pinned lab commit " + LAB_COMMIT)
-        source = (lab / "argo/workflow-templates/snow-bootc-lifecycle-scripts.yaml").read_text(
-            encoding="utf-8")
-        match = re.search(LAB_QA_PATTERN, source)
+        # The comparison runs against the immutable blob, never the worktree
+        # file: a dirty or locally edited checkout must not change the result.
+        blob = subprocess.run(
+            ["git", "-C", str(lab), "show", LAB_COMMIT + ":" + LAB_SCRIPTS],
+            capture_output=True, check=False,
+        )
+        self.assertEqual(blob.returncode, 0,
+                         "checkout " + str(lab) + " has no " + LAB_COMMIT + ":" + LAB_SCRIPTS
+                         + ": " + blob.stderr.decode("utf-8", "replace").strip())
+        match = re.search(LAB_QA_PATTERN, blob.stdout.decode("utf-8"))
         self.assertIsNotNone(match, "ConfigMap qa.py payload missing")
         with tempfile.TemporaryDirectory() as temp:
             lab_qa = Path(temp) / "qa.py"
@@ -227,19 +239,38 @@ class ManifestCliTest(unittest.TestCase):
                      "sysext_probe": {"features": ["lodge"],
                                       "units": ["lodge.service"],
                                       "first_start": []}}
+            # A sysext suite switch stages N+1 by digest, so the lab accepts an
+            # N that is newer than N+1; this handoff still requires N older.
+            switched = {**VALID,
+                        "sysext_probe": {"features": ["lodge"],
+                                         "units": ["lodge.service"],
+                                         "first_start": [],
+                                         "suite_switch": True},
+                        "version_n": VALID["version_n_plus_1"],
+                        "version_tag_n": VALID["version_tag_n_plus_1"],
+                        "version_n_plus_1": VALID["version_n"],
+                        "version_tag_n_plus_1": VALID["version_tag_n"]}
             cases = (
-                ("standard", body, True, True),
-                ("forky tags", json.dumps(forky).encode(), True, True),
-                ("trixie N, forky N+1", json.dumps(mixed).encode(), True, True),
+                # label, bytes, lab accepts, Snosi accepts,
+                # lab failure code, exact Snosi failure line
+                ("standard", body, True, True, None, None),
+                ("forky tags", json.dumps(forky).encode(), True, True, None, None),
+                ("trixie N, forky N+1", json.dumps(mixed).encode(), True, True, None, None),
                 ("target_ref = N+1 version tag",
                  json.dumps({**VALID, "target_ref": VALID["version_tag_n_plus_1"]}).encode(),
-                 True, True),
-                ("exactly 16384 bytes", exact, True, True),
-                ("exactly 16385 bytes", exact + b" ", False, False),
-                ("invalid calendar date", json.dumps(calendar).encode(), True, False),
-                ("probe manifest", json.dumps(probe).encode(), True, False),
+                 True, True, None, None),
+                ("exactly 16384 bytes", exact, True, True, None, None),
+                ("exactly 16385 bytes", exact + b" ", False, False,
+                 "qa_failed:input_size", "manifest: file too large"),
+                ("invalid calendar date", json.dumps(calendar).encode(), True, False, None,
+                 "version_n: expected valid UTC timestamp"),
+                ("probe manifest", json.dumps(probe).encode(), True, False, None,
+                 "manifest: unexpected field"),
+                ("sysext_probe with N newer than N+1",
+                 json.dumps(switched).encode(), True, False, None,
+                 "manifest: unexpected field"),
             )
-            for label, payload, lab_ok, snosi_ok in cases:
+            for label, payload, lab_ok, snosi_ok, lab_code, snosi_line in cases:
                 with self.subTest(case=label):
                     lab_result, _ = lab_validate(payload)
                     self.assertEqual(lab_result.returncode == 0, lab_ok,
@@ -247,14 +278,12 @@ class ManifestCliTest(unittest.TestCase):
                     snosi_result = self.invoke(payload, raw=True)
                     self.assertEqual(snosi_result.returncode == 0, snosi_ok,
                                      label + ": " + snosi_result.stderr.strip())
-                    # The intentional differences keep their own vocabulary, and
-                    # neither tool echoes manifest content in a failure line.
+                    # Each side keeps its own vocabulary: the lab emits a fixed
+                    # code, Snosi names the field. Nothing echoes manifest text.
                     if not lab_ok:
-                        self.assertIn("qa_failed:", lab_result.stderr)
+                        self.assertIn(lab_code, lab_result.stderr)
                     if not snosi_ok:
-                        self.assertEqual(snosi_result.stdout, "")
-                        failure = snosi_result.stderr.splitlines()
-                        self.assertEqual(len(failure), 1, snosi_result.stderr)
+                        self.assertEqual(snosi_result.stderr, snosi_line + "\n")
                         self.assertNotIn("ghcr.io/", snosi_result.stderr)
                         self.assertNotIn("https://", snosi_result.stderr)
 
@@ -452,7 +481,12 @@ class ManifestCliTest(unittest.TestCase):
     def test_spec_records_both_validators_and_their_differences(self):
         spec = " ".join(SPEC.read_text(encoding="utf-8").split())
         for statement in (
-            r"`manifest-sha256\.txt`.*`preflight\.json`.*`manifest_sha256`",
+            r"`manifest-sha256\.txt`.*`manifest_sha256`.*`preflight\.json`",
+            r"two independent computations of the same expression",
+            r"first gate on the manifest.*not\s*the first step of the workflow",
+            r"read from the pinned source.*not a row the validate-only comparison",
+            r"immutable blob at `LAB_COMMIT`",
+            r"fails the test\s*instead of skipping",
             r"hash of the raw input bytes is \*\*not\*\* retained",
             r"`not_canonical`",
             r"`snow-bootc-lifecycle-scripts`.*read-only at `/opt/snow-qa`",
