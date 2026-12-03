@@ -116,8 +116,10 @@ for shared keys and installer ISO publication references.
   — **Shipped:** native desktop payload composed and VM package validation recorded;
   manual laptop/hardware validation deferred.
 - [plans/2026-10-05-sundog-flatpak-defaults-plan.md](plans/2026-10-05-sundog-flatpak-defaults-plan.md)
-  — **Shipped:** all phases implemented (Firn v0.7.0); published image and ISO evidence
-  recorded; an out-of-band ISO install checking Sundog's core set stays deferred.
+  — **In progress:** Phases 2, 4 and 6 and Phase 3's release, ISO-embedding
+  removal and documentation items landed (Firn v0.7.0); Phase 3's out-of-band
+  install from the published ISO checking Sundog's core set is deferred, not
+  waived.
 - [plans/2026-10-05-sundog-printer-support-plan.md](plans/2026-10-05-sundog-printer-support-plan.md)
   — **Shipped:** immediate, independent addition of KDE's recommended printer helpers
   with package-availability and static checks.

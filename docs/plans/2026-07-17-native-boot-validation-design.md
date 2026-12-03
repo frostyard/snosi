@@ -1,6 +1,6 @@
 # Native A/B Boot Validation in CI — Design
 
-**Status:** Shipped — implemented per [the plan](2026-07-17-native-boot-validation-plan.md); the non-blocking `native-nightly.yml` lane was retired on 2026-08-28 (see the status update below).
+**Status:** Shipped — implemented per [the plan](2026-07-17-native-boot-validation-plan.md); the non-blocking `native-nightly.yml` lane was retired on 2026-08-28 (see the status update below).\
 **Last verified:** 2026-08-29
 **Date:** 2026-07-17
 

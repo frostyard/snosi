@@ -164,7 +164,7 @@ manual, under a test plan agreed after VM package validation.
       explicit unverified aspects, for maintainer review. Apply the package-only
       validation scope above; document the existing recovery workflow without
       requiring additional rollback tests.
-- [ ] Update this plan's status and checkboxes as work lands; link the
+- [x] Update this plan's status and checkboxes as work lands; link the
       implementation and retained validation evidence.
 - **Done when:** the reviewed implementation is merged, validation is
   recorded, and the living docs identify the desktop behavior that shipped.
