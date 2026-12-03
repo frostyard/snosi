@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "test/third-party-apt-source-scope-test.sh",
+  "correction": "The negative fixture for build-forky anchored its sed injection to the pre-wrapper mkosi command. After the call gained the retry wrapper, the substitution was a no-op and the two self-checks failed; the fixture now anchors to the wrapped command and still asserts that the injected himmelblau line is present and rejected.",
+  "evidence": "frostyard/snosi PR #1415, Actions run 46928490347 job 143630115275; ./test/third-party-apt-source-scope-test.sh reproduced 20 passed, 2 failed before the fixture update and 22 passed after it.",
+  "promoted_to": "test/third-party-apt-source-scope-test.sh"
+}
