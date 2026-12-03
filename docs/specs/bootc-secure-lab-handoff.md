@@ -80,9 +80,9 @@ From `preflight` onward the lane re-reads `normalized.json` with a frozen load
 that requires exactly canonical bytes and fails closed with `not_canonical`
 otherwise. That is read from the pinned source (`read_json` and
 `load(path, frozen=True)` in `qa.py`), not a row the validate-only comparison
-reproduces. Snosi's preflight imposes no canonical form at all: any valid JSON
-of at most 16384 bytes passes, so a submission need only be canonically
-identical to another, never byte-identical.
+reproduces. Snosi's preflight imposes no canonical form at all: any JSON that
+satisfies the schema and byte cap is accepted, so a submission need only be
+canonically identical to another, never byte-identical.
 
 ### Where `/opt/snow-qa/qa.py` comes from
 
@@ -180,8 +180,8 @@ differ on purpose in the places below; a run must not force agreement there.
 | Calendar dates | `datetime.strptime(value, "%Y%m%d%H%M%S")` round-trip, so `20260230010101` is refused | `re.fullmatch(r"[0-9]{14}")` only, so `20260230010101` is accepted as a shape | Snosi is stricter on purpose: a non-existent UTC date can never name a published ISO or image, so the handoff refuses it before the lab spends a VM on it. The lab's looser check is not a licence to submit one |
 | Optional probe manifests | refused as an unexpected field | accepted: `sysext_probe`, `first_login_probe`, `problems_probe`, `report_probe` | Those are separate lab probes with their own phases and rules. This spec is the standard Snow lifecycle handoff only, so a probe manifest is out of scope here, not invalid there |
 | Non-Snow products | refused: `product` must be `snow` | accepted for `floe`, `snowfield` and `sundog` | This handoff is Snow-only; the lane stays product-general |
-| Canonical form | not required | required from `preflight` onward (`not_canonical`) | The lab freezes the normalized file between phases; Snosi only checks shape, so it accepts any valid JSON of at most 16384 bytes |
-| Version order | `version_n` strictly earlier than `version_n_plus_1` | strictly earlier for the standard handoff and for a `problems_probe` on its `update` path; only distinct for the probes that never stage, and a sysext suite switch may stage an N+1 with an older timestamp | The standard handoff stages N+1 by version, so N must be older. A sysext suite switch (trixie N → forky N+1) stages by digest, so the lab accepts an N that is newer; that manifest is a probe manifest this handoff excludes, so the looser rule never applies here |
+| Canonical form | not required | required from `preflight` onward (`not_canonical`) | The lab freezes the normalized file between phases; Snosi only checks shape, so it accepts any JSON that satisfies the schema and byte cap |
+| Version order | `version_n` strictly earlier than `version_n_plus_1` | strictly earlier for the standard handoff and for a `problems_probe` on its `update` path; only distinct for the probes that never stage, and a sysext suite switch may stage an N+1 with an older timestamp | The standard gate requires ordered versions. A sysext suite switch (trixie N → forky N+1) stages by digest, so the lab admits an older forky N+1; that manifest is a probe manifest this handoff excludes, so the looser rule never applies here |
 | Size over the cap | `manifest: file too large` | `qa_failed:input_size` | Same decision, different vocabulary: the lab emits fixed codes, Snosi names the field |
 | Error text | names the offending field | fixed code, never the value | Both fail closed without echoing manifest content |
 
@@ -227,12 +227,14 @@ Recorded statuses, `lab` first:
 | Valid JSON padded to exactly 16385 bytes | `qa_failed:input_size` | `manifest: file too large` |
 | `version_n` = `20260230010101`, tags and URL consistent | accept | `version_n: expected valid UTC timestamp` |
 | Valid `sysext_probe` manifest | accept | `manifest: unexpected field` |
-| `sysext_probe` suite switch with `version_n` newer than `version_n_plus_1` | accept | `manifest: unexpected field` (refused as a probe manifest before any version rule) |
+| `sysext_probe` suite switch: trixie N, forky N+1 with an older version | accept | `manifest: unexpected field` (refused as a probe manifest before any version rule) |
+| Standard manifest with the same reverse ordering | `qa_failed:version_order` | `version_n_plus_1: must be later than version_n` |
 
 The rejected rows are asserted by their exact status, not by a nonzero exit: the
 lab's fixed code (`qa_failed:input_size`) and Snosi's exact line
-(`manifest: file too large`) are both checked. The rows from the calendar case
-down are the differences listed above, size included; the fixture asserts both
+(`manifest: file too large`) are both checked. The 16385-byte row and every row
+from `20260230010101` down are the differences listed above; the fixture asserts
+both
 sides' actual status and does not bend either one to the other.
 
 The canonical/raw distinction is also recorded: for the standard synthetic

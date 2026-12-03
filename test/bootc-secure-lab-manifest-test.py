@@ -239,8 +239,8 @@ class ManifestCliTest(unittest.TestCase):
                      "sysext_probe": {"features": ["lodge"],
                                       "units": ["lodge.service"],
                                       "first_start": []}}
-            # A sysext suite switch stages N+1 by digest, so the lab accepts an
-            # N that is newer than N+1; this handoff still requires N older.
+            # A trixie -> forky sysext suite switch stages N+1 by digest, so the
+            # lab accepts a forky N+1 whose version is older than the trixie N.
             switched = {**VALID,
                         "sysext_probe": {"features": ["lodge"],
                                          "units": ["lodge.service"],
@@ -249,7 +249,14 @@ class ManifestCliTest(unittest.TestCase):
                         "version_n": VALID["version_n_plus_1"],
                         "version_tag_n": VALID["version_tag_n_plus_1"],
                         "version_n_plus_1": VALID["version_n"],
-                        "version_tag_n_plus_1": VALID["version_tag_n"]}
+                        "version_tag_n_plus_1":
+                            "ghcr.io/frostyard/snow:forky-" + VALID["version_n"]}
+            # The same ordering without a probe must fail in both gates.
+            reversed_plain = {**VALID,
+                              "version_n": VALID["version_n_plus_1"],
+                              "version_tag_n": VALID["version_tag_n_plus_1"],
+                              "version_n_plus_1": VALID["version_n"],
+                              "version_tag_n_plus_1": VALID["version_tag_n"]}
             cases = (
                 # label, bytes, lab accepts, Snosi accepts,
                 # lab failure code, exact Snosi failure line
@@ -266,9 +273,13 @@ class ManifestCliTest(unittest.TestCase):
                  "version_n: expected valid UTC timestamp"),
                 ("probe manifest", json.dumps(probe).encode(), True, False, None,
                  "manifest: unexpected field"),
-                ("sysext_probe with N newer than N+1",
+                ("sysext_probe with a forky N+1 older than the trixie N",
                  json.dumps(switched).encode(), True, False, None,
                  "manifest: unexpected field"),
+                ("standard manifest with reverse versions",
+                 json.dumps(reversed_plain).encode(), False, False,
+                 "qa_failed:version_order",
+                 "version_n_plus_1: must be later than version_n"),
             )
             for label, payload, lab_ok, snosi_ok, lab_code, snosi_line in cases:
                 with self.subTest(case=label):
@@ -278,14 +289,20 @@ class ManifestCliTest(unittest.TestCase):
                     snosi_result = self.invoke(payload, raw=True)
                     self.assertEqual(snosi_result.returncode == 0, snosi_ok,
                                      label + ": " + snosi_result.stderr.strip())
-                    # Each side keeps its own vocabulary: the lab emits a fixed
-                    # code, Snosi names the field. Nothing echoes manifest text.
+                    # Each side keeps its own vocabulary: the lab emits one
+                    # fixed code line, Snosi names the field. Neither echoes
+                    # manifest text, and neither writes stdout on a rejection.
                     if not lab_ok:
-                        self.assertIn(lab_code, lab_result.stderr)
+                        self.assertEqual(lab_result.stderr, lab_code + "\n")
+                        self.assertEqual(lab_result.stdout, "")
                     if not snosi_ok:
                         self.assertEqual(snosi_result.stderr, snosi_line + "\n")
+                        self.assertEqual(snosi_result.stdout, "")
                         self.assertNotIn("ghcr.io/", snosi_result.stderr)
                         self.assertNotIn("https://", snosi_result.stderr)
+                    if lab_ok and snosi_ok:
+                        self.assertEqual(lab_result.stderr, "")
+                        self.assertEqual(snosi_result.stderr, "")
 
             # The retained hash is the canonical form's, not the raw bytes'.
             lab_result, normalized = lab_validate(body)
