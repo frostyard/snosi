@@ -14,6 +14,14 @@
 # all-sysext counterpart of the gui-base-only sysext-no-divergent-libs.sh.
 set -euo pipefail
 
+# The pattern list and the base-tree mapping both resolve under $SRCDIR. Name
+# the missing value here, before PATHS_FILE dereferences it into an unbound
+# variable or a /shared path that misreads as a missing file (#1387).
+if [[ -z ${SRCDIR:-} ]]; then
+    echo "sysext-no-base-owned: SRCDIR is not set or empty; cannot locate the shared tree" >&2
+    exit 1
+fi
+
 PATHS_FILE="$SRCDIR/shared/sysext/base-owned-paths.txt"
 if [[ ! -f "$PATHS_FILE" ]]; then
     echo "sysext-no-base-owned: $PATHS_FILE not found" >&2
