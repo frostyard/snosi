@@ -51,6 +51,12 @@ make_tree() {
     while read -r mode path; do
         case "$mode" in
             \#*|'') continue ;;
+        esac
+        # A fixture path must stay inside the fixture directory.
+        case "/$path/" in
+            */../*) fail "fixture path has a parent component: $path" ;;
+        esac
+        case "$mode" in
             d*) mkdir -p -- "$dir/${path#./}" ;;
             -*) file="$dir/${path#./}"
                 mkdir -p -- "${file%/*}"
@@ -176,5 +182,58 @@ expect_failure 'already exists' relocate
 
 copy_tree unknown-mode
 expect_failure 'usage:' foo
+
+# A failing find must fail the scan, not pass with its partial output.
+# The shim fails only for this case's synthetic applications directory.
+copy_tree find-fail
+mkdir -p -- "$work/find-shim"
+{
+    printf '#!/bin/bash\n'
+    printf 'if [[ ${2:-} == *find-fail* ]]; then\n'
+    printf '    printf "%%s\\0" "$2/org.localsend.localsend_app.desktop"\n'
+    printf '    exit 1\n'
+    printf 'fi\n'
+    printf 'exec /usr/bin/find "$@"\n'
+} > "$work/find-shim/find"
+chmod 755 -- "$work/find-shim/find"
+if env PATH="$work/find-shim:$PATH" "$script" check "$root" > "$work/stdout" 2> "$work/stderr"; then
+    fail 'find-fail accepted a partial scan from a failing find'
+fi
+grep -F 'cannot scan /usr/share/applications' "$work/stderr" > /dev/null || {
+    printf 'FAIL: find-fail stderr must contain: cannot scan /usr/share/applications\n' >&2
+    cat -- "$work/stderr" >&2
+    exit 1
+}
+((++cases))
+
+copy_tree symlink-desktop
+rm -- "$desktop"
+ln -s -- /nowhere/org.localsend.localsend_app.desktop "$desktop"
+expect_failure 'symlinked *localsend*.desktop file' check
+
+# A symlink next to the real file must fail with the symlink diagnostic,
+# not fall through to the ambiguity check or select either file.
+copy_tree symlink-plus-file
+ln -s -- /nowhere/localsend_app.desktop "$root/$old_desktop"
+expect_failure 'symlinked *localsend*.desktop file' check
+
+# The postinst passes ROOT as a path with a trailing slash; the check must
+# accept it and print the same exact line as without the slash.
+copy_tree trailing-slash
+"$script" check "$root/" > "$work/stdout" || fail 'trailing-slash ROOT rejected'
+if ! printf 'localsend: OK: /%s, 1 Exec lines, 2 links\n' "$new_desktop" | cmp -s - "$work/stdout"; then
+    fail 'trailing-slash ROOT printed unexpected stdout'
+fi
+((++cases))
+
+# The fixture helper refuses a list path with a parent component before
+# creating anything; the guard runs in a subshell so nothing is written.
+printf 'd ../escape-from-fixture\n' > "$work/dotdot.list"
+if ( make_tree "$work/dotdot" "$work/dotdot.list" ) > /dev/null 2> "$work/stderr"; then
+    fail 'make_tree accepted a fixture path with a parent component'
+fi
+grep -F 'parent component' "$work/stderr" > /dev/null || fail 'make_tree guard does not name the parent component'
+[[ ! -e "$work/escape-from-fixture" ]] || fail 'make_tree wrote outside the fixture directory'
+((++cases))
 
 echo "localsend-relocate-test: PASSED ($cases cases)"
