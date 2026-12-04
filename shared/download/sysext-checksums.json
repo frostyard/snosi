@@ -20,9 +20,9 @@
     "version": "1.19.0"
   },
   "microsoft-edge-stable": {
-    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_158.0.4370.45-1_amd64.deb",
-    "sha256": "cff51a8f3f86515ac406aa0fdd59cf74bd35b4e5a497fd40fdd8df92fa34f91c",
-    "version": "158.0.4370.45-1"
+    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_158.0.4370.61-1_amd64.deb",
+    "sha256": "2b4e9c76fbf4031d98141193912763a3df9d7f5aa82fe8c1a10f3f58e1968edf",
+    "version": "158.0.4370.61-1"
   },
   "code-server": {
     "url": "https://github.com/coder/code-server/releases/download/v4.146.0/code-server_4.146.0_amd64.deb",
@@ -35,9 +35,9 @@
     "version": "2.39.5"
   },
   "github-copilot": {
-    "url": "https://github.com/github/app/releases/download/v1.5.0/GitHub-Copilot-linux-x64.deb",
-    "sha256": "474b55803adea1d7b28db20cfe25ec5158542ea2259795b44b49d338bf8d32c3",
-    "version": "1.5.0"
+    "url": "https://github.com/github/app/releases/download/v1.6.1/GitHub-Copilot-linux-x64.deb",
+    "sha256": "02bb9c16d310221d102ecb86079a051651ccc63a0fddea105d7a940c38a9f844",
+    "version": "1.6.1"
   },
   "gitdesktop": {
     "url": "https://github.com/theBGuy/GitDesktop/releases/download/v0.16.0/GitDesktop_0.16.0_amd64.deb",
@@ -45,24 +45,24 @@
     "version": "0.16.0"
   },
   "k3s": {
-    "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.2%2Bk3s1/k3s",
-    "sha256": "265b3ee6a3198ef14033c63ef46cbb32370d83795199fb6d1b01f21575eddbda",
-    "version": "1.37.2+k3s1"
+    "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.3%2Bk3s1/k3s",
+    "sha256": "08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c",
+    "version": "1.37.3+k3s1"
   },
   "lemonade": {
-    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.49.0/lemonade-server_2026.49.0-debian13_amd64.deb",
-    "sha256": "bf5c8724f91e6cc15878088e16a6ab1dff6ad877f0478f67a8f29638416a35b5",
-    "version": "2026.49.0"
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.50.3/lemonade-server_2026.50.3-debian13_amd64.deb",
+    "sha256": "743606f079b2a8281bfb02b31d8b5ea4097331a1b2839d024e8cb4cd07927d9f",
+    "version": "2026.50.3"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.82.0/OpenBot-0.82.0-x86_64.AppImage",
-    "sha256": "31dd278130f349b1fc5464a374e5298e89cebf18149c24022c0137a3659f24d4",
-    "version": "0.82.0"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.83.0/OpenBot-0.83.0-x86_64.AppImage",
+    "sha256": "45c6e09ea3e344d95d8c44d4229ecc86854002a70f47a315686facf54122a2dc",
+    "version": "0.83.0"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.19.0/Paseo-0.19.0-amd64.deb",
-    "sha256": "4f5c9d05b4f2b0801fe25ac0f87072026204f40f18087e6269dd84283470f6d5",
-    "version": "0.19.0"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.19.1/Paseo-0.19.1-amd64.deb",
+    "sha256": "37240e78f15aa8dca01ad75763c3210a10c3538b3b94adf0ffe3a12a0cc9d29b",
+    "version": "0.19.1"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.9.0/frostyard-notesd_0.9.0_amd64.deb",
