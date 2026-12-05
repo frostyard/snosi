@@ -141,6 +141,11 @@ run_case "usr/lib user rules at the repository root fail" 1 "usr/lib/user-tmpfil
 CASE_SETUP=setup_user_lib_symlink
 run_case "symlink at the unread directory path fails" 1 "shared/example/tree/usr/lib/user-tmpfiles.d: systemd-tmpfiles --user never reads"
 
+# The guard's non-Git diagnostic ends with the guard root path, so this
+# fixture's literal "OK" in "plain-directory-with-OK" appears in the output
+# through that path: a bare "OK" substring check would falsely see success.
+# The case matches the full "check-user-tmpfiles-guard: OK" marker instead,
+# so a regression to matching only "OK" trips this fixture deterministically.
 CASE_SETUP=setup_plain_directory
 CASE_FIXTURE=plain-directory-with-OK
 run_case "plain directory fails without OK" 2 "guard root is not a Git work tree" "check-user-tmpfiles-guard: OK"
