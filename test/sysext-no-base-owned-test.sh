@@ -295,26 +295,34 @@ else
     fail "an unmapped BaseTrees= entry refuses to fall back to output/base" "$out"
 fi
 
-# A missing or empty SRCDIR must name SRCDIR itself, not an unbound variable,
-# a /shared path, or the BaseTrees mapping (#1387).
+# A missing or empty SRCDIR must name SRCDIR itself on stderr, not an unbound
+# variable, a /shared path, or the BaseTrees mapping, and the diagnostic must
+# not leak onto stdout (#1387, #1433).
 config="$work/no-srcdir/config.json"
 delta=$(make_delta no-srcdir)
 jq -n --arg h "$work/no-srcdir/host-checkout" \
     '{BaseTrees: [($h + "/output/gui-base")], BuildSources: [{Source: $h, Target: null}]}' >"$config"
+srcdir_err='sysext-no-base-owned: SRCDIR is not set or empty; cannot locate the shared tree'
 for srcdir_mode in unset empty; do
     status=0
+    srcdir_out="$work/srcdir-$srcdir_mode.stdout"
+    srcdir_stderr_file="$work/srcdir-$srcdir_mode.stderr"
     if [[ $srcdir_mode == unset ]]; then
-        out=$(env -u MKOSI_CONFIG -u SNOSI_SYSEXT_BASE_TREE -u SRCDIR \
-            BUILDROOT="$delta" IMAGE_ID=testext MKOSI_CONFIG="$config" "$script" 2>&1) || status=$?
+        env -u MKOSI_CONFIG -u SNOSI_SYSEXT_BASE_TREE -u SRCDIR \
+            BUILDROOT="$delta" IMAGE_ID=testext MKOSI_CONFIG="$config" "$script" \
+            >"$srcdir_out" 2>"$srcdir_stderr_file" || status=$?
     else
-        out=$(env -u MKOSI_CONFIG -u SNOSI_SYSEXT_BASE_TREE SRCDIR= \
-            BUILDROOT="$delta" IMAGE_ID=testext MKOSI_CONFIG="$config" "$script" 2>&1) || status=$?
+        env -u MKOSI_CONFIG -u SNOSI_SYSEXT_BASE_TREE SRCDIR= \
+            BUILDROOT="$delta" IMAGE_ID=testext MKOSI_CONFIG="$config" "$script" \
+            >"$srcdir_out" 2>"$srcdir_stderr_file" || status=$?
     fi
-    if ((status == 1)) && grep -Fq \
-        'sysext-no-base-owned: SRCDIR is not set or empty; cannot locate the shared tree' <<<"$out"; then
-        ok "an ${srcdir_mode} SRCDIR names SRCDIR before the BaseTrees mapping"
+    if ((status == 1)) && [[ $(<"$srcdir_stderr_file") == "$srcdir_err" ]]; then
+        ok "an ${srcdir_mode} SRCDIR names SRCDIR on stderr before the BaseTrees mapping"
     else
-        fail "an ${srcdir_mode} SRCDIR names SRCDIR before the BaseTrees mapping" "$out"
+        fail "an ${srcdir_mode} SRCDIR names SRCDIR on stderr before the BaseTrees mapping" \
+            "status=$status
+stderr: $(<"$srcdir_stderr_file")
+stdout: $(<"$srcdir_out")"
     fi
 done
 
