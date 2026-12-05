@@ -245,6 +245,12 @@ fi
 # the helper might silently stop passing cannot hide. The readback runs the
 # real apt-config on the captured pairs, offline; apt-config accepts the
 # helper's already-removed source-parts path, so no path is substituted.
+# The exact-shape pin is deliberate: when the helper legitimately gains a new
+# argument, this fixture's expectations must be updated in the same change,
+# not relaxed to let the new argv through. The capture is NUL-delimited (the
+# stub writes each argument with printf '%s\0'), read back with the Bash
+# 4.4+ mapfile -d '' below, so an argument containing spaces or newlines
+# still arrives as exactly one token.
 argv_ok() { # argv file, verb
     local -a a=()
     mapfile -d '' -t a <"$1"
@@ -273,6 +279,13 @@ argv_ok() { # argv file, verb
     done
     return 0
 }
+# sandbox_of is the offline readback half of the assertion below: it feeds
+# the two validated -o pairs to the real apt-config against this machine's
+# local APT configuration, which shows the scoped options keep the default
+# APT::Sandbox::User "_apt" in the config readback. It is not an install and
+# no evidence of the GitHub runner's effective runtime sandbox state: the
+# fixture never runs apt-get for real, so the claim stops at "the options
+# apt was given resolve the sandbox user as apt-config sees them here".
 sandbox_of() { # argv file: the two pairs argv_ok validated, and no other
     local -a a=()
     mapfile -d '' -t a <"$1"
