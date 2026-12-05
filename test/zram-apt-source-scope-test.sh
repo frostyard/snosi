@@ -250,7 +250,7 @@ fi
 # not relaxed to let the new argv through. The capture is NUL-delimited (the
 # stub writes each argument with printf '%s\0'), read back with the Bash
 # 4.4+ mapfile -d '' below, so an argument containing spaces or newlines
-# still arrives as exactly one token.
+# stays exactly one token within the .argv file.
 argv_ok() { # argv file, verb
     local -a a=()
     mapfile -d '' -t a <"$1"
@@ -282,10 +282,13 @@ argv_ok() { # argv file, verb
 # sandbox_of is the offline readback half of the assertion below: it feeds
 # the two validated -o pairs to the real apt-config against this machine's
 # local APT configuration, which shows the scoped options keep the default
-# APT::Sandbox::User "_apt" in the config readback. It is not an install and
-# no evidence of the GitHub runner's effective runtime sandbox state: the
-# fixture never runs apt-get for real, so the claim stops at "the options
-# apt was given resolve the sandbox user as apt-config sees them here".
+# APT::Sandbox::User "_apt" in the config readback. Keep it distinct from
+# the stub's other two paths: its update branch runs a real print-only
+# `apt-get update --print-uris` (no download, no root, no package change),
+# and only its install branch is simulated. This local readback cannot
+# establish the GitHub runner's effective runtime sandbox state; the claim
+# stops at "the options apt was given resolve the sandbox user as
+# apt-config sees them here".
 sandbox_of() { # argv file: the two pairs argv_ok validated, and no other
     local -a a=()
     mapfile -d '' -t a <"$1"
