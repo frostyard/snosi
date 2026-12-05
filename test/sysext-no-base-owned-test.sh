@@ -296,8 +296,8 @@ else
 fi
 
 # A missing or empty SRCDIR must name SRCDIR itself on stderr, not an unbound
-# variable, a /shared path, or the BaseTrees mapping, and the diagnostic must
-# not leak onto stdout (#1387, #1433).
+# variable, a /shared path, or the BaseTrees mapping: the guard must exit 1
+# with exactly the SRCDIR diagnostic on stderr (#1387, #1433).
 config="$work/no-srcdir/config.json"
 delta=$(make_delta no-srcdir)
 jq -n --arg h "$work/no-srcdir/host-checkout" \
