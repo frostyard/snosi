@@ -25,16 +25,26 @@ executable=/usr/lib/localsend_app/localsend_app
 
 find_desktop() {
     local scan file
-    local -a entries=()
+    local -a entries=() links=()
     if [[ -d "$apps" ]]; then
         # Read NUL-delimited names and check that find completed successfully.
-        exec {scan}< <(find -- "$apps" -maxdepth 1 -type f -iname '*localsend*.desktop' -print0 2>/dev/null)
+        # Symlinks are collected separately: a symlinked desktop file is a
+        # layout the package must not ship, and counting it as a plain match
+        # would let it bypass the ambiguity check or be read and rewritten.
+        exec {scan}< <(find -- "$apps" -maxdepth 1 \( -type f -o -type l \) -iname '*localsend*.desktop' -print0 2>/dev/null)
         local pid=$!
         while IFS= read -r -d '' -u "$scan" file; do
-            entries+=("${file#"$root"}")
+            if [[ -L "$file" ]]; then
+                links+=("${file#"$root"}")
+            else
+                entries+=("${file#"$root"}")
+            fi
         done
         exec {scan}<&-
         wait "$pid" || fail 'cannot scan /usr/share/applications'
+        if (( ${#links[@]} > 0 )); then
+            fail 'symlinked *localsend*.desktop file in /usr/share/applications:' "${links[@]}"
+        fi
     fi
     case ${#entries[@]} in
         0) fail 'no *localsend*.desktop file in /usr/share/applications: the package layout changed' ;;
@@ -63,6 +73,9 @@ find_desktop
 exec_count=0
 { exec {entry}< "$root$desktop"; } 2>/dev/null || fail "cannot read $desktop"
 while IFS= read -r -u "$entry" line || [[ -n "$line" ]]; do
+    # Strict on purpose: no line of the launcher metadata (Exec=, Comment=,
+    # Keywords= or anything else) may keep an /opt/ path, because this is a
+    # /usr-only extension and /opt is /var-backed at runtime.
     [[ "$line" != *'/opt/'* ]] || fail "stale /opt/ path in $desktop: $line"
     case "$line" in
         Exec=*|TryExec=*)
