@@ -5,6 +5,7 @@
 #    and the incus bundle under /usr/incus pass; an empty or missing list
 #    fails rather than passing vacuously)
 #  - non-directory copies, base-tree resolution, and the report limit
+#  - a missing or empty SRCDIR fails naming SRCDIR (#1387)
 #  - the real list covers the base VM runtime, and base still ships it
 #  - wiring: every sysext runs the guard (also enforced by
 #    test/sysext-authoring-contract-test.sh's required-finalizer set)
@@ -293,6 +294,29 @@ if ((status == 1)) && grep -Fq 'is not under a BuildSources= source; refusing to
 else
     fail "an unmapped BaseTrees= entry refuses to fall back to output/base" "$out"
 fi
+
+# A missing or empty SRCDIR must name SRCDIR itself, not an unbound variable,
+# a /shared path, or the BaseTrees mapping (#1387).
+config="$work/no-srcdir/config.json"
+delta=$(make_delta no-srcdir)
+jq -n --arg h "$work/no-srcdir/host-checkout" \
+    '{BaseTrees: [($h + "/output/gui-base")], BuildSources: [{Source: $h, Target: null}]}' >"$config"
+for srcdir_mode in unset empty; do
+    status=0
+    if [[ $srcdir_mode == unset ]]; then
+        out=$(env -u MKOSI_CONFIG -u SNOSI_SYSEXT_BASE_TREE -u SRCDIR \
+            BUILDROOT="$delta" IMAGE_ID=testext MKOSI_CONFIG="$config" "$script" 2>&1) || status=$?
+    else
+        out=$(env -u MKOSI_CONFIG -u SNOSI_SYSEXT_BASE_TREE SRCDIR= \
+            BUILDROOT="$delta" IMAGE_ID=testext MKOSI_CONFIG="$config" "$script" 2>&1) || status=$?
+    fi
+    if ((status == 1)) && grep -Fq \
+        'sysext-no-base-owned: SRCDIR is not set or empty; cannot locate the shared tree' <<<"$out"; then
+        ok "an ${srcdir_mode} SRCDIR names SRCDIR before the BaseTrees mapping"
+    else
+        fail "an ${srcdir_mode} SRCDIR names SRCDIR before the BaseTrees mapping" "$out"
+    fi
+done
 
 # A delta that cannot be listed fails closed with a reason.
 new_copy_case unlistable

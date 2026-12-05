@@ -1198,8 +1198,9 @@ it is only a Recommends of GTK/Adwaita and mkosi builds recommends-off.
 
 ## Desktop-App Sysexts Build Against gui-base (issue #781)
 
-App sysexts are `Overlay=yes` deltas: apt omits from the delta exactly the
-packages the *build base* already has. Built against the server-ish `base`,
+App sysexts are `Overlay=yes` deltas: an installed *build base* package is
+omitted from the delta only when the sysext does not list it in `Packages=`
+(mkosi 00c7f0bc8). Built against the server-ish `base`,
 an Electron/GTK app's delta carried its whole GUI closure — including
 libraries desktop products pin from **other suites** — every product pins
 its Mesa runtime through its kernel fragment (from trixie-backports on
