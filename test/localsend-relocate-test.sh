@@ -144,6 +144,12 @@ copy_tree stale-opt
 sed -i 's|^Exec=.*|Exec=/opt/other/app|' "$desktop"
 expect_failure 'stale /opt/ path' check
 
+# The guard covers every launcher metadata line, not only Exec=: a stale
+# /opt/ path in Comment= inside [Desktop Entry] must fail the check too.
+copy_tree stale-comment
+sed -i '/^\[Desktop Entry\]/a Comment=Send files over the LAN with /opt/localsend_app' "$desktop"
+expect_failure 'stale /opt/ path' check
+
 copy_tree wrong-exec
 sed -i 's|^Exec=.*|Exec=other_program %U|' "$desktop"
 expect_failure 'invalid launcher' check
