@@ -108,10 +108,13 @@ padded to exactly 16384 crosses the cap and both gates refuse the 16385-byte
 result (`qa_failed:input_size` / `manifest: file too large`); stripping that LF
 back brings the same bytes under the cap and both accept again, so newline
 handling can flip acceptance at the boundary even though it never moves the
-hash of a document both gates accept. A leading UTF-8 byte order mark is
-accepted on the Lab side alone: the pinned gate strips it and retains the same
-canonical hash, while Snosi's preflight refuses the marked bytes outright (see
-the [recorded
+hash of a document both gates accept. These LF and shell-substitution results
+are offline observations on synthetic input against the pinned Lab validator
+(`a8b9c332…`); the checked-in comparison fixture tests the byte cap with space
+padding and does not exercise LF or shell substitution. A leading UTF-8 byte
+order mark is accepted on the Lab side alone: the pinned gate strips it and
+retains the same canonical hash, while Snosi's preflight refuses the marked
+bytes outright (see the [recorded
 comparison](#recorded-comparison-against-the-pinned-material)), so a manifest
 that passed the preflight required before submission never carries one into
 the lane.
