@@ -95,17 +95,23 @@ variable `MANIFEST_JSON`, and `run.sh` writes the file the gate reads with
 and nothing else touches the bytes before `qa.py validate` judges them, so the
 bytes the Lab validates are exactly the parameter value.
 
-One transport detail changes the byte count without moving the retained hash.
-Shell command substitution strips every trailing newline from its result, so a
-parameter value built with `$(cat manifest.json)` reaches the Lab shorter than
-the file it came from: the raw byte count the Lab sees can change while the
-canonical SHA-256 stays identical, because trailing newlines are JSON
-whitespace, the stripped bytes parse to the same object, and `canonical()`
-reproduces the same form. A trailing newline is inert on both sides: both
-validators accept the same manifest with one appended, and the canonical hash
-is unchanged. A leading UTF-8 byte order mark is accepted on the Lab side
-alone: the pinned gate strips it and retains the same canonical hash, while
-Snosi's preflight refuses the marked bytes outright (see the [recorded
+One transport detail changes the byte count without moving the retained hash,
+for documents inside the 16384-byte cap. Shell command substitution strips
+every trailing newline from its result, so a parameter value built with
+`$(cat manifest.json)` reaches the Lab shorter than the file it came from: the
+raw byte count the Lab sees can change while the canonical SHA-256 stays
+identical, because trailing newlines are JSON whitespace, the stripped bytes
+parse to the same object, and `canonical()` reproduces the same form. The cap
+is not exempt: on the synthetic manifest, one appended LF is accepted by both
+gates with the canonical hash unchanged, while the same append to bytes already
+padded to exactly 16384 crosses the cap and both gates refuse the 16385-byte
+result (`qa_failed:input_size` / `manifest: file too large`); stripping that LF
+back brings the same bytes under the cap and both accept again, so newline
+handling can flip acceptance at the boundary even though it never moves the
+hash of a document both gates accept. A leading UTF-8 byte order mark is
+accepted on the Lab side alone: the pinned gate strips it and retains the same
+canonical hash, while Snosi's preflight refuses the marked bytes outright (see
+the [recorded
 comparison](#recorded-comparison-against-the-pinned-material)), so a manifest
 that passed the preflight required before submission never carries one into
 the lane.
@@ -264,22 +270,20 @@ Recorded statuses, `lab` first:
 | Standard manifest with the same reverse ordering | `qa_failed:version_order` | `version_n_plus_1: must be later than version_n` |
 | Standard manifest with a leading UTF-8 BOM (`EF BB BF`) | accept, same canonical hash as the unmarked form | `manifest: invalid JSON` |
 
-The rejected rows are asserted by their exact status, not by a nonzero exit: the
-lab's fixed code (`qa_failed:input_size`) and Snosi's exact line
-(`manifest: file too large`) are both checked. The 16385-byte row and every row
-from `20260230010101` down are the differences listed above; the fixture asserts
-both
-sides' actual status and does not bend either one to the other. The BOM row is
-the one row here that the committed fixture does not assert: it was recorded
-offline against the same pinned material while this section was drafted, not by
-`test/bootc-secure-lab-manifest-test.py`. Its mechanism is parser behavior, not
-policy: `qa.py`'s `read_json` hands the raw bytes to `json.loads`, which
-detects a leading UTF-8 BOM and strips it, so the marked bytes parse to the
-same object and reproduce the canonical hash `b4483a70…` unchanged, while
-Snosi decodes strictly as UTF-8 first, so the marker survives as a character
-its JSON parser rejects with the exact line `manifest: invalid JSON`. The
-preflight required before submission therefore refuses the marked form before
-the lane ever sees it.
+Every row above except the BOM row is asserted by
+`test/bootc-secure-lab-manifest-test.py`: the fixture checks both sides' actual
+status, rejected rows by their exact status — the lab's fixed code
+(`qa_failed:input_size`) and Snosi's exact line (`manifest: file too large`),
+not merely a nonzero exit — and does not bend either side to the other. The BOM
+row is the one row here the fixture does not assert: it was recorded offline
+against the same pinned material while this section was drafted. Its mechanism
+is parser behavior, not policy: `qa.py`'s `read_json` hands the raw bytes to
+`json.loads`, which detects a leading UTF-8 BOM and strips it, so the marked
+bytes parse to the same object and reproduce the canonical hash `b4483a70…`
+unchanged, while Snosi decodes strictly as UTF-8 first, so the marker survives
+as a character its JSON parser rejects with the exact line
+`manifest: invalid JSON`. The preflight required before submission therefore
+refuses the marked form before the lane ever sees it.
 
 The canonical/raw distinction is also recorded: for the standard synthetic
 manifest the raw `json.dumps` bytes hash to
