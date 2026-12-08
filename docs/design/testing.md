@@ -23,8 +23,8 @@ same script, which fails when the running ShellCheck differs from the
 `mise.toml` pin),
 `node --test test/*.test.mjs`, and the policy tests
 `policy-as-code-test.py`, `risk-paths-test.py`, `pr-triage-dispatch-test.py`,
-`build-workflow-permissions-test.py`, `workflow-pins-test.py` and
-`forky-publish-workflow-test.py`, the fixture tests
+`build-workflow-permissions-test.py`, `workflow-pins-test.py`,
+`forky-publish-workflow-test.py` and `retirement-plan-test.py`, the fixture tests
 `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh` and
 `preset-vendor-pin-test.sh`, and `docs-bootc-switch-test.py`,
 which requires every documented `bootc switch` command to be the 2nd step of
@@ -52,8 +52,9 @@ from bketelsen/agentic-template: copy them again, never edit them by hand.
 
 The repository's own `test/docs-claims.test.mjs` checks that `AGENTS.md`
 counts the system policy's Frostyard scopes correctly, that every plan file
-(except `docs/plans/TEMPLATE.md`) starts with one of the template's status
-words after its H1 and each plan index status uses the same complete word,
+(except `docs/plans/TEMPLATE.md`) has one of the template's status words as
+the first non-blank line immediately after its H1 and each plan index status
+uses the same complete word,
 that each ADR index status marker equals the first word of its ADR's
 `**Status:**` line (a Proposed ADR must
 have a marker), and that the "Current Sysexts" table of
@@ -157,7 +158,8 @@ generated legacy list, that every packaging lane passes and checks the
 label, and the on-disk copy each product composition installs and checks.
 `test/retirement-plan-test.py` pins ADR-0018's documentation, Snowfield's
 untested/waived status, historical status markers and the no-R2-deletion
-boundary; it never accesses R2.
+boundary; it never accesses R2. It runs in `make verify` as well as its
+existing `validate.yml` step.
 `test/firn-installer-iso-test.sh --static` checks Firn's Forky sandbox,
 that the ISO installs exactly one `Packages=frostyard-firn=0.13.2` and
 `Packages=frostyard-firn-gui=0.13.2`, that it runs `firn-gui --kiosk` under cage,

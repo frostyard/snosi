@@ -46,8 +46,9 @@ run deletes at most 30 objects.
   namespace and public-key dependencies. Do not delete an R2 prefix by name;
   use ADR-0018's exact-object gate.
 - **Plan status metadata.** `test/docs-claims.test.mjs` enforces the
-  [plan template](docs/plans/TEMPLATE.md)'s vocabulary and placement after each
-  H1, and [plan index](docs/README.md) agreement; new plans start from the template.
+  [plan template](docs/plans/TEMPLATE.md)'s vocabulary and that each plan's
+  status is the first non-blank line immediately after its H1, and
+  [plan index](docs/README.md) agreement; new plans start from the template.
 
 ## Mid term
 
