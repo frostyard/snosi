@@ -55,14 +55,14 @@
     "version": "2026.50.7"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.86.0/OpenBot-0.86.0-x86_64.AppImage",
-    "sha256": "54a4b80bd2aa7e85864c8db56af8feef790f4c2213cc8413173c6e1bd3c5d457",
-    "version": "0.86.0"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.86.1/OpenBot-0.86.1-x86_64.AppImage",
+    "sha256": "8bbd8f76b73f539a1809d53069c1a3291104eba607615c698639be22fec42d48",
+    "version": "0.86.1"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.20.1/Paseo-0.20.1-amd64.deb",
-    "sha256": "945d99de226547163f850d3436b4abb5d36ebfba2413a8bf272f67c3ca2e7631",
-    "version": "0.20.1"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.20.2/Paseo-0.20.2-amd64.deb",
+    "sha256": "64d92fa716ee4b25511b24ca76c427b3cda5340753f5321cd07a76ff9c0eda86",
+    "version": "0.20.2"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.9.0/frostyard-notesd_0.9.0_amd64.deb",
@@ -106,8 +106,8 @@
     "version": "2026.914.233613"
   },
   "t3code": {
-    "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.14/T3-Code-0.1.14-amd64.deb",
-    "sha256": "36bb7ef8ebfc46c6fb660dd732a93923302b1c1bc7378d78c141bc0a3bba3b03",
-    "version": "0.1.14"
+    "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-0.1.15-amd64.deb",
+    "sha256": "d6c5b12b98dc79f6a57edf49f414c7d15167102da287bc256a0bf083e016bd85",
+    "version": "0.1.15"
   }
 }
