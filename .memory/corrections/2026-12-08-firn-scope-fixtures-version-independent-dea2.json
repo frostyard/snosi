@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "test/firn-gui-scope-test.sh",
+  "correction": "We assumed the scope test's fixture mutations could name the pinned Firn version, so a pin bump left two sed edits matching nothing and the self-checks passed vacuously. The mutations now match ^Packages=frostyard-firn=[0-9][^[:space:]]*$, so they follow any version, while exact release enforcement stays in test/firn-installer-iso-test.sh.",
+  "evidence": "head 0b3b1bee3d39c38eb56bc4818d38a8447db9c308: bash test/firn-gui-scope-test.sh gave 18 passed, 3 failed, with the mutations at lines 234 and 312 changing nothing; after the fix 19 passed, 0 failed",
+  "promoted_to": "test/firn-gui-scope-test.sh"
+}
