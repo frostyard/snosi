@@ -12,8 +12,8 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.13.0` and
-`Packages=frostyard-firn-gui=0.13.0` (published by firn's release via
+`mkosi.conf` installs `Packages=frostyard-firn=0.13.2` and
+`Packages=frostyard-firn-gui=0.13.2` (published by firn's release via
 repogen). CI needs no sibling firn checkout. Both frontends pin the same
 release, which provides firn-gui's `--kiosk` mode. The image postinst still
 fails the build loudly if
