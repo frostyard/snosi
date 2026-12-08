@@ -8,7 +8,7 @@ Sundog have VM fresh-install PASS evidence (lab runs
 `bootc-only-iso-install-54wr4` and `-fjrk8`, minideb, 2026-10-24/25; the
 earlier Sundog `boot:no_report` was a lab-harness race,
 [#1123](https://github.com/frostyard/snosi/issues/1123)).
-The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.13.0;
+The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.13.2;
 the graphical session runs `firn-gui --kiosk` under cage. Its GRUB
 menu boots the TUI (default) or firn-gui in cage, with the TUI always on
 serial; that graphics stack needs about 4.5 GiB of RAM to boot

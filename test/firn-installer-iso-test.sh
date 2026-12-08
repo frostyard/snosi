@@ -19,10 +19,10 @@ grep -Fqx 'SandboxTrees=%D/shared/bootc-secure/package-manager' \
 }
 
 conf="$root/shared/firn-installer/mkosi.conf"
-pinned=$(grep -Fxc 'Packages=frostyard-firn=0.13.0' "$conf" || true)
+pinned=$(grep -Fxc 'Packages=frostyard-firn=0.13.2' "$conf" || true)
 any=$(grep -cE '^(Packages=|[[:space:]]+)frostyard-firn([[:space:]=/]|$)' "$conf" || true)
 if [[ $pinned -ne 1 || $any -ne 1 ]]; then
-    echo 'Firn ISO must install exactly one Packages=frostyard-firn=0.13.0' >&2
+    echo 'Firn ISO must install exactly one Packages=frostyard-firn=0.13.2' >&2
     exit 1
 fi
 
@@ -70,10 +70,10 @@ grep -Fqx 'for tool in mkfs.fat mkfs.ext4 mkfs.btrfs btrfs mkfs.xfs; do' \
 
 # The graphical entry's frontend pins the same release as frostyard-firn
 # (docs/adr/0022-installer-graphical-and-console-boot-entries.md).
-gui_pinned=$(grep -Fxc 'Packages=frostyard-firn-gui=0.13.0' "$conf" || true)
+gui_pinned=$(grep -Fxc 'Packages=frostyard-firn-gui=0.13.2' "$conf" || true)
 gui_any=$(grep -cE '^(Packages=|[[:space:]]+)frostyard-firn-gui([[:space:]=/]|$)' "$conf" || true)
 if [[ $gui_pinned -ne 1 || $gui_any -ne 1 ]]; then
-    echo 'Firn ISO must install exactly one Packages=frostyard-firn-gui=0.13.0' >&2
+    echo 'Firn ISO must install exactly one Packages=frostyard-firn-gui=0.13.2' >&2
     exit 1
 fi
 
@@ -165,8 +165,8 @@ grep -Fqx 'exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk' \
 }
 
 # Keep the living test contract aligned with the pinned kiosk integration.
-for claim in 'Packages=frostyard-firn=0.13.0' \
-    'Packages=frostyard-firn-gui=0.13.0' "runs \`firn-gui --kiosk\` under cage"; do
+for claim in 'Packages=frostyard-firn=0.13.2' \
+    'Packages=frostyard-firn-gui=0.13.2' "runs \`firn-gui --kiosk\` under cage"; do
     grep -Fq "$claim" "$root/docs/design/testing.md" || {
         echo "docs/design/testing.md must document the Firn ISO contract: $claim" >&2
         exit 1
