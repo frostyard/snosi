@@ -4,9 +4,9 @@
 #
 #   make verify  the baseline gate: the template gate (agent symlinks, docs
 #                index, risk-path list, corrections, vendored core copies),
-#                its Node tests, the repository policy tests, the forky tag
-#                promotion fixtures, the snosi-stream fixtures, and the
-#                preset vendor pin test. It runs
+#                its Node tests, the repository policy tests, the ADR-0018
+#                retirement guard, the forky tag promotion fixtures, the
+#                snosi-stream fixtures, and the preset vendor pin test. It runs
 #                shellcheck through scripts/shellcheck.sh, the same script
 #                that validate.yml runs. It does not change the checkout.
 #   make check   the developer gate; the same as verify.
@@ -36,6 +36,7 @@ verify:
 	./test/snosi-stream-test.sh
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/docs-bootc-switch-test.py
+	python3 ./test/retirement-plan-test.py
 
 check: verify
 

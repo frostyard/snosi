@@ -6,7 +6,7 @@
 `shared/packages/sundog/mkosi.conf`. The checkboxes below were not ticked
 when it landed. The Sundog mechanics build passed
 ([run 37408322350](https://github.com/frostyard/snosi/actions/runs/37408322350/job/112090807420)).
-**Last verified:** 2026-11-13
+**Last verified:** 2026-12-03
 
 Add KDE's missing printer-management backend and automatic printer-setup
 helpers to Sundog. This is a small follow-up to the
@@ -15,6 +15,9 @@ and implements Sundog's desktop composition under
 [ADR-0016](../adr/0016-name-kde-bootc-product-sundog.md). It can land
 independently of the
 [Flatpak-defaults plan](2026-10-05-sundog-flatpak-defaults-plan.md).
+The 2026-12-03 readback checked the merged PR and its Sundog mechanics
+build (run 37408322350, job 112090807420); both are 2026-10-06 results, and
+it claims no new build, hardware or print test.
 
 ## Evidence and scope
 
