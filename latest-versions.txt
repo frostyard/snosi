@@ -1,6 +1,6 @@
 code=1.150.0-1796795979
-docker-ce=5:29.10.1-1~debian.13~trixie
+docker-ce=5:29.10.2-1~debian.13~trixie
 1password-cli=2.43.0-1
-claude-desktop=18.57950.1
-chatgpt=26.1204.51411
+claude-desktop=19.9903.1
+chatgpt=26.1209.22210
 himmelblau=4.0.11-debian13
