@@ -682,7 +682,7 @@ mixed `SHA256SUMS` is normal during the transition.
 
 ### Publishing only unpublished identities
 
-`build.yml` publishes with repogen `publish-to-r2` v0.7.4. Since v0.7.0
+`build.yml` publishes with repogen `publish-to-r2` v0.7.5. Since v0.7.0
 repogen reconciles digests: it fails the whole run when a rebuilt sysext has an
 identity (`NAME_VERSION_OSVERSION_ARCH`, compression suffix ignored) that
 `ext/<name>/SHA256SUMS` already lists with other bytes or another filename.
