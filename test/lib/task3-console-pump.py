@@ -46,7 +46,7 @@ class Monitor:
     def type_key(self, value):
         for char in value + "\n":
             key = {"-": "minus", "\n": "ret"}.get(char, char)
-            self.command("send-key", keys=[{"type": "qcode", "data": key}], hold_time=40)
+            self.command("send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 40})
             time.sleep(0.08)
 
 

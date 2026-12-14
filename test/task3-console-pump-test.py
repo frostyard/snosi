@@ -83,6 +83,8 @@ class ConsoleTest(unittest.TestCase):
                          ["qmp_capabilities", "send-key", "send-key"])
         self.assertEqual([message["arguments"]["keys"][0]["data"] for message in messages[1:]],
                          ["minus", "ret"])
+        for message in messages[1:]:
+            self.assertEqual(set(message["arguments"]), {"keys", "hold-time"})
 
 
 if __name__ == "__main__":
