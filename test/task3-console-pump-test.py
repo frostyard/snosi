@@ -1,40 +1,80 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Socket-level regression test for Task 3's initrd recovery pump."""
-import os
-import socket
-import select
-import subprocess
-import sys
-import tempfile
-import time
+"""Regression tests for Task 3's VGA observation and QMP keyboard."""
+import importlib.util
+import io
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PUMP = os.path.join(ROOT, "test/lib/task3-console-pump.py")
-PROMPT = b"Please enter passphrase for disk root: (press TAB for no echo) \x1b[0m"
-PROGRESS = b"\r\n[  **  ] Job systemd-cryptsetup@root.service/start running\r\n"
+PUMP = Path(__file__).resolve().parent / "lib/task3-console-pump.py"
+spec = importlib.util.spec_from_file_location("task3_pump", PUMP)
+pump = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pump)
 
-with tempfile.TemporaryDirectory() as work:
-    path = os.path.join(work, "serial.sock")
-    log = os.path.join(work, "console.log")
-    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    server.bind(path)
-    server.listen(1)
-    pump = subprocess.Popen([sys.executable, PUMP, path, log, "fixture-recovery"])
-    ready, _, _ = select.select([server], [], [], 2)
-    if not ready:
-        raise SystemExit(f"pump did not connect: exit={pump.poll()}")
-    conn, _ = server.accept()
-    conn.sendall(PROMPT + PROGRESS)
-    time.sleep(1)
-    conn.settimeout(2)
-    received = conn.recv(128)
-    time.sleep(0.2)
-    conn.close()
-    server.close()
-    pump.terminate()
-    pump.wait(timeout=5)
 
-if received != b"fixture-recovery\r\n":
-    raise SystemExit(f"expected one idle-settled recovery write, got {received!r}")
-print("PASS: Task 3 pump sends one key after prompt plus progress becomes quiet")
+class ScreenSequence:
+    def __init__(self, frames):
+        self.frames = iter(frames)
+        self.keys = []
+
+    def screen(self, _):
+        return next(self.frames)
+
+    def type_key(self, key):
+        self.keys.append(key)
+
+
+class ConsoleTest(unittest.TestCase):
+    def observe(self, monitor, recovery, timestamps=(0, 0, 1, 2, 3, 4)):
+        log = io.StringIO()
+        with (
+            patch.object(pump.time, "sleep"),
+            patch.object(pump.time, "monotonic", side_effect=timestamps),
+        ):
+            pump.observe(monitor, None, log, seconds=3, recovery=recovery)
+        return log.getvalue()
+
+    def test_recovery_requires_stable_root_prompt(self):
+        prompt = "Please enter passphrase for disk 'root': (press TAB for no echo)"
+        monitor = ScreenSequence([prompt, "Boot menu", prompt, prompt])
+        log = self.observe(monitor, "fixture-recovery", timestamps=(0, 0, 1, 2, 2.5))
+        self.assertEqual(monitor.keys, ["fixture-recovery"])
+        self.assertEqual(log.count("[task3: typed recovery passphrase]"), 1)
+        self.assertNotIn("fixture-recovery", log)
+
+    def test_other_disks_and_generic_prompts_do_not_get_the_key(self):
+        monitor = ScreenSequence([
+            "Please enter passphrase for disk home:",
+            "Please enter passphrase for disk home:",
+            "Password:",
+        ])
+        with self.assertRaisesRegex(RuntimeError, "did not appear"):
+            self.observe(monitor, "fixture-recovery")
+        self.assertEqual(monitor.keys, [])
+
+    def test_pre_enrollment_probe_rejects_a_guest_reaching_the_prompt(self):
+        monitor = ScreenSequence(["UEFI menu", "Please enter passphrase for disk root:"])
+        with self.assertRaisesRegex(RuntimeError, "before MOK enrollment"):
+            self.observe(monitor, None)
+        self.assertEqual(monitor.keys, [])
+
+    def test_qmp_event_does_not_consume_command_reply_and_key_mapping(self):
+        stream = unittest.mock.Mock()
+        stream.readline.side_effect = [
+            b'{"QMP": {}}', b'{"return": {}}',
+            b'{"event": "RESET"}', b'{"return": {}}', b'{"return": {}}',
+        ]
+        monitor = pump.Monitor(stream)
+        with patch.object(pump.time, "sleep"):
+            monitor.type_key("-")
+        messages = [json.loads(call.args[0]) for call in stream.write.call_args_list]
+        self.assertEqual([message["execute"] for message in messages],
+                         ["qmp_capabilities", "send-key", "send-key"])
+        self.assertEqual([message["arguments"]["keys"][0]["data"] for message in messages[1:]],
+                         ["minus", "ret"])
+
+
+if __name__ == "__main__":
+    unittest.main()

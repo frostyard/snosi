@@ -305,21 +305,24 @@ task3_wait_for_new_boot() { # previous-boot-id
 
 validate_type2_uki_layout() { # esp-root deployment-id
     local esp_root=$1 deployment_id=$2
-    local entry expected_uki efi_entries=0
+    local expected_uki
     [[ $deployment_id =~ ^[[:xdigit:]]{128}$ ]] || return 1
-    expected_uki="$esp_root/EFI/Linux/bootc/bootc_composefs-${deployment_id}.efi"
-    [[ -f "$expected_uki" ]] || return 1
+    expected_uki="/EFI/Linux/bootc/bootc_composefs-${deployment_id}.efi"
+    [[ -f "$esp_root$expected_uki" ]] || return 1
     shopt -s nullglob
     local -a entries=("$esp_root"/loader/entries/*.conf)
     shopt -u nullglob
-    [[ ${#entries[@]} -gt 0 ]] || return 1
-    for entry in "${entries[@]}"; do
-        grep -Eq '^[[:space:]]*(linux|initrd)[[:space:]]+' "$entry" && return 1
-        if grep -Eq "^[[:space:]]*efi[[:space:]]+/EFI/Linux/bootc/bootc_composefs-${deployment_id}\\.efi[[:space:]]*$" "$entry"; then
-            efi_entries=$((efi_entries + 1))
-        fi
-    done
-    [[ $efi_entries -eq 1 ]]
+    [[ ${#entries[@]} -eq 1 ]] || return 1
+    # The pinned bootc writes "uki" with systemd >= 258. Both suites use
+    # the Forky systemd family in their secure rootfs.
+    awk -v expected="$expected_uki" '
+        $1 == "linux" || $1 == "initrd" || $1 == "efi" { bad = 1 }
+        $1 == "uki" {
+            count++
+            if (NF != 2 || $2 != expected) bad = 1
+        }
+        END { exit !(count == 1 && !bad) }
+    ' "${entries[0]}"
 }
 
 require_stable_oci_digest() { # first-pass-digest final-digest
@@ -486,20 +489,36 @@ EOF
     touch "$fixture_root/esp/EFI/Linux/bootc/bootc_composefs-$(printf 'c%.0s' {1..128}).efi"
     cat >"$fixture_root/esp/loader/entries/bootc.conf" <<EOF
 title fixture
-efi /EFI/Linux/bootc/bootc_composefs-$(printf 'c%.0s' {1..128}).efi
+uki /EFI/Linux/bootc/bootc_composefs-$(printf 'c%.0s' {1..128}).efi
 EOF
     if validate_type2_uki_layout "$fixture_root/esp" "$(printf 'c%.0s' {1..128})"; then
         pass "a Type #2 UKI BLS entry bound to the deployment is accepted"
     else
         fail "a Type #2 UKI BLS entry bound to the deployment is accepted"
     fi
-    cat >"$fixture_root/esp/loader/entries/raw.conf" <<'EOF'
-title raw fallback
-linux /EFI/Linux/vmlinuz
-initrd /EFI/Linux/initrd
-EOF
-    assert_failure "raw kernel and initrd BLS fallback is rejected" \
-        validate_type2_uki_layout "$fixture_root/esp" "$(printf 'c%.0s' {1..128})"
+    local fixture_id entry uki_line
+    fixture_id=$(printf 'c%.0s' {1..128})
+    entry="$fixture_root/esp/loader/entries/bootc.conf"
+    uki_line="uki /EFI/Linux/bootc/bootc_composefs-$fixture_id.efi"
+    printf '%s\n' "title second entry" >"${entry%/*}/other.conf"
+    assert_failure "a second BLS entry is rejected even without a linux line" \
+        validate_type2_uki_layout "$fixture_root/esp" "$fixture_id"
+    rm "${entry%/*}/other.conf"
+    printf '%s\n' "$uki_line" "$uki_line" >"$entry"
+    assert_failure "duplicate uki directives in one entry are rejected" \
+        validate_type2_uki_layout "$fixture_root/esp" "$fixture_id"
+    printf '%s\n' "efi ${uki_line#uki }" >"$entry"
+    assert_failure "the older efi key cannot replace uki" \
+        validate_type2_uki_layout "$fixture_root/esp" "$fixture_id"
+    printf '%s\n' 'uki /EFI/Linux/other.efi' >"$entry"
+    assert_failure "a UKI outside the exact deployment path is rejected" \
+        validate_type2_uki_layout "$fixture_root/esp" "$fixture_id"
+    local forbidden_line
+    for forbidden_line in 'linux /vmlinuz' 'initrd /initrd' "efi ${uki_line#uki }"; do
+        printf '%s\n' "$uki_line" "$forbidden_line" >"$entry"
+        assert_failure "a UKI alongside a ${forbidden_line%% *} entry is rejected" \
+            validate_type2_uki_layout "$fixture_root/esp" "$fixture_id"
+    done
     if require_stable_oci_digest "$(printf 'd%.0s' {1..128})" "$(printf 'd%.0s' {1..128})"; then
         pass "a final OCI image retaining its first-pass composefs ID is accepted"
     else
@@ -516,6 +535,44 @@ EOF
         validate_task2_ukify_cmdline "rw composefs=?$(printf 'f%.0s' {1..128}) root=/dev/vda2" "$(printf 'f%.0s' {1..128})"
     assert_failure "Task 2 UKI cmdline rejects dynamic LUKS identifiers" \
         validate_task2_ukify_cmdline "rw composefs=?$(printf 'f%.0s' {1..128}) rd.luks.uuid=luks-test" "$(printf 'f%.0s' {1..128})"
+    assert_failure "Task 3 cmdline rejects an injected console argument" \
+        validate_task2_ukify_cmdline "rw composefs=?$fixture_id console=ttyS0" "$fixture_id"
+
+    cat >"$fixture_root/fakebin/bootc" <<'EOF'
+#!/bin/bash
+[[ $# -eq 5 && "$*" == 'container compute-composefs-digest --erofs-version v2 /fixture' ]] || exit 1
+printf '%0128d\n' 1
+EOF
+    chmod +x "$fixture_root/fakebin/bootc"
+    if digest=$(BOOTC_BIN="$fixture_root/fakebin/bootc" composefs_digest /fixture); then
+        assert_equals "Task 1 computes the EROFS V2 digest explicitly" "$digest" "$(printf '%0128d' 1)"
+    else
+        fail "Task 1 computes the EROFS V2 digest explicitly"
+    fi
+    assert_failure "a correct tagged V1 digest cannot mask a wrong bare V2 digest" \
+        validate_uki_composefs_binding "composefs.digest=v1-sha512-12:$fixture_id composefs=?$(printf '%0128d' 1)" "$fixture_id"
+
+    local shim_rejection loader_rejection
+    shim_rejection='Failed to load image: Security Violation'
+    loader_rejection="Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$fixture_id.efi: Security violation"
+    if validate_task3_rejection trixie "$fixture_id" $'\e[31m'"$shim_rejection"$'\r' \
+        && validate_task3_rejection forky "$fixture_id" "$loader_rejection"; then
+        pass "the exact rejection for each suite is accepted"
+    else
+        fail "the exact rejection for each suite is accepted"
+    fi
+    assert_failure "an unqualified security violation does not identify the rejecting stage" \
+        validate_task3_rejection trixie "$fixture_id" 'Security Violation'
+    assert_failure "a shim rejection does not prove systemd-boot refused the UKI" \
+        validate_task3_rejection forky "$fixture_id" "$shim_rejection"
+    assert_failure "a systemd-boot rejection does not prove shim refused the loader" \
+        validate_task3_rejection trixie "$fixture_id" "$loader_rejection"
+    assert_failure "a rejection of another EFI binary does not prove the UKI was refused" \
+        validate_task3_rejection forky "$fixture_id" "Error loading EFI binary \\EFI\\BOOT\\fallback.efi: Security violation"
+    assert_failure "the case of the EFI status is part of the expected diagnostic" \
+        validate_task3_rejection forky "$fixture_id" "${loader_rejection%violation}Violation"
+    assert_failure "a later Linux boot invalidates the negative proof" \
+        validate_task3_rejection trixie "$fixture_id" "$shim_rejection"$'\n[    0.000000] Linux version 7.1'
 
     printf 'dracut first error\nemergency\n' >"$fixture_root/console.raw"
     fixture_console_diagnostics="$(task3_console_diagnostics "$fixture_root/console.raw")"
@@ -562,7 +619,7 @@ require_task2_prerequisites() {
 
 require_task3_prerequisites() {
     local missing=() command
-    for command in qemu-system-x86_64 swtpm virt-fw-vars sbsign dpkg-deb apt-get ssh ssh-keygen cryptsetup; do
+    for command in qemu-system-x86_64 swtpm virt-fw-vars sbsign dpkg-deb apt-get ssh ssh-keygen cryptsetup tesseract; do
         command -v "$command" >/dev/null 2>&1 || missing+=("$command")
     done
     [[ -f "$SECURE_VM_OVMF_CODE" ]] || missing+=("$SECURE_VM_OVMF_CODE")
@@ -574,17 +631,27 @@ require_task3_prerequisites() {
 }
 
 composefs_digest() { # rootfs
-    "$BOOTC_BIN" container compute-composefs-digest "$1" | tr -d '\n'
+    # container ukify emits the V2 digest in the bare composefs= argument.
+    "$BOOTC_BIN" container compute-composefs-digest --erofs-version v2 "$1" | tr -d '\n'
 }
 
 storage_composefs_digest() { # local-image-reference
     snosi_storage_composefs_digest "$1"
 }
 
+validate_uki_composefs_binding() { # cmdline expected-digest
+    local composefs_value
+    composefs_value=$(composefs_digest_from_cmdline "$1") || return 1
+    [[ "$composefs_value" == "$2" ]] || {
+        echo "Error: UKI composefs value '$composefs_value' does not match '$2'" >&2
+        return 1
+    }
+}
+
 validate_uki() { # rootfs uki kernel initrd pcr-public-key expected-digest
 (
     local rootfs=$1 uki=$2 kernel=$3 initrd=$4 pcr_public=$5 expected_digest=$6
-    local work composefs_value cmdline
+    local work cmdline
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
 
@@ -601,11 +668,7 @@ validate_uki() { # rootfs uki kernel initrd pcr-public-key expected-digest
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrpkey[[:space:]]'
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrsig[[:space:]]'
     cmdline=$(tr '\0' ' ' <"$work/cmdline")
-    composefs_value=$(composefs_digest_from_cmdline "$cmdline")
-    [[ "$composefs_value" == "$expected_digest" ]] || {
-        echo "Error: UKI composefs value '$composefs_value' does not match '$expected_digest'" >&2
-        return 1
-    }
+    validate_uki_composefs_binding "$cmdline" "$expected_digest"
     sbverify --cert "$BOOTC_SECURE_MOK_CERT" "$uki" >/dev/null
 )
 }
@@ -785,22 +848,22 @@ stage_task3_boot_chain() { # mounted-root workdir
     }
 }
 
-task3_start_vm() { # disk workdir
-    local disk=$1 work=$2 pidfile="$2/qemu.pid"
-    rm -f "$pidfile" "$work/serial.sock"
+task3_start_vm() { # disk workdir serial-log
+    local disk=$1 work=$2 serial_log=$3 pidfile="$2/qemu.pid"
+    rm -f "$pidfile" "$work/qmp.sock"
     qemu-system-x86_64 -machine q35 -enable-kvm -cpu host -m 4096 -smp 2 \
         -drive "if=pflash,format=raw,unit=0,file=$work/OVMF_CODE.fd,readonly=on" \
         -drive "if=pflash,format=raw,unit=1,file=$work/OVMF_VARS.fd" \
         -drive "file=$disk,format=raw,if=virtio" \
-        -netdev "user,id=net0,hostfwd=tcp::${SSH_PORT}-:22" -device virtio-net-pci,netdev=net0 \
-        -display none -vga none -chardev "socket,id=tpmchr,path=$SECURE_VM_TPM_SOCK" \
+        -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22" -device virtio-net-pci,netdev=net0 \
+        -display none -vga std -chardev "socket,id=tpmchr,path=$SECURE_VM_TPM_SOCK" \
         -tpmdev emulator,id=tpm0,chardev=tpmchr -device tpm-crb,tpmdev=tpm0 \
-        -chardev "socket,id=serial0,path=$work/serial.sock,server=on,wait=off" -serial chardev:serial0 \
+        -qmp "unix:$work/qmp.sock,server=on,wait=off" -serial "file:$serial_log" \
         -monitor none -pidfile "$pidfile" -daemonize
-    local i=0
-    while [[ ! -S "$work/serial.sock" ]] && (( i++ < 50 )); do sleep 0.2; done
-    [[ -S "$work/serial.sock" ]] || return 1
     TASK3_QEMU_PID="$(<"$pidfile")"
+    local i=0
+    while [[ ! -S "$work/qmp.sock" ]] && (( i++ < 50 )); do sleep 0.2; done
+    [[ -S "$work/qmp.sock" ]]
 }
 
 task3_stop_vm() {
@@ -810,26 +873,23 @@ task3_stop_vm() {
     TASK3_QEMU_PID=""
 }
 
-task3_start_recovery_pump() { # socket log recovery-key
-    python3 "$ROOT_DIR/test/lib/task3-console-pump.py" "$1" "$2" "$3" &
+task3_start_recovery_pump() { # QMP socket log recovery-key-file
+    python3 "$ROOT_DIR/test/lib/task3-console-pump.py" recover "$1" "$2" "$SSH_TIMEOUT" "$3" &
     TASK3_CONSOLE_PUMP_PID=$!
 }
 
-task3_capture_serial() { # socket log seconds
-    python3 - "$1" "$2" "$3" <<'PY'
-import socket, sys, time
-path, log, seconds = sys.argv[1], sys.argv[2], float(sys.argv[3])
-sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-sock.settimeout(5)
-sock.connect(path)
-deadline = time.time() + seconds
-with open(log, 'ab', buffering=0) as out:
-    while time.time() < deadline:
-        try: data = sock.recv(4096)
-        except socket.timeout: continue
-        if not data: break
-        out.write(data)
-PY
+validate_task3_rejection() { # suite deployment-id serial-console
+    local suite=$1 deployment_id=$2 console=$3 expected
+    case "$suite" in
+        trixie) expected='Failed to load image: Security Violation' ;;
+        forky) expected="Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$deployment_id.efi: Security violation" ;;
+        *) return 1 ;;
+    esac
+    # OVMF emits terminal control sequences. Strip those and carriage
+    # returns, while preserving diagnostic text and its case.
+    console=$(LC_ALL=C sed -E $'s/\x1b\\[[0-?]*[ -/]*[@-~]//g;s/\\r//g' <<<"$console")
+    grep -Fxq "$expected" <<<"$console" || return 1
+    ! grep -Eq 'Linux version [0-9]|Please enter passphrase for disk|login:' <<<"$console"
 }
 
 task3_console_diagnostics() { # console-log
@@ -874,7 +934,7 @@ EOF
 
 run_task3_live_proof() {
     local work="$TASK2_WORK/task3" disk="$TASK2_WORK/disk.raw" recovery="$TASK2_WORK/recovery.key"
-    local negative_console sb lockdown cmdline var_device token failed boot_id recovery_rc=0
+    local suite negative_console sb lockdown cmdline var_device token failed boot_id recovery_rc=0
     require_task3_prerequisites
     mkdir -p "$work"
     SSH_PORT=2243
@@ -892,29 +952,38 @@ run_task3_live_proof() {
 
     secure_vm_prepare_ovmf "$work"
     secure_vm_start_swtpm "$work"
-    task3_start_vm "$disk" "$work"
-    task3_capture_serial "$work/serial.sock" "$work/console-negative.log" 20 || true
+    suite=$(sed -n 's/^VERSION_CODENAME=//p' "$ROOTFS/usr/lib/os-release")
+    task3_start_vm "$disk" "$work" "$work/console-negative.log"
+    python3 "$ROOT_DIR/test/lib/task3-console-pump.py" observe "$work/qmp.sock" "$work/display-negative.log" 20
+    if vm_ssh true 2>/dev/null; then
+        echo "BLOCKED: guest reached SSH before MOK enrollment" >&2
+        return 2
+    fi
     negative_console="$(cat "$work/console-negative.log" 2>/dev/null || true)"
     task3_stop_vm
     secure_vm_stop_swtpm
-    [[ "$negative_console" == *"Security Violation"* ]] || {
-        echo "BLOCKED: fresh Microsoft-only varstore did not expose shim Security Violation for the MOK-signed second stage" >&2
+    validate_task3_rejection "$suite" "$TASK2_FINAL_DIGEST" "$negative_console" || {
+        task3_console_diagnostics "$work/console-negative.log" >&2 || true
+        echo "BLOCKED: missing the expected $suite Secure Boot rejection before MOK enrollment" >&2
         return 2
     }
 
     secure_vm_enroll_mok "$work/OVMF_VARS.fd" "$BOOTC_SECURE_MOK_CERT"
     virt-fw-vars -i "$work/OVMF_VARS.fd" -p | grep -q MokList || return 2
     secure_vm_start_swtpm "$work"
-    task3_start_vm "$disk" "$work"
-    task3_start_recovery_pump "$work/serial.sock" "$work/console.log" "$(<"$recovery")"
+    task3_start_vm "$disk" "$work" "$work/console.log"
+    task3_start_recovery_pump "$work/qmp.sock" "$work/display.log" "$recovery"
     # shellcheck disable=SC2034 # consumed by wait_for_ssh from ssh.sh.
     QEMU_CONSOLE_LOG="$work/console.log"
     wait_for_ssh || {
         task3_console_diagnostics "$work/console.log" >&2 || true
+        cat "$work/display.log" >&2 || true
         echo "BLOCKED: MOK-enrolled Secure Boot did not reach SSH" >&2
         return 2
     }
-    grep -q 'typed recovery passphrase' "$work/console.log" || return 2
+    wait "$TASK3_CONSOLE_PUMP_PID" || return 2
+    TASK3_CONSOLE_PUMP_PID=""
+    grep -Fxq '[task3: typed recovery passphrase]' "$work/display.log" || return 2
 
     sb="$(vm_ssh 'mokutil --sb-state')"; [[ "$sb" == *'SecureBoot enabled'* ]] || return 2
     if ! task3_assert_esp "/EFI/Linux/bootc/bootc_composefs-${TASK2_FINAL_DIGEST}.efi" >"$work/esp-status.log" 2>&1; then
@@ -923,7 +992,7 @@ run_task3_live_proof() {
         return 2
     fi
     lockdown="$(vm_ssh 'cat /sys/kernel/security/lockdown')"; grep -Eq '\[(integrity|confidentiality)\]' <<<"$lockdown" || return 2
-    cmdline="$(vm_ssh 'cat /proc/cmdline')"; [[ "$(composefs_digest_from_cmdline "$cmdline")" == "$TASK2_FINAL_DIGEST" ]] || return 2
+    cmdline="$(vm_ssh 'cat /proc/cmdline')"; validate_task2_ukify_cmdline "$cmdline" "$TASK2_FINAL_DIGEST" || return 2
     failed="$(vm_ssh 'systemctl --failed --no-legend')"; [[ -z "$failed" ]] || return 2
     var_device="$(vm_ssh "lsblk -J -o PATH,FSTYPE | jq -er '.. | objects | select(.fstype? == \"crypto_LUKS\") | .path'" || true)"
     scp "${SSH_OPTS[@]}" -P "$SSH_PORT" -i "$SSH_KEY" "$PCR_PUBLIC" root@localhost:/run/task3-pcr.pub
@@ -935,7 +1004,6 @@ run_task3_live_proof() {
     boot_id="$(vm_ssh 'cat /proc/sys/kernel/random/boot_id')"
     vm_ssh systemctl reboot || true
     task3_wait_for_new_boot "$boot_id" || { echo "BLOCKED: TPM-enrolled reboot required recovery input" >&2; return 2; }
-    [[ "$(grep -c 'typed recovery passphrase' "$work/console.log")" == 1 ]] || return 2
     vm_ssh "cryptsetup open --test-passphrase --key-file=- '$var_device'" <"$recovery" || recovery_rc=$?
     [[ $recovery_rc -eq 0 ]] || return 2
     echo "PASS: shim/MOK Secure Boot chain, signed PCR 11 LUKS unlock, unattended reboot, and recovery unlock verified"
