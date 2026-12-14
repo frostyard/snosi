@@ -5,9 +5,9 @@
     "version": "8.12.48"
   },
   "bitwarden": {
-    "url": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.0/oss-Bitwarden-2026.11.0-amd64.deb",
-    "sha256": "ab9e0fda0fed3787517c1919966271831f888cfbee711adeaf3e1afb57eb4a8f",
-    "version": "2026.11.0"
+    "url": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.1/oss-Bitwarden-2026.11.1-amd64.deb",
+    "sha256": "88702df2638fd9f2c63790f54a257cec3e28ce12896f3803a4321837fb1a024e",
+    "version": "2026.11.1"
   },
   "obsidian": {
     "url": "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.15.1/obsidian_1.15.1_amd64.deb",
@@ -15,14 +15,14 @@
     "version": "1.15.1"
   },
   "localsend": {
-    "url": "https://github.com/localsend/localsend/releases/download/v1.19.0/LocalSend-1.19.0-linux-x86-64.deb",
-    "sha256": "f2cc2d1f8a2542799576e4c1cc61ed1f35c6a7dba2f375870e8500eab6fbfe66",
-    "version": "1.19.0"
+    "url": "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-x86-64.deb",
+    "sha256": "18b5973b332144b75470f1a28d51321da33ba698e286211226fe5278a0181ef8",
+    "version": "1.19.1"
   },
   "microsoft-edge-stable": {
-    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_158.0.4370.61-1_amd64.deb",
-    "sha256": "2b4e9c76fbf4031d98141193912763a3df9d7f5aa82fe8c1a10f3f58e1968edf",
-    "version": "158.0.4370.61-1"
+    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_159.0.4402.55-1_amd64.deb",
+    "sha256": "8795ce60b8125b5d9c8d8a9a2e87553f9fee923de8231ff2eacba2f423f214bb",
+    "version": "159.0.4402.55-1"
   },
   "code-server": {
     "url": "https://github.com/coder/code-server/releases/download/v4.150.0/code-server_4.150.0_amd64.deb",
@@ -40,9 +40,9 @@
     "version": "1.7.0"
   },
   "gitdesktop": {
-    "url": "https://github.com/theBGuy/GitDesktop/releases/download/v0.16.0/GitDesktop_0.16.0_amd64.deb",
-    "sha256": "dbf25986aaa4b33aa85120773754e53f39ddf58065c1a6c7aa1aafdf2c6d4bac",
-    "version": "0.16.0"
+    "url": "https://github.com/theBGuy/GitDesktop/releases/download/v0.17.1/GitDesktop_0.17.1_amd64.deb",
+    "sha256": "51667d7fbb89b26cc9fe49c047a91ab212838a19b22fedeb2ac6380d89ba1f5a",
+    "version": "0.17.1"
   },
   "k3s": {
     "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.3%2Bk3s1/k3s",
@@ -55,14 +55,14 @@
     "version": "2026.50.10"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.87.0/OpenBot-0.87.0-x86_64.AppImage",
-    "sha256": "2e07de39c4ad9222b65db6d4d58fdd07a9b1b4e6520687e35b431da3142861ab",
-    "version": "0.87.0"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.89.0/OpenBot-0.89.0-x86_64.AppImage",
+    "sha256": "deb4becbba00b42dba3c2cceac1d8c5169a0230898ca3555d66d11eb77a10631",
+    "version": "0.89.0"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.20.3/Paseo-0.20.3-amd64.deb",
-    "sha256": "fabec833cff1d5b24ba3254fc32f932526da0c525c201cfe25b10b54598cf2ed",
-    "version": "0.20.3"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.21.3/Paseo-0.21.3-amd64.deb",
+    "sha256": "df02c847b02933def1ab1d8154256cad0865a3a505bbabfe7b26ee5916530ae8",
+    "version": "0.21.3"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.10.0/frostyard-notesd_0.10.0_amd64.deb",
@@ -106,8 +106,8 @@
     "version": "2026.914.233613"
   },
   "t3code": {
-    "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-0.1.15-amd64.deb",
-    "sha256": "d6c5b12b98dc79f6a57edf49f414c7d15167102da287bc256a0bf083e016bd85",
-    "version": "0.1.15"
+    "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.16/T3-Code-0.1.16-amd64.deb",
+    "sha256": "fc49ad36be5d7d101bf8ef78ef0bb34ac64593d3222f21379a828e0f43a278ba",
+    "version": "0.1.16"
   }
 }
