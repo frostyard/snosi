@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "test/bootc-secure-spike-test.sh",
+  "correction": "Two console lines matching ERROR and Security Violation do not prove that shim showed its refusal dialog, because unrelated lines satisfy the same test. The check must require both as the only text rows of one framed dialog.",
+  "evidence": "frostyard/snosi#1462 review; offline fixtures with separated, reversed and two-dialog console text",
+  "promoted_to": "test/bootc-secure-spike-test.sh"
+}

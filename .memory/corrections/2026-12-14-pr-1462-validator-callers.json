@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "test/bootc-secure-spike-test.sh",
+  "correction": "Passing fixtures for a helper do not show that its caller still works: a changed validate_uki signature left the Task 2 calls with too few arguments. The fixtures must run validate_uki in every call shape.",
+  "evidence": "frostyard/snosi#1462 review; a live run stopped at Task 2 with \"$7: unbound variable\" while the offline fixtures passed",
+  "promoted_to": "test/bootc-secure-spike-test.sh"
+}

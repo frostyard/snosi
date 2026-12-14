@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "test/bootc-secure-spike-test.sh",
+  "correction": "The UKI from bootc container ukify was taken to seal one composefs digest in composefs=. It seals two: the V1 digest as composefs.digest=?v1-sha512-12:, which the initramfs tries first, and the V2 digest as composefs=?, so a gate must compare both.",
+  "evidence": "frostyard/snosi#1462 review; a UKI built with bootc 1.17.5 container ukify carried both arguments on trixie and forky",
+  "promoted_to": "test/bootc-secure-spike-test.sh"
+}
