@@ -314,6 +314,17 @@ def forky_mkosi_pin(text: str) -> str:
     raise SystemExit("build-workflow-permissions-test: self-test needs a setup-mkosi pin in build-forky")
 
 
+def forky_repogen_version(text: str) -> str:
+    """The build-forky repogen-version, read from the workflow so a pin bump
+    does not stale the fixture."""
+    _, tail = forky_part(text)
+    for line in tail.splitlines():
+        match = VERSION_PATTERN.match(line)
+        if match:
+            return match.group(1)
+    raise SystemExit("build-workflow-permissions-test: self-test needs a repogen-version in build-forky")
+
+
 def move_name_check_after_publish(text: str) -> str:
     head, tail = forky_part(text)
     lines = tail.splitlines(keepends=True)
@@ -375,7 +386,8 @@ def self_tests(text: str) -> int:
         ("the forky publish with html-index true",
          lambda t: in_forky(t, "html-index: false", "html-index: true"), "html-index: false"),
         ("a floating repogen binary in the forky publish",
-         lambda t: in_forky(t, "repogen-version: v0.7.4", "repogen-version: latest"), "repogen-version"),
+         lambda t: in_forky(t, f"repogen-version: {forky_repogen_version(t)}", "repogen-version: latest"),
+         "repogen-version"),
         ("a forky publish on pull requests",
          lambda t: in_forky(t, "if: github.event_name != 'pull_request'\n        uses: frostyard/repogen",
                             "uses: frostyard/repogen"), "non-PR event"),
