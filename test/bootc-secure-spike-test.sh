@@ -540,20 +540,39 @@ EOF
 
     cat >"$fixture_root/fakebin/bootc" <<'EOF'
 #!/bin/bash
-[[ $# -eq 5 && "$*" == 'container compute-composefs-digest --erofs-version v2 /fixture' ]] || exit 1
-printf '%0128d\n' 1
+case "$*" in
+    'container compute-composefs-digest --erofs-version v1 /fixture') printf '%0128d\n' 1 ;;
+    'container compute-composefs-digest --erofs-version v2 /fixture') printf '%0128d\n' 2 ;;
+    *) exit 1 ;;
+esac
 EOF
     chmod +x "$fixture_root/fakebin/bootc"
-    if digest=$(BOOTC_BIN="$fixture_root/fakebin/bootc" composefs_digest /fixture); then
-        assert_equals "Task 1 computes the EROFS V2 digest explicitly" "$digest" "$(printf '%0128d' 1)"
+    local v1 v2 other
+    v1=$(printf '%0128d' 1) v2=$(printf '%0128d' 2) other=$(printf '%0128d' 3)
+    if [[ "$(BOOTC_BIN="$fixture_root/fakebin/bootc" composefs_digest /fixture v1)" == "$v1" &&
+        "$(BOOTC_BIN="$fixture_root/fakebin/bootc" composefs_digest /fixture v2)" == "$v2" ]]; then
+        pass "Task 1 computes each EROFS digest format explicitly"
     else
-        fail "Task 1 computes the EROFS V2 digest explicitly"
+        fail "Task 1 computes each EROFS digest format explicitly"
     fi
-    assert_failure "a correct tagged V1 digest cannot mask a wrong bare V2 digest" \
-        validate_uki_composefs_binding "composefs.digest=v1-sha512-12:$fixture_id composefs=?$(printf '%0128d' 1)" "$fixture_id"
+    if validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs=?$v2" "$v1" "$v2"; then
+        pass "a UKI sealing both digests is accepted"
+    else
+        fail "a UKI sealing both digests is accepted"
+    fi
+    assert_failure "a correct V1 digest cannot mask a wrong V2 digest" \
+        validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs=?$other" "$v1" "$v2"
+    assert_failure "a correct V2 digest cannot mask a wrong V1 digest" \
+        validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$other composefs=?$v2" "$v1" "$v2"
+    assert_failure "a UKI without the V1 digest is rejected" \
+        validate_uki_composefs_binding "composefs=?$v2" "$v1" "$v2"
+    assert_failure "a second V1 digest is rejected" \
+        validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs.digest=?v1-sha512-12:$other composefs=?$v2" "$v1" "$v2"
 
     local shim_rejection loader_rejection
-    shim_rejection=$'\e[10;05H│      ERROR      │\e[12;05H│ Verification failed: (0x1A) Security Violation │\e[14;05H│ OK │'
+    local top=$'\e[01;01H┌──────┐' bottom=$'\e[05;01H└──────┘' blank=$'\e[03;01H│      │'
+    local title=$'\e[02;01H│    ERROR    │' status=$'\e[04;01H│ Verification failed: (0x1A) Security Violation │'
+    shim_rejection="$top$title$blank$status$bottom"$'\e[14;49H┌────┐\e[15;49H│ OK │\e[16;49H└────┘'
     loader_rejection="../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$fixture_id.efi: Security violation"
     if validate_task3_rejection shim "$fixture_id" $'\e[31m'"$shim_rejection"$'\r' \
         && validate_task3_rejection uki "$fixture_id" "$loader_rejection"; then
@@ -568,6 +587,14 @@ EOF
         validate_task3_rejection shim "$fixture_id" 'Security Violation'
     assert_failure "the shim message without its ERROR dialog title is rejected" \
         validate_task3_rejection shim "$fixture_id" "${shim_rejection/ERROR/NOTICE}"
+    assert_failure "a title and a status outside a dialog frame are rejected" \
+        validate_task3_rejection shim "$fixture_id" $'ERROR\nunrelated output\nVerification failed: (0x1A) Security Violation'
+    assert_failure "a title and a status in separate dialogs are rejected" \
+        validate_task3_rejection shim "$fixture_id" "$top$title$bottom$top$status$bottom"
+    assert_failure "a status above the dialog title is rejected" \
+        validate_task3_rejection shim "$fixture_id" "$top$status$blank$title$bottom"
+    assert_failure "an EFI stub message invalidates the negative proof" \
+        validate_task3_rejection shim "$fixture_id" "$shim_rejection"$'\nEFI stub: Loaded initrd'
     assert_failure "a different shim status code is rejected" \
         validate_task3_rejection shim "$fixture_id" "${shim_rejection/0x1A/0x0E}"
     assert_failure "a shim dialog after systemd-boot started does not prove shim refused it" \
@@ -641,27 +668,35 @@ require_task3_prerequisites() {
     fi
 }
 
-composefs_digest() { # rootfs
-    # container ukify emits the V2 digest in the bare composefs= argument.
-    "$BOOTC_BIN" container compute-composefs-digest --erofs-version v2 "$1" | tr -d '\n'
+composefs_digest() { # rootfs v1|v2
+    "$BOOTC_BIN" container compute-composefs-digest --erofs-version "$2" "$1" | tr -d '\n'
 }
 
 storage_composefs_digest() { # local-image-reference
     snosi_storage_composefs_digest "$1"
 }
 
-validate_uki_composefs_binding() { # cmdline expected-digest
-    local composefs_value
+validate_uki_composefs_binding() { # cmdline v1-digest v2-digest
+    # container ukify seals both: composefs.digest= with the V1 digest, which
+    # the initramfs tries first, and the bare composefs= with the V2 digest.
+    local composefs_value token tagged=() tagged_expected="?v1-sha512-12:$2"
+    for token in $1; do
+        [[ "$token" != composefs.digest=* ]] || tagged+=("${token#composefs.digest=}")
+    done
+    [[ ${#tagged[@]} -eq 1 && "${tagged[0]}" == "$tagged_expected" ]] || {
+        echo "Error: UKI composefs.digest values '${tagged[*]}' are not exactly '$tagged_expected'" >&2
+        return 1
+    }
     composefs_value=$(composefs_digest_from_cmdline "$1") || return 1
-    [[ "$composefs_value" == "$2" ]] || {
-        echo "Error: UKI composefs value '$composefs_value' does not match '$2'" >&2
+    [[ "$composefs_value" == "$3" ]] || {
+        echo "Error: UKI composefs value '$composefs_value' does not match '$3'" >&2
         return 1
     }
 }
 
-validate_uki() { # rootfs uki kernel initrd pcr-public-key expected-digest
+validate_uki() { # rootfs uki kernel initrd pcr-public-key v1-digest v2-digest
 (
-    local rootfs=$1 uki=$2 kernel=$3 initrd=$4 pcr_public=$5 expected_digest=$6
+    local rootfs=$1 uki=$2 kernel=$3 initrd=$4 pcr_public=$5 v1_digest=$6 v2_digest=$7
     local work cmdline
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
@@ -679,13 +714,14 @@ validate_uki() { # rootfs uki kernel initrd pcr-public-key expected-digest
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrpkey[[:space:]]'
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrsig[[:space:]]'
     cmdline=$(tr '\0' ' ' <"$work/cmdline")
-    validate_uki_composefs_binding "$cmdline" "$expected_digest" || exit 1
+    validate_uki_composefs_binding "$cmdline" "$v1_digest" "$v2_digest" || exit 1
     sbverify --cert "$BOOTC_SECURE_MOK_CERT" "$uki" >/dev/null
 )
 }
 
 run_real_proof() {
-    local kernel_info version kernel initrd installed_uki digest_before digest_after
+    local kernel_info version kernel initrd installed_uki format digest
+    local -A digest_before digest_after
     ROOTFS=${BOOTC_SECURE_ROOTFS:-$ROOT_DIR/output/floe}
     require_prerequisites
     PCR_PUBLIC=$(mktemp)
@@ -694,11 +730,14 @@ run_real_proof() {
     kernel_info=$(discover_kernel "$ROOTFS")
     IFS=$'\t' read -r version kernel initrd <<<"$kernel_info"
     refuse_existing_uki "$ROOTFS"
-    digest_before=$(composefs_digest "$ROOTFS")
-    [[ "$digest_before" =~ ^[[:xdigit:]]{128}$ ]] || {
-        echo "Error: bootc did not return a SHA-512 composefs digest: $digest_before" >&2
-        return 1
-    }
+    for format in v1 v2; do
+        digest=$(composefs_digest "$ROOTFS" "$format")
+        [[ "$digest" =~ ^[[:xdigit:]]{128}$ ]] || {
+            echo "Error: bootc did not return a SHA-512 composefs $format digest: $digest" >&2
+            return 1
+        }
+        digest_before[$format]=$digest
+    done
 
     STAGED_UKI=$(mktemp --suffix=.efi)
     "$BOOTC_BIN" container ukify --rootfs "$ROOTFS" --allow-missing-verity -- \
@@ -712,19 +751,22 @@ run_real_proof() {
     mkdir -p "$(dirname "$installed_uki")"
     INJECTED_UKI=$installed_uki
     cp "$STAGED_UKI" "$INJECTED_UKI"
-    digest_after=$(composefs_digest "$ROOTFS")
-    [[ "$digest_before" == "$digest_after" ]] || {
-        echo "Error: injecting the UKI changed composefs digest" >&2
-        return 1
-    }
-    validate_uki "$ROOTFS" "$INJECTED_UKI" "$kernel" "$initrd" "$PCR_PUBLIC" "$digest_after"
+    for format in v1 v2; do
+        digest_after[$format]=$(composefs_digest "$ROOTFS" "$format")
+        [[ "${digest_before[$format]}" == "${digest_after[$format]}" ]] || {
+            echo "Error: injecting the UKI changed the composefs $format digest" >&2
+            return 1
+        }
+    done
+    validate_uki "$ROOTFS" "$INJECTED_UKI" "$kernel" "$initrd" "$PCR_PUBLIC" \
+        "${digest_after[v1]}" "${digest_after[v2]}"
 
     BUILDAH_IMAGE_REF="localhost/snosi-bootc-secure-spike:$$"
     "$ROOT_DIR/shared/outformat/image/buildah-package.sh" "$ROOTFS" "$BUILDAH_IMAGE_REF"
     BUILDAH_CONTAINER=$(buildah from "$BUILDAH_IMAGE_REF")
     BUILDAH_MOUNTPOINT=$(buildah mount "$BUILDAH_CONTAINER")
     validate_uki "$BUILDAH_MOUNTPOINT" "$(expected_uki_path "$BUILDAH_MOUNTPOINT" "$version")" \
-        "$kernel" "$initrd" "$PCR_PUBLIC" "$digest_after"
+        "$kernel" "$initrd" "$PCR_PUBLIC" "${digest_after[v1]}" "${digest_after[v2]}"
     echo "PASS: sealed UKI composefs binding and Buildah round-trip verified"
 }
 
@@ -934,12 +976,24 @@ validate_task3_rejection() { # shim|uki deployment-id serial-console
     esac
     if [[ $stage == shim ]]; then
         # shim refuses the MOK-signed systemd-boot with a modal dialog, drawn
-        # with cursor movements and box lines. Split on the movements and drop
-        # the frame, so that the title and the message match as whole lines.
-        dialog=$(LC_ALL=C sed -E $'s/\x1b\\[[0-?]*[ -/]*[@-~]/\\n/g;s/\\r/\\n/g' <<<"$console" |
-            LC_ALL=C sed -E 's/│//g;s/^ +//;s/ +$//')
-        grep -Fxq 'ERROR' <<<"$dialog" || return 1
-        grep -Fxq "$expected" <<<"$dialog" || return 1
+        # with cursor movements and box lines. Split on the movements so that
+        # each row of the frame is one line.
+        dialog=$(LC_ALL=C sed -E $'s/\x1b\\[[0-?]*[ -/]*[@-~]/\\n/g;s/\\r/\\n/g' <<<"$console")
+        # One framed box must hold the title, then the status, and no more.
+        LC_ALL=C awk -v want="$expected" '
+            /^┌(─)+┐$/ { framed = 1; n = 0; bad = 0; next }
+            framed && /^└(─)+┘$/ {
+                if (!bad && n == 2 && body[1] == "ERROR" && body[2] == want) found = 1
+                framed = 0; next
+            }
+            framed && /^│.*│$/ {
+                gsub(/│/, ""); gsub(/^ +| +$/, "")
+                if ($0 != "") body[++n] = $0
+                next
+            }
+            framed && $0 != "" { bad = 1 }
+            END { exit !found }
+        ' <<<"$dialog" || return 1
         # systemd-boot must never have run.
         ! grep -Eq 'boot\.c:[0-9]+@|Reboot Into Firmware Interface' <<<"$dialog" || return 1
     fi
@@ -952,7 +1006,7 @@ validate_task3_rejection() { # shim|uki deployment-id serial-console
         # Match the exact payload strictly on the lines from that function.
         grep -Fxq "$expected" < <(LC_ALL=C sed -nE 's|^\.\./src/boot/boot\.c:[0-9]+@call_image_start: ||p' <<<"$console") || return 1
     fi
-    ! grep -Eq 'Linux version [0-9]|Please enter passphrase for disk|login:' <<<"$console"
+    ! grep -Eq 'EFI stub:|Linux version [0-9]|enter passphrase for disk|login:' <<<"$console"
 }
 
 task3_console_diagnostics() { # console-log
@@ -997,7 +1051,7 @@ EOF
 
 run_task3_live_proof() {
     local work="$TASK2_WORK/task3" disk="$TASK2_WORK/disk.raw" recovery="$TASK2_WORK/recovery.key"
-    local suite negative_console sb lockdown cmdline var_device token failed boot_id recovery_rc=0
+    local suite negative_console sb lockdown cmdline var_device token failed state boot_id recovery_rc=0
     require_task3_prerequisites
     mkdir -p "$work"
     SSH_PORT=2243
@@ -1047,6 +1101,23 @@ run_task3_live_proof() {
 
     secure_vm_enroll_mok "$work/OVMF_VARS.fd" "$BOOTC_SECURE_MOK_CERT"
     virt-fw-vars -i "$work/OVMF_VARS.fd" -p | grep -q MokList || return 2
+
+    # Control: with the MOK enrolled, shim must start the same loader, so the
+    # refusal above was about the missing MOK. The variables are restored after.
+    cp "$work/OVMF_VARS.fd" "$work/OVMF_VARS.enrolled"
+    secure_vm_start_swtpm "$work"
+    task3_start_vm "fat:rw:$work/loader-only" "$work" "$work/console-control.log"
+    python3 "$ROOT_DIR/test/lib/task3-console-pump.py" observe "$work/qmp.sock" "$work/display-control.log" 20
+    task3_stop_vm
+    secure_vm_stop_swtpm
+    cp "$work/OVMF_VARS.enrolled" "$work/OVMF_VARS.fd"
+    if ! grep -aq 'Reboot Into Firmware Interface' "$work/console-control.log" ||
+        grep -aq 'Verification failed' "$work/console-control.log"; then
+        task3_console_diagnostics "$work/console-control.log" >&2 || true
+        echo "BLOCKED: shim did not start the MOK-only loader after MOK enrollment" >&2
+        return 2
+    fi
+
     secure_vm_start_swtpm "$work"
     task3_start_vm "$disk" "$work" "$work/console.log"
     task3_start_recovery_pump "$work/qmp.sock" "$work/display.log" "$recovery"
@@ -1058,9 +1129,11 @@ run_task3_live_proof() {
         echo "BLOCKED: MOK-enrolled Secure Boot did not reach SSH" >&2
         return 2
     }
-    wait "$TASK3_CONSOLE_PUMP_PID" || return 2
+    wait "$TASK3_CONSOLE_PUMP_PID" ||
+        task3_blocked "the console input helper failed" "exit $?" || return 2
     TASK3_CONSOLE_PUMP_PID=""
-    grep -Fxq '[task3: typed recovery passphrase]' "$work/display.log" || return 2
+    grep -Fxq '[task3: typed recovery passphrase]' "$work/display.log" ||
+        task3_blocked "the recovery passphrase was not typed on the console" "$(tail -n 3 "$work/display.log")" || return 2
 
     sb="$(vm_ssh 'mokutil --sb-state')"
     [[ "$sb" == *'SecureBoot enabled'* ]] || task3_blocked "Secure Boot is not enabled" "$sb" || return 2
@@ -1075,6 +1148,10 @@ run_task3_live_proof() {
     cmdline="$(vm_ssh 'cat /proc/cmdline')"
     validate_task2_ukify_cmdline "$cmdline" "$TASK2_FINAL_DIGEST" ||
         task3_blocked "unexpected kernel command line" "$cmdline" || return 2
+    # SSH answers before the boot ends; judge failed units only afterwards.
+    state="$(vm_ssh 'timeout 180 systemctl is-system-running --wait' || true)"
+    [[ "$state" == running || "$state" == degraded ]] ||
+        task3_blocked "the first boot did not finish" "${state:-no answer within 180s}" || return 2
     failed="$(vm_ssh 'systemctl --failed --no-legend')"
     [[ -z "$failed" ]] || task3_blocked "failed units after the first boot" "$failed
 $(vm_ssh 'for u in $(systemctl --failed --plain --no-legend | cut -d" " -f1); do journalctl -b -u "$u" --no-pager | tail -n 25; done')" || return 2

@@ -78,6 +78,15 @@ class ConsoleTest(unittest.TestCase):
             self.observe(monitor, None)
         self.assertEqual(monitor.keys, [])
 
+    def test_pre_enrollment_probe_rejects_a_garbled_prompt(self):
+        for prompt in (
+            "enter passphrase for disk root (press TAB for no echo)",
+            "Please [5.201909] ata1: SATA link down enter passphrase for disk root:",
+        ):
+            monitor = ScreenSequence([prompt])
+            with self.assertRaisesRegex(RuntimeError, "before MOK enrollment"):
+                self.observe(monitor, None)
+
     def test_qmp_event_does_not_consume_command_reply_and_key_mapping(self):
         stream = unittest.mock.Mock()
         stream.readline.side_effect = [
