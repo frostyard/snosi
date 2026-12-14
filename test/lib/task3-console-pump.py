@@ -9,8 +9,9 @@ import sys
 import time
 from pathlib import Path
 
-# Kernel progress can print between words of the console password prompt.
-RECOVERY_PROMPT = re.compile(r"\bPlease\b.{0,160}?\benter passphrase for disk ['\"]?root['\"]?:")
+# Kernel progress can print between words of the console password prompt, and
+# OCR can drop the colon, so the "(press TAB" hint ends the prompt as well.
+RECOVERY_PROMPT = re.compile(r"\bPlease\b.{0,160}?\benter passphrase for disk ['\"]?root['\"]?\s*(?::|\(press TAB)")
 BOOTED = re.compile(r"Linux version \d|systemd-cryptsetup@root|Please enter passphrase for disk|\blogin:")
 
 

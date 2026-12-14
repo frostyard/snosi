@@ -53,10 +53,19 @@ class ConsoleTest(unittest.TestCase):
         self.observe(monitor, "fixture-recovery")
         self.assertEqual(monitor.keys, ["fixture-recovery"])
 
+    def test_prompt_with_a_colon_lost_by_ocr(self):
+        prompt = (
+            "Please 5.201909] ata1: SATA link down (SStatus 0 SControl 300) "
+            "enter passphrase for disk root (press TAB for no echo)"
+        )
+        monitor = ScreenSequence([prompt, prompt])
+        self.observe(monitor, "fixture-recovery")
+        self.assertEqual(monitor.keys, ["fixture-recovery"])
+
     def test_other_disks_and_generic_prompts_do_not_get_the_key(self):
         monitor = ScreenSequence([
             "Please enter passphrase for disk home:",
-            "Please enter passphrase for disk home:",
+            "Please enter passphrase for disk rootfs (press TAB for no echo)",
             "Password:",
         ])
         with self.assertRaisesRegex(RuntimeError, "did not appear"):
