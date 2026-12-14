@@ -553,7 +553,7 @@ EOF
         validate_uki_composefs_binding "composefs.digest=v1-sha512-12:$fixture_id composefs=?$(printf '%0128d' 1)" "$fixture_id"
 
     local shim_rejection loader_rejection
-    shim_rejection='Failed to load image: Security Violation'
+    shim_rejection=$'\e[10;05H│      ERROR      │\e[12;05H│ Verification failed: (0x1A) Security Violation │\e[14;05H│ OK │'
     loader_rejection="../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$fixture_id.efi: Security violation"
     if validate_task3_rejection trixie "$fixture_id" $'\e[31m'"$shim_rejection"$'\r' \
         && validate_task3_rejection forky "$fixture_id" "$loader_rejection"; then
@@ -563,6 +563,12 @@ EOF
     fi
     assert_failure "an unqualified security violation does not identify the rejecting stage" \
         validate_task3_rejection trixie "$fixture_id" 'Security Violation'
+    assert_failure "the shim message without its ERROR dialog title is rejected" \
+        validate_task3_rejection trixie "$fixture_id" "${shim_rejection/ERROR/NOTICE}"
+    assert_failure "a different shim status code is rejected" \
+        validate_task3_rejection trixie "$fixture_id" "${shim_rejection/0x1A/0x0E}"
+    assert_failure "a shim dialog after systemd-boot started does not prove shim refused it" \
+        validate_task3_rejection trixie "$fixture_id" $'Reboot Into Firmware Interface\n'"$shim_rejection"
     assert_failure "a shim rejection does not prove systemd-boot refused the UKI" \
         validate_task3_rejection forky "$fixture_id" "$shim_rejection"
     assert_failure "a systemd-boot rejection does not prove shim refused the loader" \
@@ -670,7 +676,7 @@ validate_uki() { # rootfs uki kernel initrd pcr-public-key expected-digest
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrpkey[[:space:]]'
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrsig[[:space:]]'
     cmdline=$(tr '\0' ' ' <"$work/cmdline")
-    validate_uki_composefs_binding "$cmdline" "$expected_digest"
+    validate_uki_composefs_binding "$cmdline" "$expected_digest" || exit 1
     sbverify --cert "$BOOTC_SECURE_MOK_CERT" "$uki" >/dev/null
 )
 }
@@ -881,12 +887,23 @@ task3_start_recovery_pump() { # QMP socket log recovery-key-file
 }
 
 validate_task3_rejection() { # suite deployment-id serial-console
-    local suite=$1 deployment_id=$2 console=$3 expected
+    local suite=$1 deployment_id=$2 console=$3 expected dialog
     case "$suite" in
-        trixie) expected='Failed to load image: Security Violation' ;;
+        trixie) expected='Verification failed: (0x1A) Security Violation' ;;
         forky) expected="Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$deployment_id.efi: Security violation" ;;
         *) return 1 ;;
     esac
+    if [[ $suite == trixie ]]; then
+        # shim refuses the MOK-signed systemd-boot with a modal dialog, drawn
+        # with cursor movements and box lines. Split on the movements and drop
+        # the frame, so that the title and the message match as whole lines.
+        dialog=$(LC_ALL=C sed -E $'s/\x1b\\[[0-?]*[ -/]*[@-~]/\\n/g;s/\\r/\\n/g' <<<"$console" |
+            LC_ALL=C sed -E 's/│//g;s/^ +//;s/ +$//')
+        grep -Fxq 'ERROR' <<<"$dialog" || return 1
+        grep -Fxq "$expected" <<<"$dialog" || return 1
+        # systemd-boot must never have run.
+        ! grep -Eq 'boot\.c:[0-9]+@|Reboot Into Firmware Interface' <<<"$dialog" || return 1
+    fi
     # OVMF emits terminal control sequences. Strip those and carriage
     # returns, while preserving diagnostic text and its case.
     console=$(LC_ALL=C sed -E $'s/\x1b\\[[0-?]*[ -/]*[@-~]//g;s/\\r//g' <<<"$console")
@@ -895,8 +912,6 @@ validate_task3_rejection() { # suite deployment-id serial-console
         # line number can vary across packaged builds of systemd-boot.
         # Match the exact payload strictly on the lines from that function.
         grep -Fxq "$expected" < <(LC_ALL=C sed -nE 's|^\.\./src/boot/boot\.c:[0-9]+@call_image_start: ||p' <<<"$console") || return 1
-    else
-        grep -Fxq "$expected" <<<"$console" || return 1
     fi
     ! grep -Eq 'Linux version [0-9]|Please enter passphrase for disk|login:' <<<"$console"
 }
