@@ -554,7 +554,7 @@ EOF
 
     local shim_rejection loader_rejection
     shim_rejection='Failed to load image: Security Violation'
-    loader_rejection="Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$fixture_id.efi: Security violation"
+    loader_rejection="../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$fixture_id.efi: Security violation"
     if validate_task3_rejection trixie "$fixture_id" $'\e[31m'"$shim_rejection"$'\r' \
         && validate_task3_rejection forky "$fixture_id" "$loader_rejection"; then
         pass "the exact rejection for each suite is accepted"
@@ -568,7 +568,9 @@ EOF
     assert_failure "a systemd-boot rejection does not prove shim refused the loader" \
         validate_task3_rejection trixie "$fixture_id" "$loader_rejection"
     assert_failure "a rejection of another EFI binary does not prove the UKI was refused" \
-        validate_task3_rejection forky "$fixture_id" "Error loading EFI binary \\EFI\\BOOT\\fallback.efi: Security violation"
+        validate_task3_rejection forky "$fixture_id" '../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \EFI\BOOT\fallback.efi: Security violation'
+    assert_failure "the Forky rejection must come from systemd-boot starting the image" \
+        validate_task3_rejection forky "$fixture_id" "${loader_rejection/call_image_start/other_stage}"
     assert_failure "the case of the EFI status is part of the expected diagnostic" \
         validate_task3_rejection forky "$fixture_id" "${loader_rejection%violation}Violation"
     assert_failure "a later Linux boot invalidates the negative proof" \
@@ -888,7 +890,14 @@ validate_task3_rejection() { # suite deployment-id serial-console
     # OVMF emits terminal control sequences. Strip those and carriage
     # returns, while preserving diagnostic text and its case.
     console=$(LC_ALL=C sed -E $'s/\x1b\\[[0-?]*[ -/]*[@-~]//g;s/\\r//g' <<<"$console")
-    grep -Fxq "$expected" <<<"$console" || return 1
+    if [[ $suite == forky ]]; then
+        # The debug console includes the source function. Only the source
+        # line number can vary across packaged builds of systemd-boot.
+        # Match the exact payload strictly on the lines from that function.
+        grep -Fxq "$expected" < <(LC_ALL=C sed -nE 's|^\.\./src/boot/boot\.c:[0-9]+@call_image_start: ||p' <<<"$console") || return 1
+    else
+        grep -Fxq "$expected" <<<"$console" || return 1
+    fi
     ! grep -Eq 'Linux version [0-9]|Please enter passphrase for disk|login:' <<<"$console"
 }
 
@@ -1009,12 +1018,14 @@ run_task3_live_proof() {
     echo "PASS: shim/MOK Secure Boot chain, signed PCR 11 LUKS unlock, unattended reboot, and recovery unlock verified"
 }
 
-if [[ ${1:-} == --fixtures ]]; then
-    run_fixture_tests
-    exit $?
-fi
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    if [[ ${1:-} == --fixtures ]]; then
+        run_fixture_tests
+        exit $?
+    fi
 
-run_fixture_tests
-run_real_proof
-run_task2_live_proof
-run_task3_live_proof
+    run_fixture_tests
+    run_real_proof
+    run_task2_live_proof
+    run_task3_live_proof
+fi
