@@ -90,7 +90,7 @@ validate_pcr_key() ( # private-key public-key
     openssl pkey -in "$key" -pubout -out "$work/key.pub" >/dev/null 2>&1 || die "invalid PCR private key"
     openssl pkey -pubin -in "$public" -pubout -out "$work/public.pub" >/dev/null 2>&1 || die "invalid PCR public key"
     cmp -s "$work/key.pub" "$work/public.pub" || die "PCR private key does not match public key"
-    openssl pkey -in "$1" -text -noout 2>/dev/null | grep -q 'Private-Key: (2048 bit' || die "PCR key must be RSA-2048"
+    openssl pkey -in "$1" -text -noout 2>/dev/null | grep 'Private-Key: (2048 bit' >/dev/null || die "PCR key must be RSA-2048"
 )
 
 validate_root_contract() { # rootfs

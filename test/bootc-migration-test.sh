@@ -73,7 +73,7 @@ OLD_REF="$1"
 NEW_INPUT="$2"
 
 [[ $EUID -eq 0 ]] || { echo "Error: must run as root" >&2; exit 1; }
-if ss -tln 2>/dev/null | awk '{print $4}' | grep -q ":${SSH_PORT:-2222}$"; then
+if ss -tln 2>/dev/null | awk '{print $4}' | grep ":${SSH_PORT:-2222}$" >/dev/null; then
     echo "Error: SSH forward port already in use (stale VM?)" >&2
     exit 1
 fi

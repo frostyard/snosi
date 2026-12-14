@@ -246,7 +246,7 @@ fi
 # the two known consumers in the set so an accidental required-paths edit
 # cannot quietly empty the check.
 for expected in voxtype sunshine; do
-    if printf '%s\n' "${consumers[@]}" | grep -qx "$expected"; then
+    if printf '%s\n' "${consumers[@]}" | grep -x "$expected" >/dev/null; then
         ok "$expected is detected as a udev-reload consumer"
     else
         fail "$expected is detected as a udev-reload consumer" \

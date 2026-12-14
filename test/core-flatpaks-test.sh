@@ -71,7 +71,7 @@ refuse "check-image rejects labels without containers.bootc for floe" raw_check 
 check "check-image accepts skopeo's top-level Labels object" raw_check floe '{"Labels":{"containers.bootc":"1"}}'
 # None of those may crash: a traceback means an unhandled input shape.
 for input in '[{"Labels":{}}]' '[{}]' '[{"Config":null}]' 'null' '[1]' '"x"'; do
-    if "$tool" check-image floe <<<"$input" 2>&1 | grep -q Traceback; then
+    if "$tool" check-image floe <<<"$input" 2>&1 | grep Traceback >/dev/null; then
         fail "check-image handles $input without a traceback"
     else
         ok "check-image handles $input without a traceback"
@@ -135,7 +135,7 @@ PY
 scratch() {
     rm -rf "$tmp/repo"
     mkdir -p "$tmp/repo/mkosi.profiles"
-    cp -r "$root/flatpaks" "$tmp/repo/flatpaks"
+    cp -R "$root/flatpaks" "$tmp/repo/flatpaks"
     for p in "$root"/mkosi.profiles/*/; do mkdir -p "$tmp/repo/mkosi.profiles/$(basename "$p")"; done
 }
 scratch

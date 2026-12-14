@@ -101,7 +101,7 @@ validate_inventory() {
             '%D/shared/sysext/finalize/sysext-upholds-guard.sh' \
             '%D/shared/sysext/finalize/sysext-reload-manager-guard.sh'; do
             grep -E '^[[:space:]]*FinalizeScripts=' "$config_path" |
-                grep -Fq "$file" ||
+                grep -F "$file" >/dev/null ||
                 validation_error "$name: mkosi.conf is missing finalizer $file"
         done
 
@@ -114,7 +114,7 @@ validate_inventory() {
         local basetrees has_strip=no
         basetrees=$(basetrees_kind "$root" "$config_path")
         grep -E '^[[:space:]]*FinalizeScripts=' "$config_path" |
-            grep -Fq '%D/shared/sysext/finalize/sysext-strip-product-mesa.sh' &&
+            grep -F '%D/shared/sysext/finalize/sysext-strip-product-mesa.sh' >/dev/null &&
             has_strip=yes
         case "$basetrees" in            base)
                 if [[ $has_strip == no ]]; then

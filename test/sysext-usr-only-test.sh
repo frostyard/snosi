@@ -70,7 +70,7 @@ fi
 
 reset_buildroot
 run_finalize_missing_opt() {
-    rm -rf "$BUILDROOT/opt"
+    rm -rf "${BUILDROOT:?}/opt"
     run_finalize
 }
 run_finalize_missing_opt

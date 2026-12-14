@@ -242,7 +242,7 @@ stop_vm() {
     QEMU_PID=''
 }
 
-ssh_port_available() { ! ss -ltn "sport = :$SSH_PORT" | grep -q LISTEN; }
+ssh_port_available() { ! ss -ltn "sport = :$SSH_PORT" | grep LISTEN >/dev/null; }
 
 start_vm() {
     rm -f "$WORK/qemu.pid" "$WORK/serial.sock"

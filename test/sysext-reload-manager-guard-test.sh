@@ -173,7 +173,7 @@ wired=0
 unwired=0
 for config in "$root"/mkosi.images/*/mkosi.conf; do
     grep -Eq '^[[:space:]]*Overlay=yes' "$config" || continue
-    if grep -E '^[[:space:]]*FinalizeScripts=' "$config" | grep -Fq 'sysext-reload-manager-guard.sh'; then
+    if grep -E '^[[:space:]]*FinalizeScripts=' "$config" | grep -F 'sysext-reload-manager-guard.sh' >/dev/null; then
         wired=$((wired + 1))
     else
         unwired=$((unwired + 1))

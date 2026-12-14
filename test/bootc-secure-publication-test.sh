@@ -128,7 +128,7 @@ if [[ $(sed -n '1p' "$WORK/commands") == "skopeo inspect --authfile $AUTH_FILE d
 grep -Fq "skopeo copy --src-authfile $AUTH_FILE --policy " "$WORK/commands" &&
         pass "root policy copy receives the explicit source auth file" ||
         fail "root policy copy receives the explicit source auth file"
-if ! sed -n '1,2p' "$WORK/commands" | grep -Fq -- '--src-authfile'; then
+if ! sed -n '1,2p' "$WORK/commands" | grep -F -- '--src-authfile' >/dev/null; then
     pass "inspect and Cosign do not receive the root copy auth option"
 else
     fail "inspect and Cosign do not receive the root copy auth option"

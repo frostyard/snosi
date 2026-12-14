@@ -124,7 +124,7 @@ validate_gpt_auto_cryptsetup() (
         return 1
     }
     find "$initrd_root$generator_root/late" -type l \
-        -lname '../systemd-cryptsetup@root.service' -print -quit | grep -q . || {
+        -lname '../systemd-cryptsetup@root.service' -print -quit | grep . >/dev/null || {
         echo "Error: generated root cryptsetup unit has no LUKS device dependency" >&2
         return 1
     }

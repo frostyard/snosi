@@ -98,7 +98,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ssh_port_available() { ! ss -ltn "sport = :$SSH_PORT" | grep -q LISTEN; }
+ssh_port_available() { ! ss -ltn "sport = :$SSH_PORT" | grep LISTEN >/dev/null; }
 start_vm() { # disk firmware-code firmware-vars TPM-socket workdir
     local disk=$1 code=$2 vars=$3 socket=$4 work=$5
     ssh_port_available || { echo "BLOCKED: SSH_PORT=$SSH_PORT is already in use" >&2; return 2; }

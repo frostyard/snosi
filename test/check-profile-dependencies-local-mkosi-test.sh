@@ -60,7 +60,7 @@ EOF
 chmod +x "$scratch/.mkosi/bin/mkosi"
 
 PATH="$scratch/path:$PATH" "$scratch/check-profile-dependencies.sh" \
-    | grep -qx 'Profile builds depend only on base.'
+    | grep -x 'Profile builds depend only on base.' >/dev/null
 
 # Negative case: a profile summary that pulls in a discovered sysext (chatgpt,
 # which is intentionally absent from the old hardcoded list) must be detected
