@@ -167,7 +167,7 @@ validate_credentials() { # mok-key mok-cert pcr-key [pcr-public-key]
         rm -rf "$work"
         return 1
     }
-    openssl pkey -in "$pcr_key" -text -noout 2>/dev/null | grep -q 'Private-Key: (2048 bit' || {
+    openssl pkey -in "$pcr_key" -text -noout 2>/dev/null | grep 'Private-Key: (2048 bit' >/dev/null || {
         echo "Error: PCR key must be RSA-2048" >&2
         rm -rf "$work"
         return 1
@@ -758,8 +758,8 @@ validate_uki() { # rootfs uki kernel initrd pcr-public-key binding-check digest.
     cmp "$initrd" "$work/initrd"
     cmp "$pcr_public" "$work/pcrpkey"
     validate_pcr_signatures "$work/pcrsig" "$work/pcrpkey"
-    objdump -h "$uki" | grep -q '[[:space:]]\.pcrpkey[[:space:]]'
-    objdump -h "$uki" | grep -q '[[:space:]]\.pcrsig[[:space:]]'
+    objdump -h "$uki" | grep '[[:space:]]\.pcrpkey[[:space:]]' >/dev/null
+    objdump -h "$uki" | grep '[[:space:]]\.pcrsig[[:space:]]' >/dev/null
     cmdline=$(tr '\0' ' ' <"$work/cmdline")
     "$binding_check" "$cmdline" "$@" || exit 1
     sbverify --cert "$BOOTC_SECURE_MOK_CERT" "$uki" >/dev/null
@@ -946,8 +946,8 @@ stage_task3_boot_chain() { # mounted-root workdir
     sbsign --key "$BOOTC_SECURE_MOK_KEY" --cert "$BOOTC_SECURE_MOK_CERT" \
         --output "$root/boot/EFI/BOOT/grubx64.efi" "$loader" || return 2
     sbverify --cert "$BOOTC_SECURE_MOK_CERT" "$root/boot/EFI/BOOT/grubx64.efi" >/dev/null
-    sbverify --list "$root/boot/EFI/BOOT/BOOTX64.EFI" | grep -q 'Microsoft Corporation UEFI CA'
-    sbverify --list "$root/boot/EFI/BOOT/mmx64.efi" | grep -q 'Debian Secure Boot'
+    sbverify --list "$root/boot/EFI/BOOT/BOOTX64.EFI" | grep 'Microsoft Corporation UEFI CA' >/dev/null
+    sbverify --list "$root/boot/EFI/BOOT/mmx64.efi" | grep 'Debian Secure Boot' >/dev/null
     [[ ! -e "$root/boot/EFI/BOOT/fbx64.efi" ]] || {
         echo "BLOCKED: fbx64.efi is unsafe beside the removable-media shim" >&2
         return 2
@@ -1152,7 +1152,7 @@ run_task3_live_proof() {
     }
 
     secure_vm_enroll_mok "$work/OVMF_VARS.fd" "$BOOTC_SECURE_MOK_CERT"
-    virt-fw-vars -i "$work/OVMF_VARS.fd" -p | grep -q MokList ||
+    virt-fw-vars -i "$work/OVMF_VARS.fd" -p | grep MokList >/dev/null ||
         task3_blocked "MOK enrollment is missing from the firmware variables" "$work/OVMF_VARS.fd" || return 2
 
     # Control: with the MOK enrolled, shim must start the same loader, so the

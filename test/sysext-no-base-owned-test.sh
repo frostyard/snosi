@@ -189,7 +189,7 @@ wired=0
 for config in "${configs[@]}"; do
     grep -Eq '^[[:space:]]*Overlay[[:space:]]*=[[:space:]]*yes' "$root/$config" || continue
     if grep -E '^[[:space:]]*FinalizeScripts=' "$root/$config" |
-        grep -Fq '%D/shared/sysext/finalize/sysext-no-base-owned.sh'; then
+        grep -F '%D/shared/sysext/finalize/sysext-no-base-owned.sh' >/dev/null; then
         wired=$((wired + 1))
     else
         fail "${config%/mkosi.conf} wires sysext-no-base-owned.sh"

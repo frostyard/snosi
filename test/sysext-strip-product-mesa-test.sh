@@ -313,14 +313,14 @@ else
 fi
 d=$(make_premise_root no-forky)
 sed -i '\#shared/kernel/backports/forky.conf#d' "$d/shared/kernel/backports/mkosi.conf"
-if premise_errors "$d" snow | grep -q 'does not include shared/kernel/backports/forky.conf'; then
+if premise_errors "$d" snow | grep 'does not include shared/kernel/backports/forky.conf' >/dev/null; then
     ok "premise fixture: a fragment that drops its forky include is reported"
 else
     fail "premise fixture: a fragment that drops its forky include is reported" "$(premise_errors "$d" snow)"
 fi
 d=$(make_premise_root no-vulkan)
 sed -i '/mesa-vulkan-drivers/d' "$d/shared/kernel/backports/trixie.conf"
-if premise_errors "$d" snow | grep -q 'trixie.conf does not list mesa-vulkan-drivers'; then
+if premise_errors "$d" snow | grep 'trixie.conf does not list mesa-vulkan-drivers' >/dev/null; then
     ok "premise fixture: a suite file without mesa-vulkan-drivers is reported"
 else
     fail "premise fixture: a suite file without mesa-vulkan-drivers is reported" "$(premise_errors "$d" snow)"

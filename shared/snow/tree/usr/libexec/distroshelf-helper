@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-if ! flatpak list --system --columns=application | grep -q '^com\.ranfdev\.DistroShelf$'; then
+if ! flatpak list --system --columns=application | grep '^com\.ranfdev\.DistroShelf$' >/dev/null; then
     flatpak install --system -y com.ranfdev.DistroShelf
 fi
 

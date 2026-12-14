@@ -561,7 +561,7 @@ adr_case() { # description problem-the-check-must-name; fixture in $tmp/adr
         fail "ADR records self-check: $description gives the wrong problem: $out"
     fi
 }
-adr_fixture() { rm -rf "$tmp/adr"; mkdir -p "$tmp/adr"; cp -r "$root/docs/adr" "$root/docs/README.md" "$tmp/adr/"; }
+adr_fixture() { rm -rf "$tmp/adr"; mkdir -p "$tmp/adr"; cp -R "$root/docs/adr" "$root/docs/README.md" "$tmp/adr/"; }
 adr_fixture; rm "$tmp/adr/adr/0028-first-login-runs-chairlift-first-run.md"
 adr_case "a missing ADR-0028" "ADR-0028 is missing"
 adr_fixture; sed -i 's/^- \*\*Status:\*\* Accepted;.*/- **Status:** Accepted/' "$tmp/adr/adr/0028-first-login-runs-chairlift-first-run.md"

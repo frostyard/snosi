@@ -146,7 +146,7 @@ check_root_dependencies() { # root
         collecting && /^[[:space:]]/ { print; next }
         collecting { exit }
     ' "$1/mkosi.conf")
-    if printf '%s\n' "$deps" | grep -Eq '(^|[[:space:]])himmelblau([[:space:]]|$)'; then
+    if printf '%s\n' "$deps" | grep -E '(^|[[:space:]])himmelblau([[:space:]]|$)' >/dev/null; then
         fail "root mkosi.conf Dependencies= still lists himmelblau"
         return 1
     fi

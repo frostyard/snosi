@@ -47,7 +47,7 @@ done
 updex_preset="$root/mkosi.images/base/mkosi.extra/usr/lib/systemd/system-preset/05-updex.preset"
 grep -Fqx 'enable updex-update.timer' "$updex_preset"
 if sed 's/#.*//' "$root/shared/outformat/image/finalize/mkosi.finalize.chroot" |
-    grep -Fq 'updex-update.timer'; then
+    grep -F 'updex-update.timer' >/dev/null; then
     echo "image finalize must not mask updex-update.timer" >&2
     exit 1
 fi
@@ -175,7 +175,7 @@ grep -Fq 'FinalizeScripts=%D/shared/bootc-secure/finalize/disable-nvpcr.chroot' 
 # systemd-tpm2-setup alone, and that prose must not trip the guard against
 # touching it. (A grep that matches its own documentation is a recurring shape
 # in this repo; it already caught the ssh_private_key check once.)
-if sed 's/#.*//' "$nvpcr_finalize" | grep -Fq 'systemd-tpm2-setup'; then
+if sed 's/#.*//' "$nvpcr_finalize" | grep -F 'systemd-tpm2-setup' >/dev/null; then
     echo "disable-nvpcr must not touch systemd-tpm2-setup; SRK setup is required" >&2
     exit 1
 fi
@@ -751,7 +751,7 @@ for consumer in "$root/test/bootc-secure-install-test.sh" \
     # Comments are stripped first; the install harness prints
     # PROFILE=floe|snow|snowfield in a usage message, which has no parentheses
     # and must stay.
-    if sed 's/#.*//' "$consumer" | grep -Eq '\(floe\|snow|frostyard/\('; then
+    if sed 's/#.*//' "$consumer" | grep -E '\(floe\|snow|frostyard/\(' >/dev/null; then
         echo "${consumer#"$root/"} carries a product alternation; use the shared validators" >&2
         sed 's/#.*//' "$consumer" | grep -nE '\(floe\|snow|frostyard/\(' >&2
         exit 1
@@ -770,7 +770,7 @@ done
 for harness in "$root/test/bootc-secure-install-test.sh" \
                "$root/test/bootc-secure-update-test.sh" \
                "$lib"; do
-    if sed 's/#.*//' "$harness" | grep -Eq '(vm_ssh|scp)[^#]*/boot/'; then
+    if sed 's/#.*//' "$harness" | grep -E '(vm_ssh|scp)[^#]*/boot/' >/dev/null; then
         echo "${harness##*/} reaches into /boot in a guest command; use esp_cat" >&2
         sed 's/#.*//' "$harness" | grep -nE '(vm_ssh|scp)[^#]*/boot/' >&2
         exit 1

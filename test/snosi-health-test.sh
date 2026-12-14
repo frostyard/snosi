@@ -233,7 +233,7 @@ shift_times() {
 
 setup_fixture() {
     rm -rf "$FIX" "$HROOT"
-    cp -r "$FIXTURES/base" "$FIX"
+    cp -R "$FIXTURES/base" "$FIX"
     for f in unit-journal.json cryptsetup.json kernel.json events.json; do
         shift_times "$FIX/$f"
     done

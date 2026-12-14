@@ -65,7 +65,7 @@ else
     fail "missioncenter-helper execs /usr/bin/gnome-system-monitor"
 fi
 
-if grep -v '^[[:space:]]*#' "$helper" | grep -q 'flatpak'; then
+if grep -v '^[[:space:]]*#' "$helper" | grep 'flatpak' >/dev/null; then
     fail "missioncenter-helper does not call flatpak"
 else
     pass "missioncenter-helper does not call flatpak"

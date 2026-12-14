@@ -71,7 +71,7 @@ for payload in $payload_dirs; do
             continue
         fi
 
-        if packages_in "${confs[@]}" | grep -qx "$pkg"; then
+        if packages_in "${confs[@]}" | grep -x "$pkg" >/dev/null; then
             ok "$conf selects wifi.backend=$backend and $pkg is installed (${confs[*]})"
         else
             not_ok "$conf selects wifi.backend=$backend but $pkg is not in ${confs[*]}"
@@ -88,7 +88,7 @@ else
 fi
 
 # Guard the mapping table itself: wpasupplicant is the backend base installs.
-if packages_in mkosi.images/base/mkosi.conf | grep -qx wpasupplicant; then
+if packages_in mkosi.images/base/mkosi.conf | grep -x wpasupplicant >/dev/null; then
     ok "base installs wpasupplicant (NetworkManager's default backend)"
 else
     not_ok "base installs wpasupplicant (NetworkManager's default backend)"

@@ -54,7 +54,7 @@ cryptsetup status "$mapper" >/dev/null 2>&1 && {
     echo "FAIL: mapper remains active" >&2
     exit 1
 }
-losetup --list --noheadings --output NAME | grep -Fxq "$loop" && {
+losetup --list --noheadings --output NAME | grep -Fx "$loop" >/dev/null && {
     echo "FAIL: loop device remains attached" >&2
     exit 1
 }

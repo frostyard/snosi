@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-if ! flatpak list --system --columns=application | grep -q '^io\.github\.kolunmi\.Bazaar$'; then
+if ! flatpak list --system --columns=application | grep '^io\.github\.kolunmi\.Bazaar$' >/dev/null; then
     flatpak install --system -y io.github.kolunmi.Bazaar
 fi
 

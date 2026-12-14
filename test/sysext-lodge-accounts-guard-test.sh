@@ -325,7 +325,7 @@ for name in $SUITE; do
     config="$root/mkosi.images/$name/mkosi.conf"
     test_number=$((test_number + 1))
     if grep -E '^[[:space:]]*FinalizeScripts=' "$config" |
-        grep -Fq 'sysext-lodge-accounts-guard.sh'; then
+        grep -F 'sysext-lodge-accounts-guard.sh' >/dev/null; then
         printf 'ok %d - %s wires sysext-lodge-accounts-guard.sh\n' "$test_number" "$name"
     else
         printf 'not ok %d - %s does not wire sysext-lodge-accounts-guard.sh in FinalizeScripts=\n' \

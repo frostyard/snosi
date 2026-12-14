@@ -286,7 +286,7 @@ requests() { wc -l <"$SRV/requests.jsonl" | tr -d ' '; }
 reset_requests() { : >"$SRV/requests.jsonl"; }
 # The log holds each body as an escaped JSON string, so a search looks at the
 # decoded body, not at the log line.
-requests_have() { jq -r '.body' "$SRV/requests.jsonl" | grep -qF -- "$1"; }
+requests_have() { jq -r '.body' "$SRV/requests.jsonl" | grep -F -- "$1" >/dev/null; }
 count_bodies() { jq -r '.body' "$SRV/requests.jsonl" | grep -cF -- '"kind":"count"' || true; }
 bodies() { jq -r '.body' "$SRV/requests.jsonl"; }
 
