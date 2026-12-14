@@ -65,9 +65,9 @@
     "version": "0.20.3"
   },
   "notesd": {
-    "url": "https://github.com/frostyard/frostnotes/releases/download/v0.9.0/frostyard-notesd_0.9.0_amd64.deb",
-    "sha256": "20ccddf20c81e81109d2561e0652fa67579036ba2e4b6c95da41d4d35eeab988",
-    "version": "0.9.0",
+    "url": "https://github.com/frostyard/frostnotes/releases/download/v0.10.0/frostyard-notesd_0.10.0_amd64.deb",
+    "sha256": "dfb0289c46c544f188fc7bd22021f453d5db40dbe8533a42a6093cf0e0c63ec4",
+    "version": "0.10.0",
     "attestation": {
       "repository": "frostyard/frostnotes",
       "signer_workflow": ".github/workflows/release.yml"
@@ -83,18 +83,18 @@
     }
   },
   "lodge": {
-    "url": "https://github.com/frostyard/lodge/releases/download/v0.7.1/frostyard-lodge_0.7.1_amd64.deb",
-    "sha256": "81c2c033219b07f0ec2ad94a6ffc9e2cf831c85c299a854b9a7789c09a86b923",
-    "version": "0.7.1",
+    "url": "https://github.com/frostyard/lodge/releases/download/v0.7.2/frostyard-lodge_0.7.2_amd64.deb",
+    "sha256": "c437800e876b0ffb0b7bb30d3adf684e165e4aa300da504553082a915a6042e3",
+    "version": "0.7.2",
     "attestation": {
       "repository": "frostyard/lodge",
       "signer_workflow": ".github/workflows/release.yml"
     }
   },
   "porterd": {
-    "url": "https://github.com/frostyard/porter/releases/download/v0.4.1/frostyard-porterd_0.4.1_amd64.deb",
-    "sha256": "c854a8268e7b90b21c8aebdeff2ae23cb7f91ff729dded14320d2c8da2b43193",
-    "version": "0.4.1",
+    "url": "https://github.com/frostyard/porter/releases/download/v0.4.2/frostyard-porterd_0.4.2_amd64.deb",
+    "sha256": "e9f5f9eb9b30262295adc69ebd5457da696541fbd16643c8934c0ca925e510b2",
+    "version": "0.4.2",
     "attestation": {
       "repository": "frostyard/porter",
       "signer_workflow": ".github/workflows/release.yml"
