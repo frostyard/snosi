@@ -119,6 +119,28 @@ and a maintainer clears it by dispatching the workflow with
 `retention_max_delete`. Every other R2 object stays under ADR-0018's
 exact-object gate.
 
+### Recovering a published installer ISO
+
+An ISO lives at its signed index and its version URL; changing the Firn APT
+pins in `shared/firn-installer/mkosi.conf` moves neither. `promote-iso`
+replaces the live index only with a candidate that passed
+`shared/native-ab/publish/verify-remote.sh`, the serial smoke boot and all 4
+boot-entry legs, so a bad ISO stays live until a replacement ISO builds,
+passes and promotes. To recover, revert the complete paired Firn pin change in
+a reviewed pull request: the pins in `shared/firn-installer/mkosi.conf`, the
+matching checks in `test/firn-installer-iso-test.sh` and the testing contract
+in `docs/design/testing.md`, because a pins-only revert fails the static gate.
+The merge starts `build-installer-iso.yml`, which builds a new ISO under a
+fresh `version=$(date -u +%Y%m%d%H%M%S)`, uploads it as a candidate, and
+replaces the live index only after those checks pass. It then verifies the
+served index with `verify-published-index.sh` and the stable URL with
+`verify-installer-redirect.sh`. The bad ISO stays in the bucket and usable by
+its version URL until `retention.sh` prunes it (ADR-0036 keeps the live ISO
+and the two before it), and `shared/native-ab/publish/` has no withdraw step.
+The same merge also starts `build-images.yml`, which rebuilds and publishes
+the 4 bootc OCI products; those products do not take the Firn installer pins,
+so the image rebuild is trigger cost, not a second change.
+
 The public-origin HTTP checks retry transient transport failures. Three of
 the last 60 runs of this workflow failed with `curl: (56) Recv failure:
 Connection reset by peer` in the middle of a full GET of the ISO candidate,

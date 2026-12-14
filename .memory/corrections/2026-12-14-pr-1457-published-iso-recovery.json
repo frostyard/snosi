@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "docs/design/ci-cd.md",
+  "correction": "Changing the Firn APT pin does not withdraw the installer ISO that is live: the signed index and the stable redirect move only when promote-iso runs on a candidate that passed verify-remote.sh, the serial smoke boot and all 4 boot-entry legs. Recover by reverting the pin or fixing the fault in a reviewed PR, whose merge builds a new timestamp-versioned ISO and promotes it only after those checks pass, then verifies the served index and the redirect.",
+  "evidence": "frostyard/snosi#1457 review; .github/workflows/build-installer-iso.yml:79-81 (version), :139 (candidate upload), :218-265 (smoke boot and 4 legs from test/firn-installer-ui-boot-test.sh:294-337), :272-379 (promote, verify-published-index.sh, verify-installer-redirect.sh); shared/native-ab/publish/ has no withdraw.sh",
+  "promoted_to": "docs/design/ci-cd.md"
+}
