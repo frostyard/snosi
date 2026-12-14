@@ -909,6 +909,11 @@ task3_start_recovery_pump() { # QMP socket log recovery-key-file
     TASK3_CONSOLE_PUMP_PID=$!
 }
 
+task3_blocked() { # reason observed; always fails
+    printf 'BLOCKED: %s\n%s\n' "$1" "$2" >&2
+    return 1
+}
+
 task3_refusing_stage() { # suite
     # What the installed chain stops at before MOK enrollment. Trixie installs
     # an unsigned loader, so shim refuses it. Forky installs the Debian-signed
@@ -1057,27 +1062,36 @@ run_task3_live_proof() {
     TASK3_CONSOLE_PUMP_PID=""
     grep -Fxq '[task3: typed recovery passphrase]' "$work/display.log" || return 2
 
-    sb="$(vm_ssh 'mokutil --sb-state')"; [[ "$sb" == *'SecureBoot enabled'* ]] || return 2
+    sb="$(vm_ssh 'mokutil --sb-state')"
+    [[ "$sb" == *'SecureBoot enabled'* ]] || task3_blocked "Secure Boot is not enabled" "$sb" || return 2
     if ! task3_assert_esp "/EFI/Linux/bootc/bootc_composefs-${TASK2_FINAL_DIGEST}.efi" >"$work/esp-status.log" 2>&1; then
         cat "$work/esp-status.log" >&2
         echo "BLOCKED: temporary read-only ESP assertion failed" >&2
         return 2
     fi
-    lockdown="$(vm_ssh 'cat /sys/kernel/security/lockdown')"; grep -Eq '\[(integrity|confidentiality)\]' <<<"$lockdown" || return 2
-    cmdline="$(vm_ssh 'cat /proc/cmdline')"; validate_task2_ukify_cmdline "$cmdline" "$TASK2_FINAL_DIGEST" || return 2
-    failed="$(vm_ssh 'systemctl --failed --no-legend')"; [[ -z "$failed" ]] || return 2
+    lockdown="$(vm_ssh 'cat /sys/kernel/security/lockdown')"
+    grep -Eq '\[(integrity|confidentiality)\]' <<<"$lockdown" ||
+        task3_blocked "kernel lockdown is off" "$lockdown" || return 2
+    cmdline="$(vm_ssh 'cat /proc/cmdline')"
+    validate_task2_ukify_cmdline "$cmdline" "$TASK2_FINAL_DIGEST" ||
+        task3_blocked "unexpected kernel command line" "$cmdline" || return 2
+    failed="$(vm_ssh 'systemctl --failed --no-legend')"
+    [[ -z "$failed" ]] || task3_blocked "failed units after the first boot" "$failed
+$(vm_ssh 'for u in $(systemctl --failed --plain --no-legend | cut -d" " -f1); do journalctl -b -u "$u" --no-pager | tail -n 25; done')" || return 2
     var_device="$(vm_ssh "lsblk -J -o PATH,FSTYPE | jq -er '.. | objects | select(.fstype? == \"crypto_LUKS\") | .path'" || true)"
     scp "${SSH_OPTS[@]}" -P "$SSH_PORT" -i "$SSH_KEY" "$PCR_PUBLIC" root@localhost:/run/task3-pcr.pub
     task3_copy_recovery_key <"$recovery"
     vm_ssh "systemd-cryptenroll --unlock-key-file=/run/task3-recovery.key --tpm2-device=auto --tpm2-pcrs= --tpm2-pcrlock= --tpm2-public-key=/run/task3-pcr.pub --tpm2-public-key-pcrs=11 '$var_device'"
     token="$(vm_ssh "cryptsetup luksDump --dump-json-metadata '$var_device'")"
-    validate_task3_tpm_token_policy <<<"$token" || return 2
+    validate_task3_tpm_token_policy <<<"$token" ||
+        task3_blocked "unexpected TPM2 token policy" "$token" || return 2
     task3_remove_enrollment_credentials || true
     boot_id="$(vm_ssh 'cat /proc/sys/kernel/random/boot_id')"
     vm_ssh systemctl reboot || true
     task3_wait_for_new_boot "$boot_id" || { echo "BLOCKED: TPM-enrolled reboot required recovery input" >&2; return 2; }
     vm_ssh "cryptsetup open --test-passphrase --key-file=- '$var_device'" <"$recovery" || recovery_rc=$?
-    [[ $recovery_rc -eq 0 ]] || return 2
+    [[ $recovery_rc -eq 0 ]] ||
+        task3_blocked "the recovery key no longer unlocks the root" "cryptsetup exit $recovery_rc" || return 2
     echo "PASS: shim/MOK Secure Boot chain, signed PCR 11 LUKS unlock, unattended reboot, and recovery unlock verified"
 }
 
