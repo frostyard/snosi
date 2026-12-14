@@ -246,18 +246,38 @@ fs-verity stays optional.
   was found in snosi or Firn), and replaces a tmpfiles drop-in with
   `bootc-early-tmpfiles.service`, which started on the booted trixie image.
   libostree stays at 2026.7.
-- Not shown: the full Task 1-3 rootfs proof and the Task 5 artifact and
-  negative tests that Mandatory revalidation (below) requires, secure assembly
-  of this pair on either suite (MOK and PCR signing, Secure Boot, TPM and
-  LUKS), Snow, Snowfield and Sundog, real hardware, and an update or rollback
-  on forky.
+- Not shown by the checks above or the revalidation below: assembly in the
+  publication workflows with the release keys, Snow, Snowfield and Sundog,
+  real hardware, an update or rollback through the secure chain, and any update
+  or rollback on forky.
 
-**Secure revalidation (1.17.5):** not done yet. As for 1.17.4 (below), no
-pre-merge build can run it, because secure-build runs only on `main`. On
-trixie, the first main `build-images.yml` run after the pin is that
-revalidation; `Validate locally assembled secure artifact` runs before
-`Push immutable version tag`, so a failure publishes nothing for that
-product. On forky, the next `forky-publish.yml` dispatch of each product is.
+**Secure revalidation (1.17.5), 2026-12-14:** the Mandatory revalidation
+(below) passed on Floe rootfs of trixie and forky built with exactly this
+pair, with throwaway MOK and PCR keys, in a QEMU VM with a software TPM.
+
+- Task 1-3 rootfs proof, both suites: the fixtures, the sealed UKI composefs
+  binding with a Buildah round-trip, the two-pass OCI UKI on an encrypted DPS
+  root with a Type #2-only boot layout, and the shim/MOK Secure Boot chain with
+  signed PCR 11 LUKS unlock, unattended reboot and recovery unlock. The boot
+  with an unenrolled MOK was refused: shim refused the loader on trixie; on
+  forky systemd-boot ran and its load of the UKI failed with a security
+  violation.
+- Task 5, both suites: the live artifact test with
+  `SNOSI_REQUIRE_GPT_AUTO_VALIDATION=1`, its fixtures, the negative fixtures
+  and the NvPCR negative fixtures. The forky initramfs was unpacked with the
+  `lsinitrd` of dracut 113.
+- Digest format: on both suites the production storage digest (which
+  `assemble-uki.sh` seals into `composefs=?`) equals the explicit EROFS V1
+  digest and differs from V2. `bootc container ukify` puts the V2 digest in
+  that argument, so the Task 1 gate compares V2, and Tasks 2 and 3 boot the V1
+  digest as production does. The v1.17.5 initramfs looks the image up by the
+  hex digest in either case [source read].
+
+Publication is a separate check, because secure-build runs only on `main`. On
+trixie, `Validate locally assembled secure artifact` in the first main
+`build-images.yml` run after the pin runs before `Push immutable version tag`,
+so a failure publishes nothing for that product. On forky, the next
+`forky-publish.yml` dispatch of each product is that check.
 
 ### Pair evidence: 1.17.4 / 2026.7 (2026-11-22)
 

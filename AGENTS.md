@@ -221,10 +221,12 @@ that pair ran `bootc --version`, `bootc container --help` and the hidden
 (help unchanged from 1.17.4), and the old and new pairs of both suites gave
 the same composefs digest for one fixed tree.
 `shared/packages/bootc/finalize/bootc-pair.chroot` repeats the version,
-hidden-command and libostree-floor checks in every OCI build. Secure assembly
-of this pair is not yet shown: on trixie it runs first in the main
-`build-images.yml` run that follows the pin, on forky at the next
-forky-publish dispatch of each product. bootc 1.17.4 and later copy
+hidden-command and libostree-floor checks in every OCI build. On 2026-12-14
+the Task 1-3 rootfs proof and the Task 5 artifact and negative tests passed on
+Floe of both suites with throwaway keys. Published assembly with the release
+keys is not yet shown: on trixie it runs first in the main `build-images.yml`
+run that follows the pin, on forky at the next forky-publish dispatch of each
+product. bootc 1.17.4 and later copy
 `/usr/lib/bootc/install/systemd-boot/loader.conf` at install instead of
 writing `timeout 5`, so `shared/bootc-secure/tree` ships it for both suites.
 bootc 1.17.3 and later stage global UKI addons with an update and swap them
