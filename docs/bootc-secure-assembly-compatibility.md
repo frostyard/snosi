@@ -253,7 +253,8 @@ fs-verity stays optional.
 
 **Secure revalidation (1.17.5), 2026-12-14:** the Mandatory revalidation
 (below) passed on Floe rootfs of trixie and forky built with exactly this
-pair, with throwaway MOK and PCR keys, in a QEMU VM with a software TPM.
+pair, with throwaway MOK and PCR keys, in a QEMU VM with a software TPM. Tasks
+1 to 3 used the tests of `frostyard/snosi#1462` at revision `e342652b`.
 
 - Task 1-3 rootfs proof, both suites: the fixtures, the sealed UKI composefs
   binding with a Buildah round-trip, the two-pass OCI UKI on an encrypted DPS
@@ -263,17 +264,19 @@ pair, with throwaway MOK and PCR keys, in a QEMU VM with a software TPM.
   forky systemd-boot ran and its load of the UKI failed with a security
   violation. Forky differs because its installed systemd-boot also carries a
   Debian signature. A second pre-enrollment boot, on both suites, gave shim a
-  loader signed by the throwaway MOK alone, and shim refused it.
+  loader signed by the throwaway MOK alone, and shim refused it; after MOK
+  enrollment, shim started that same loader.
 - Task 5, both suites: the live artifact test with
   `SNOSI_REQUIRE_GPT_AUTO_VALIDATION=1`, its fixtures, the negative fixtures
   and the NvPCR negative fixtures. The forky initramfs was unpacked with the
   `lsinitrd` of dracut 113.
 - Digest format: on both suites the production storage digest (which
   `assemble-uki.sh` seals into `composefs=?`) equals the explicit EROFS V1
-  digest and differs from V2. `bootc container ukify` puts the V2 digest in
-  that argument, so the Task 1 gate compares V2, and Tasks 2 and 3 boot the V1
-  digest as production does. The v1.17.5 initramfs looks the image up by the
-  hex digest in either case [source read].
+  digest and differs from V2. `bootc container ukify` seals both, the V1 digest
+  as `composefs.digest=?v1-sha512-12:`, which the initramfs tries first, and the
+  V2 digest as `composefs=?`, so the Task 1 gate compares both. Tasks 2 and 3
+  boot the V1 digest in `composefs=?` as production does. The v1.17.5 initramfs
+  looks the image up by the hex digest in either case [source read].
 
 Publication is a separate check, because secure-build runs only on `main`. On
 trixie, `Validate locally assembled secure artifact` in the first main
