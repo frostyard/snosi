@@ -261,7 +261,9 @@ pair, with throwaway MOK and PCR keys, in a QEMU VM with a software TPM.
   signed PCR 11 LUKS unlock, unattended reboot and recovery unlock. The boot
   with an unenrolled MOK was refused: shim refused the loader on trixie; on
   forky systemd-boot ran and its load of the UKI failed with a security
-  violation.
+  violation. Forky differs because its installed systemd-boot also carries a
+  Debian signature. A second pre-enrollment boot, on both suites, gave shim a
+  loader signed by the throwaway MOK alone, and shim refused it.
 - Task 5, both suites: the live artifact test with
   `SNOSI_REQUIRE_GPT_AUTO_VALIDATION=1`, its fixtures, the negative fixtures
   and the NvPCR negative fixtures. The forky initramfs was unpacked with the
