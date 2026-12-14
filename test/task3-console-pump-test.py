@@ -44,6 +44,15 @@ class ConsoleTest(unittest.TestCase):
         self.assertEqual(log.count("[task3: typed recovery passphrase]"), 1)
         self.assertNotIn("fixture-recovery", log)
 
+    def test_kernel_progress_can_interrupt_the_prompt(self):
+        prompt = (
+            "Please [10.999098] ata4: SATA link down (SStatus 0 SControl 300) "
+            "enter passphrase for disk root: (press TAB for no echo)"
+        )
+        monitor = ScreenSequence([prompt, prompt])
+        self.observe(monitor, "fixture-recovery")
+        self.assertEqual(monitor.keys, ["fixture-recovery"])
+
     def test_other_disks_and_generic_prompts_do_not_get_the_key(self):
         monitor = ScreenSequence([
             "Please enter passphrase for disk home:",

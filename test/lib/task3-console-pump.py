@@ -9,7 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-RECOVERY_PROMPT = re.compile(r"Please enter passphrase for disk ['\"]?root['\"]?:")
+# Kernel progress can print between words of the console password prompt.
+RECOVERY_PROMPT = re.compile(r"\bPlease\b.{0,160}?\benter passphrase for disk ['\"]?root['\"]?:")
 BOOTED = re.compile(r"Linux version \d|systemd-cryptsetup@root|Please enter passphrase for disk|\blogin:")
 
 
