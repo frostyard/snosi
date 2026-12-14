@@ -10,11 +10,11 @@ tree="$root/shared/bootc-secure/tree"
 package_manager="$root/shared/bootc-secure/package-manager"
 artifact_validator="$root/test/bootc-secure-artifact-test.sh"
 
-# bootc 1.17.4 (upstream commit cbd34248659c3c95de03032de3d2c5f6a1f92e1b,
-# "sd-boot: Pick loader.conf from the image") copies this image file after
-# `bootctl install` and no longer writes `timeout 5`. Without the file the
-# systemd-boot menu is hidden. Both suites pin 1.17.4, so the shared tree
-# ships it once.
+# Since bootc 1.17.4 (upstream commit cbd34248659c3c95de03032de3d2c5f6a1f92e1b,
+# "sd-boot: Pick loader.conf from the image"), bootc copies this image file
+# after `bootctl install` and no longer writes `timeout 5`. Without the file
+# the systemd-boot menu is hidden. Both suites pin a later build, so the shared
+# tree ships it once.
 loader_conf_path=usr/lib/bootc/install/systemd-boot/loader.conf
 shared_loader_conf="$tree/$loader_conf_path"
 forky_loader_conf="$root/shared/bootc-secure/suite/forky/tree/$loader_conf_path"
@@ -383,7 +383,7 @@ grep -Fq '/usr/lib/snosi/esp.sh' "$reconciler"
 # keeps one validated Frostyard bootc/libostree package pair under its signed
 # contract: a floating entry lets an APT index advance change the package
 # without review. Each suite pins its pair in its own fragment (ADR-0037).
-# Both suites pin 1.17.4/2026.7 (build 202611180102). Trixie pins its pair
+# Both suites pin 1.17.5/2026.7 (build 202611241429). Trixie pins its pair
 # in shared/packages/bootc/trixie.conf, with the contract in
 # shared/bootc-secure/tree. Forky pins its pair in
 # shared/packages/bootc/forky.conf, with its own contract copy in
@@ -395,9 +395,11 @@ grep -Fq '/usr/lib/snosi/esp.sh' "$reconciler"
 # 1.17.1/2026.5 pair (runs 40315411491 and 40370164077, lab run
 # run-snow-bootc-lifecycle-l6596) is history too. The 1.17.3/2026.6 pair
 # carries ostree 2026.6's ostree#3681 static-delta Flatpak fix, and main run
-# 41939252558 was its secure revalidation. That trixie 1.17.3/2026.6 pair
-# and the forky 1.17.4/2026.6 pair are history too. Revalidate the complete
-# pair of a suite whenever either package of that suite changes.
+# 41939252558 was its secure revalidation. That trixie 1.17.3/2026.6 pair,
+# the forky 1.17.4/2026.6 pair and the 1.17.4/2026.7 pair of both suites
+# (build 202611180102, trixie main run 45111303366) are history too.
+# Revalidate the complete pair of a suite whenever either package of that
+# suite changes.
 #
 # These checks enforce selector values and agreement with
 # assembly.bootc_version only; they cannot show that revalidation happened.
@@ -405,10 +407,10 @@ bootc_packages="$root/shared/packages/bootc/mkosi.conf"
 bootc_trixie="$root/shared/packages/bootc/trixie.conf"
 bootc_forky="$root/shared/packages/bootc/forky.conf"
 forky_contract="$root/shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json"
-trixie_bootc_pin=1.17.4-frostyard202611180102~deb13
-trixie_libostree_pin=2026.7-frostyard202611180102~deb13
-forky_bootc_pin=1.17.4-frostyard202611180102~deb14
-forky_libostree_pin=2026.7-frostyard202611180102~deb14
+trixie_bootc_pin=1.17.5-frostyard202611241429~deb13
+trixie_libostree_pin=2026.7-frostyard202611241429~deb13
+forky_bootc_pin=1.17.5-frostyard202611241429~deb14
+forky_libostree_pin=2026.7-frostyard202611241429~deb14
 
 bootc_package_entries() { # mkosi-conf
     # Entries of the fragment's Packages= list, one per line. Indented comments
@@ -586,7 +588,7 @@ if check_shared_bootc_fragment "$pin_fixture" 2>/dev/null; then
     echo "a libgpgme entry in the shared bootc fragment was accepted" >&2
     exit 1
 fi
-sed 's/^Packages=bubblewrap$/Packages=bootc=1.17.4-frostyard202611180102~deb13\n          bubblewrap/' \
+sed 's/^Packages=bubblewrap$/Packages=bootc=1.17.5-frostyard202611241429~deb13\n          bubblewrap/' \
     "$bootc_packages" >"$pin_fixture"
 if check_shared_bootc_fragment "$pin_fixture" 2>/dev/null; then
     echo "a bootc pin in the shared bootc fragment was accepted" >&2
@@ -602,7 +604,7 @@ if check_contract_twin "$contract" "$pin_fixture" 2>/dev/null; then
     echo "a forky contract that drifts from the trixie contract was accepted" >&2
     exit 1
 fi
-jq '.installer.minimum_versions.bootc = "1.17.3"' "$forky_contract" >"$pin_fixture"
+jq '.installer.minimum_versions.bootc = "1.17.4"' "$forky_contract" >"$pin_fixture"
 if snosi_bootc_secure_load_compatibility "$pin_fixture" 2>/dev/null; then
     echo "an inconsistent forky contract was accepted" >&2
     exit 1
@@ -674,12 +676,12 @@ if run_pair_guard "$contract_bootc" 2026.5-frostyard202610252315~deb13 1 >/dev/n
 fi
 # The forky image ships the forky contract: the forky bootc passes against it,
 # and the trixie bootc does not.
-run_pair_guard 1.17.4 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null || {
+run_pair_guard 1.17.5 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null || {
     echo "bootc-pair rejected the pinned forky pair with the forky contract" >&2
     exit 1
 }
-if run_pair_guard 1.17.3 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null 2>&1; then
-    echo "bootc-pair accepted bootc 1.17.3 with the forky contract" >&2
+if run_pair_guard 1.17.4 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null 2>&1; then
+    echo "bootc-pair accepted bootc 1.17.4 with the forky contract" >&2
     exit 1
 fi
 

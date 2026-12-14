@@ -195,7 +195,7 @@ when the forky fragments are cut out. The suite-specific content today:
 
 | Content | Trixie | Forky |
 | --- | --- | --- |
-| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.4 / 2026.7 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.4 / 2026.7 `~deb14`, `libgpgme45` |
+| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.5 / 2026.7 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.5 / 2026.7 `~deb14`, `libgpgme45` |
 | Secure assembly contract (`/usr/lib/snosi/bootc-secure.json`) | `shared/bootc-secure/tree` | `shared/bootc-secure/suite/forky/tree`, added after the shared tree by `shared/bootc-secure/forky.conf` |
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
 | dracut TPM module list (`20-tpm-luks.conf`) | `systemd-pcrphase` (dracut 106) | `systemd-pcrextend` (dracut 112), in `shared/suite/forky/{base,floe,snow}-tree` |
@@ -211,7 +211,7 @@ when the forky fragments are cut out. The suite-specific content today:
 
 `shared/bootc-secure/tree` ships
 `/usr/lib/bootc/install/systemd-boot/loader.conf` (`timeout 5`) for both
-suites, which bootc 1.17.4 copies to the ESP at install.
+suites, which bootc 1.17.4 and later copy to the ESP at install.
 
 `test/bootc-secure-static-test.sh` requires the forky contract to equal the
 trixie contract except the three bootc version fields.
