@@ -109,23 +109,23 @@ profile. `shared/packages/bootc/mkosi.conf` includes the two suite fragments,
 and the fragment of the build's suite applies (ADR-0037). The shared fragment
 holds no bootc, libostree-1-1 or libgpgme entry.
 
-Both suites pin bootc 1.17.4 / libostree 2026.7 from the
-[frostyard/bootc-debian release `bootc-1.17.4-ostree-2026.7-202611180102`](https://github.com/frostyard/bootc-debian/releases/tag/bootc-1.17.4-ostree-2026.7-202611180102)
-(source `ea7c3c22d445b80dd692e001fd8e5d84854a9d0d`), each its own
+Both suites pin bootc 1.17.5 / libostree 2026.7 from the
+[frostyard/bootc-debian release `bootc-1.17.5-ostree-2026.7-202611241429`](https://github.com/frostyard/bootc-debian/releases/tag/bootc-1.17.5-ostree-2026.7-202611241429)
+(source `7592fab7e6d0fdd1e54f8d3160e46531dd44a622`), each its own
 `~deb13`/`~deb14` build, read from the `image` component of each suite's
-index at repository.frostyard.org on 2026-11-22.
+index at repository.frostyard.org on 2026-12-13.
 `shared/packages/bootc/trixie.conf` selects:
 
-- `bootc=1.17.4-frostyard202611180102~deb13`
-- `libostree-1-1=2026.7-frostyard202611180102~deb13`
+- `bootc=1.17.5-frostyard202611241429~deb13`
+- `libostree-1-1=2026.7-frostyard202611241429~deb13`
 - `libgpgme11t64`
 
 Its contract is `shared/bootc-secure/tree/usr/lib/snosi/bootc-secure.json`.
 
 Forky pins its own pair. `shared/packages/bootc/forky.conf` selects:
 
-- `bootc=1.17.4-frostyard202611180102~deb14`
-- `libostree-1-1=2026.7-frostyard202611180102~deb14`
+- `bootc=1.17.5-frostyard202611241429~deb14`
+- `libostree-1-1=2026.7-frostyard202611241429~deb14`
 - `libgpgme45` (the forky name of `libgpgme11t64`; the forky libostree
   depends on it)
 
@@ -135,18 +135,18 @@ Forky has its own contract copy,
 `shared/bootc-secure/tree`, so the forky file replaces the trixie file in a
 forky image. The copy now equals the trixie contract in all fields. The
 copy and its 3 movable fields stay so the suites can diverge again:
-`assembly.bootc_version` (`1.17.4`), `assembly.compatibility`
-(`bootc-1.17.4-storage-digest-v1`) and `installer.minimum_versions.bootc`
-(`1.17.4`). Host-side secure assembly reads the contract of the suite that
+`assembly.bootc_version` (`1.17.5`), `assembly.compatibility`
+(`bootc-1.17.5-storage-digest-v1`) and `installer.minimum_versions.bootc`
+(`1.17.5`). Host-side secure assembly reads the contract of the suite that
 `SNOSI_BOOTC_SECURE_SUITE` selects (unset is trixie;
 [ADR-0038](adr/0038-publish-signed-forky-test-images.md)):
 `assemble-uki.sh`, `buildah-package.sh` and `ci/verify-published-image.sh`
 load it through `shared/bootc-secure/compatibility.sh`, and the packager fails
 when the rootfs `VERSION_CODENAME` is of another suite.
 
-bootc 1.17.4 does not write `timeout 5` to the ESP `loader/loader.conf` at
+bootc 1.17.4 and later do not write `timeout 5` to the ESP `loader/loader.conf` at
 install (upstream commit `cbd34248659c3c95de03032de3d2c5f6a1f92e1b`,
-"sd-boot: Pick loader.conf from the image"). It copies
+"sd-boot: Pick loader.conf from the image"). They copy
 `/usr/lib/bootc/install/systemd-boot/loader.conf` from the image after
 `bootctl install`. Without that file, the systemd-boot menu is hidden. The
 shared tree ships
@@ -190,6 +190,74 @@ runs it against stubs, and rejects a pinned libostree below that floor. The
 guard shows that the fixed library is in the image. It does not run a
 static-delta Flatpak update; that needs a booted image and a remote that
 serves static deltas, which is lab work.
+
+### Pair evidence: 1.17.5 / 2026.7 (2026-12-14)
+
+1.17.5 fixes two composefs advisories:
+[GHSA-9889-q45r-84v7](https://github.com/bootc-dev/bootc/security/advisories/GHSA-9889-q45r-84v7)
+(after a failed root setup, the initramfs could switch root into the
+unverified `/sysroot`) and
+[GHSA-g77m-w5pv-gphg](https://github.com/bootc-dev/bootc/security/advisories/GHSA-g77m-w5pv-gphg)
+(the strict fs-verity policy came from unsigned repository state). The first
+fix is in the initramfs, so an installed host gets it only with a new image,
+and a rollback entry built with an older bootc keeps the old initramfs. The
+second changes strict mode only: snosi seals `composefs=?<digest>`, where
+fs-verity stays optional.
+
+- Packages: the 4 debs were downloaded from repository.frostyard.org and
+  matched the SHA256 of the `image` index of trixie and forky, whose
+  InRelease files verify with the Frostyard key.
+- Rootfs probe: the published trixie Floe `20261213131106` and forky Floe
+  `forky-20261128124714` rootfs, both with 1.17.4/2026.7 (build
+  202611180102), were each moved to exactly the new pair with `dpkg -i` and
+  run in a rootfs-only bwrap sandbox. After the move, `bootc --version`
+  printed `bootc 1.17.5` in both, `bootc container --help` and
+  `bootc container compute-composefs-digest-from-storage --help` exited 0, and
+  `ldd` resolved `libostree-1.so.1` from the new package. Both help texts are
+  byte-identical to the old pair of each suite and between the suites.
+- `bootc-pair.chroot` passed in both rootfs against the new contract
+  (`bootc 1.17.5, libostree-1-1 2026.7-frostyard202611241429~deb13` and
+  `~deb14`, storage-digest command present), and failed in both against the
+  old contract (`expected bootc 1.17.4, observed bootc 1.17.5`).
+- Digest stability: on one fixed tree (836 MiB, 3607 entries: `etc`,
+  `usr/bin`, `usr/lib/systemd`, `usr/lib/os-release`, empty `boot` and
+  `sysroot`, all mtimes 0), all four combinations (old and new pair of trixie
+  and of forky) print the same `compute-composefs-digest` value for
+  `--erofs-version v1` and for `v2`, in 2 runs each. Agreement for that tree
+  only, not a source-level proof.
+- Initramfs: `dracut --force --no-hostonly --reproducible --zstd` succeeded in
+  both new-pair rootfs. The rebuilt image links `bootc-root-setup.service`
+  from `initrd-root-fs.target.requires`; the published images link it from
+  `.wants`.
+- Booted check, outside secure assembly: each rootfs with the new debs and
+  initramfs, installed with `bootc install to-disk --composefs-backend
+  --filesystem btrfs` and an unsigned test UKI (`rw composefs=?<storage
+  digest> lockdown=integrity console=ttyS0`), in QEMU/OVMF with Secure Boot
+  off and no LUKS or TPM. The fresh install booted on trixie and forky, and
+  `bootc status` reported the verity digest of the UKI. On trixie, a 1.17.4
+  install ran `bootc switch --transport oci` to the 1.17.5 image, booted it,
+  ran `bootc rollback`, and booted the 1.17.4 image again.
+- Failed root setup: with a second `composefs=` argument appended, both suites
+  stayed in the emergency loop and did not switch root. The trixie 1.17.4
+  initramfs did the same, so this check does not reproduce
+  GHSA-9889-q45r-84v7 and is not a before/after proof of the fix.
+- Upstream: bootc v1.17.4..v1.17.5 was read. Besides the 2 fixes, it prefers
+  an XBOOTLDR partition for boot entries when one exists (no XBOOTLDR layout
+  was found in snosi or Firn), and replaces a tmpfiles drop-in with
+  `bootc-early-tmpfiles.service`, which started on the booted trixie image.
+  libostree stays at 2026.7.
+- Not shown: the full Task 1-3 rootfs proof and the Task 5 artifact and
+  negative tests that Mandatory revalidation (below) requires, secure assembly
+  of this pair on either suite (MOK and PCR signing, Secure Boot, TPM and
+  LUKS), Snow, Snowfield and Sundog, real hardware, and an update or rollback
+  on forky.
+
+**Secure revalidation (1.17.5):** not done yet. As for 1.17.4 (below), no
+pre-merge build can run it, because secure-build runs only on `main`. On
+trixie, the first main `build-images.yml` run after the pin is that
+revalidation; `Validate locally assembled secure artifact` runs before
+`Push immutable version tag`, so a failure publishes nothing for that
+product. On forky, the next `forky-publish.yml` dispatch of each product is.
 
 ### Pair evidence: 1.17.4 / 2026.7 (2026-11-22)
 
@@ -375,6 +443,10 @@ on forky is not recorded here.
 
 Previous pins (history):
 
+- Both suites `bootc=1.17.4-frostyard202611180102~deb13`/`~deb14` with
+  `libostree-1-1=2026.7-frostyard202611180102~deb13`/`~deb14`, from the
+  frostyard/bootc-debian release `bootc-1.17.4-ostree-2026.7-202611180102`
+  (evidence above, trixie main run 45111303366).
 - Trixie `bootc=1.17.3-frostyard202611042030~deb13` with
   `libostree-1-1=2026.6-frostyard202611042030~deb13`, from the
   frostyard/bootc-debian release `bootc-1.17.3-ostree-2026.6-202611042030`

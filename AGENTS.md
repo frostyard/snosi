@@ -213,26 +213,25 @@ upstream part of the bootc package version matches
 does not equal that field), and that all four profiles consume the fragment. It cannot show that
 revalidation happened: do that work when either package or the systemd family
 changes. See `docs/bootc-secure-assembly-compatibility.md`.
-**Last repeated 2026-11-22 (both suites):** bootc 1.17.4 / libostree 2026.7
-(build 202611180102; 2026.7 fixes GHSA-phq3-47fg-9gvv and
-GHSA-67f3-qw4m-mv3w and keeps the ostree#3681 fix). Published trixie and
-forky Floe rootfs moved to exactly that pair ran `bootc --version`,
-`bootc container --help` and the hidden
+**Last repeated 2026-12-14 (both suites):** bootc 1.17.5 / libostree 2026.7
+(build 202611241429; bootc 1.17.5 fixes GHSA-9889-q45r-84v7 and
+GHSA-g77m-w5pv-gphg). Published trixie and forky Floe rootfs moved to exactly
+that pair ran `bootc --version`, `bootc container --help` and the hidden
 `compute-composefs-digest-from-storage --help` in a rootfs-only bwrap sandbox
-(help unchanged from 1.17.3), and the old and new pairs of both suites gave
+(help unchanged from 1.17.4), and the old and new pairs of both suites gave
 the same composefs digest for one fixed tree.
 `shared/packages/bootc/finalize/bootc-pair.chroot` repeats the version,
-hidden-command and libostree-floor checks in every OCI build. Secure
-assembly of the new pair passed on trixie for all four products in main run
-45111303366 (2026-11-23, published and promoted to `latest`); on forky,
-1.17.4 with libostree 2026.6 passed for all four (forky-publish,
-2026-11-17), and the new pair runs first at the next forky-publish
-dispatch of each product. bootc 1.17.4 copies
+hidden-command and libostree-floor checks in every OCI build. Secure assembly
+of this pair is not yet shown: on trixie it runs first in the main
+`build-images.yml` run that follows the pin, on forky at the next
+forky-publish dispatch of each product. bootc 1.17.4 and later copy
 `/usr/lib/bootc/install/systemd-boot/loader.conf` at install instead of
 writing `timeout 5`, so `shared/bootc-secure/tree` ships it for both suites.
 bootc 1.17.3 and later stage global UKI addons with an update and swap them
 in at finalize, so `snosi-kargs` mirrors `apply` and `revert` into
-`<ESP>/loader/addons.staged`. See
+`<ESP>/loader/addons.staged`. The 1.17.5 fix for GHSA-9889-q45r-84v7 is in the
+initramfs (`initrd-root-fs.target` now requires `bootc-root-setup.service`),
+so an installed host gets it only with a new image. See
 `docs/bootc-secure-assembly-compatibility.md` for the history.
 **Last repeated for the Forky systemd family 2026-11-19 (262-1 to 262.2-1):**
 the published Floe `20261118181423` rootfs, moved to exactly the 262.2-1
