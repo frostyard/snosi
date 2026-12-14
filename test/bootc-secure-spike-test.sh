@@ -555,19 +555,51 @@ EOF
     else
         fail "Task 1 computes each EROFS digest format explicitly"
     fi
-    if validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs=?$v2" "$v1" "$v2"; then
+    if validate_ukify_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs=?$v2" "$v1" "$v2"; then
         pass "a UKI sealing both digests is accepted"
     else
         fail "a UKI sealing both digests is accepted"
     fi
     assert_failure "a correct V1 digest cannot mask a wrong V2 digest" \
-        validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs=?$other" "$v1" "$v2"
+        validate_ukify_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs=?$other" "$v1" "$v2"
     assert_failure "a correct V2 digest cannot mask a wrong V1 digest" \
-        validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$other composefs=?$v2" "$v1" "$v2"
+        validate_ukify_composefs_binding "composefs.digest=?v1-sha512-12:$other composefs=?$v2" "$v1" "$v2"
     assert_failure "a UKI without the V1 digest is rejected" \
-        validate_uki_composefs_binding "composefs=?$v2" "$v1" "$v2"
+        validate_ukify_composefs_binding "composefs=?$v2" "$v1" "$v2"
     assert_failure "a second V1 digest is rejected" \
-        validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs.digest=?v1-sha512-12:$other composefs=?$v2" "$v1" "$v2"
+        validate_ukify_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs.digest=?v1-sha512-12:$other composefs=?$v2" "$v1" "$v2"
+
+    assert_failure "a direct ukify UKI must not carry a composefs.digest argument" \
+        validate_uki_composefs_binding "composefs.digest=?v1-sha512-12:$v1 composefs=?$v2" "$v2"
+
+    # Run validate_uki itself in both call shapes, with the UKI tools stubbed.
+    validate_uki_fixture() ( # cmdline binding-check digest...
+        local sealed=$1
+        shift
+        objcopy() {
+            local arg
+            for arg; do
+                [[ $arg != .cmdline=* ]] || printf '%s' "$sealed" >"${arg#.cmdline=}"
+            done
+        }
+        cmp() { :; }
+        validate_pcr_signatures() { :; }
+        objdump() { printf ' 0 .pcrpkey \n 1 .pcrsig \n'; }
+        sbverify() { :; }
+        BOOTC_SECURE_MOK_CERT=unused
+        validate_uki rootfs uki kernel initrd pcr "$@"
+    )
+    if validate_uki_fixture "rw composefs=?$v1" validate_uki_composefs_binding "$v1" &&
+        validate_uki_fixture "rw composefs.digest=?v1-sha512-12:$v1 composefs=?$v2" \
+            validate_ukify_composefs_binding "$v1" "$v2"; then
+        pass "validate_uki accepts both UKI shapes"
+    else
+        fail "validate_uki accepts both UKI shapes"
+    fi
+    assert_failure "validate_uki rejects a wrong digest in a direct ukify UKI" \
+        validate_uki_fixture "rw composefs=?$other" validate_uki_composefs_binding "$v1"
+    assert_failure "validate_uki rejects a container ukify UKI without the V1 digest" \
+        validate_uki_fixture "rw composefs=?$v2" validate_ukify_composefs_binding "$v1" "$v2"
 
     local shim_rejection loader_rejection
     local top=$'\e[01;01H┌──────┐' bottom=$'\e[05;01H└──────┘' blank=$'\e[03;01H│      │'
@@ -676,10 +708,28 @@ storage_composefs_digest() { # local-image-reference
     snosi_storage_composefs_digest "$1"
 }
 
-validate_uki_composefs_binding() { # cmdline v1-digest v2-digest
+require_composefs_value() { # cmdline expected-digest
+    local composefs_value
+    composefs_value=$(composefs_digest_from_cmdline "$1") || return 1
+    [[ "$composefs_value" == "$2" ]] || {
+        echo "Error: UKI composefs value '$composefs_value' does not match '$2'" >&2
+        return 1
+    }
+}
+
+validate_uki_composefs_binding() { # cmdline expected-digest
+    # The Task 2 and 3 UKIs seal the storage digest alone, in composefs=.
+    [[ " $1" != *[[:space:]]composefs.digest=* ]] || {
+        echo "Error: UKI has a composefs.digest= argument that this UKI must not carry" >&2
+        return 1
+    }
+    require_composefs_value "$1" "$2"
+}
+
+validate_ukify_composefs_binding() { # cmdline v1-digest v2-digest
     # container ukify seals both: composefs.digest= with the V1 digest, which
     # the initramfs tries first, and the bare composefs= with the V2 digest.
-    local composefs_value token tagged=() tagged_expected="?v1-sha512-12:$2"
+    local token tagged=() tagged_expected="?v1-sha512-12:$2"
     for token in $1; do
         [[ "$token" != composefs.digest=* ]] || tagged+=("${token#composefs.digest=}")
     done
@@ -687,16 +737,13 @@ validate_uki_composefs_binding() { # cmdline v1-digest v2-digest
         echo "Error: UKI composefs.digest values '${tagged[*]}' are not exactly '$tagged_expected'" >&2
         return 1
     }
-    composefs_value=$(composefs_digest_from_cmdline "$1") || return 1
-    [[ "$composefs_value" == "$3" ]] || {
-        echo "Error: UKI composefs value '$composefs_value' does not match '$3'" >&2
-        return 1
-    }
+    require_composefs_value "$1" "$3"
 }
 
-validate_uki() { # rootfs uki kernel initrd pcr-public-key v1-digest v2-digest
+validate_uki() { # rootfs uki kernel initrd pcr-public-key binding-check digest...
 (
-    local rootfs=$1 uki=$2 kernel=$3 initrd=$4 pcr_public=$5 v1_digest=$6 v2_digest=$7
+    local rootfs=$1 uki=$2 kernel=$3 initrd=$4 pcr_public=$5 binding_check=$6
+    shift 6
     local work cmdline
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
@@ -714,7 +761,7 @@ validate_uki() { # rootfs uki kernel initrd pcr-public-key v1-digest v2-digest
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrpkey[[:space:]]'
     objdump -h "$uki" | grep -q '[[:space:]]\.pcrsig[[:space:]]'
     cmdline=$(tr '\0' ' ' <"$work/cmdline")
-    validate_uki_composefs_binding "$cmdline" "$v1_digest" "$v2_digest" || exit 1
+    "$binding_check" "$cmdline" "$@" || exit 1
     sbverify --cert "$BOOTC_SECURE_MOK_CERT" "$uki" >/dev/null
 )
 }
@@ -759,14 +806,15 @@ run_real_proof() {
         }
     done
     validate_uki "$ROOTFS" "$INJECTED_UKI" "$kernel" "$initrd" "$PCR_PUBLIC" \
-        "${digest_after[v1]}" "${digest_after[v2]}"
+        validate_ukify_composefs_binding "${digest_after[v1]}" "${digest_after[v2]}"
 
     BUILDAH_IMAGE_REF="localhost/snosi-bootc-secure-spike:$$"
     "$ROOT_DIR/shared/outformat/image/buildah-package.sh" "$ROOTFS" "$BUILDAH_IMAGE_REF"
     BUILDAH_CONTAINER=$(buildah from "$BUILDAH_IMAGE_REF")
     BUILDAH_MOUNTPOINT=$(buildah mount "$BUILDAH_CONTAINER")
     validate_uki "$BUILDAH_MOUNTPOINT" "$(expected_uki_path "$BUILDAH_MOUNTPOINT" "$version")" \
-        "$kernel" "$initrd" "$PCR_PUBLIC" "${digest_after[v1]}" "${digest_after[v2]}"
+        "$kernel" "$initrd" "$PCR_PUBLIC" \
+        validate_ukify_composefs_binding "${digest_after[v1]}" "${digest_after[v2]}"
     echo "PASS: sealed UKI composefs binding and Buildah round-trip verified"
 }
 
@@ -804,7 +852,8 @@ run_task2_live_proof() {
     INJECTED_UKI=$(expected_uki_path "$ROOTFS" "$version")
     mkdir -p "$(dirname "$INJECTED_UKI")"
     cp "$TASK2_WORK/uki.efi" "$INJECTED_UKI"
-    validate_uki "$ROOTFS" "$INJECTED_UKI" "$kernel" "$initrd" "$PCR_PUBLIC" "$first_digest"
+    validate_uki "$ROOTFS" "$INJECTED_UKI" "$kernel" "$initrd" "$PCR_PUBLIC" \
+        validate_uki_composefs_binding "$first_digest"
     "$ROOT_DIR/shared/outformat/image/buildah-package.sh" "$ROOTFS" "$TASK2_IMAGE_REF"
     final_digest=$(storage_composefs_digest "$TASK2_IMAGE_REF")
     require_stable_oci_digest "$first_digest" "$final_digest" || {
@@ -853,7 +902,8 @@ run_task2_live_proof() {
         return 1
     }
     uki="$DPS_ROOT_MOUNT/boot/EFI/Linux/bootc/bootc_composefs-${deployment_id}.efi"
-    validate_uki "$DPS_ROOT_MOUNT" "$uki" "$kernel" "$initrd" "$PCR_PUBLIC" "$deployment_id"
+    validate_uki "$DPS_ROOT_MOUNT" "$uki" "$kernel" "$initrd" "$PCR_PUBLIC" \
+        validate_uki_composefs_binding "$deployment_id"
     TASK2_FINAL_DIGEST=$final_digest
     echo "PASS: two-pass OCI UKI, encrypted DPS root, Type #2-only boot metadata, and composefs binding verified"
 }
@@ -908,7 +958,9 @@ stage_task3_boot_chain() { # mounted-root workdir
     # The installed target holds no /usr; read the unsigned loader from the rootfs.
     local unsigned="$ROOTFS/usr/lib/systemd/boot/efi/systemd-bootx64.efi"
     local only="$work/loader-only/EFI/BOOT" signatures
-    mkdir -p "$only"
+    mkdir -p "$only" "$work/loader-only/loader"
+    # A visible menu, so the post-enrollment control boot can show it started.
+    printf 'timeout 30\n' >"$work/loader-only/loader/loader.conf"
     cp "$shim" "$only/BOOTX64.EFI" || return 2
     cp "$mmx" "$only/mmx64.efi" || return 2
     sbsign --key "$BOOTC_SECURE_MOK_KEY" --cert "$BOOTC_SECURE_MOK_CERT" \
@@ -1100,7 +1152,8 @@ run_task3_live_proof() {
     }
 
     secure_vm_enroll_mok "$work/OVMF_VARS.fd" "$BOOTC_SECURE_MOK_CERT"
-    virt-fw-vars -i "$work/OVMF_VARS.fd" -p | grep -q MokList || return 2
+    virt-fw-vars -i "$work/OVMF_VARS.fd" -p | grep -q MokList ||
+        task3_blocked "MOK enrollment is missing from the firmware variables" "$work/OVMF_VARS.fd" || return 2
 
     # Control: with the MOK enrolled, shim must start the same loader, so the
     # refusal above was about the missing MOK. The variables are restored after.
