@@ -555,32 +555,35 @@ EOF
     local shim_rejection loader_rejection
     shim_rejection=$'\e[10;05H│      ERROR      │\e[12;05H│ Verification failed: (0x1A) Security Violation │\e[14;05H│ OK │'
     loader_rejection="../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$fixture_id.efi: Security violation"
-    if validate_task3_rejection trixie "$fixture_id" $'\e[31m'"$shim_rejection"$'\r' \
-        && validate_task3_rejection forky "$fixture_id" "$loader_rejection"; then
-        pass "the exact rejection for each suite is accepted"
+    if validate_task3_rejection shim "$fixture_id" $'\e[31m'"$shim_rejection"$'\r' \
+        && validate_task3_rejection uki "$fixture_id" "$loader_rejection"; then
+        pass "the exact rejection for each stage is accepted"
     else
-        fail "the exact rejection for each suite is accepted"
+        fail "the exact rejection for each stage is accepted"
     fi
+    assert_equals "the installed Trixie chain stops at shim" "$(task3_refusing_stage trixie)" shim
+    assert_equals "the installed Forky chain stops at the UKI" "$(task3_refusing_stage forky)" uki
+    assert_failure "an unknown suite has no expected rejection" task3_refusing_stage sid
     assert_failure "an unqualified security violation does not identify the rejecting stage" \
-        validate_task3_rejection trixie "$fixture_id" 'Security Violation'
+        validate_task3_rejection shim "$fixture_id" 'Security Violation'
     assert_failure "the shim message without its ERROR dialog title is rejected" \
-        validate_task3_rejection trixie "$fixture_id" "${shim_rejection/ERROR/NOTICE}"
+        validate_task3_rejection shim "$fixture_id" "${shim_rejection/ERROR/NOTICE}"
     assert_failure "a different shim status code is rejected" \
-        validate_task3_rejection trixie "$fixture_id" "${shim_rejection/0x1A/0x0E}"
+        validate_task3_rejection shim "$fixture_id" "${shim_rejection/0x1A/0x0E}"
     assert_failure "a shim dialog after systemd-boot started does not prove shim refused it" \
-        validate_task3_rejection trixie "$fixture_id" $'Reboot Into Firmware Interface\n'"$shim_rejection"
+        validate_task3_rejection shim "$fixture_id" $'Reboot Into Firmware Interface\n'"$shim_rejection"
     assert_failure "a shim rejection does not prove systemd-boot refused the UKI" \
-        validate_task3_rejection forky "$fixture_id" "$shim_rejection"
+        validate_task3_rejection uki "$fixture_id" "$shim_rejection"
     assert_failure "a systemd-boot rejection does not prove shim refused the loader" \
-        validate_task3_rejection trixie "$fixture_id" "$loader_rejection"
+        validate_task3_rejection shim "$fixture_id" "$loader_rejection"
     assert_failure "a rejection of another EFI binary does not prove the UKI was refused" \
-        validate_task3_rejection forky "$fixture_id" '../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \EFI\BOOT\fallback.efi: Security violation'
+        validate_task3_rejection uki "$fixture_id" '../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \EFI\BOOT\fallback.efi: Security violation'
     assert_failure "the Forky rejection must come from systemd-boot starting the image" \
-        validate_task3_rejection forky "$fixture_id" "${loader_rejection/call_image_start/other_stage}"
+        validate_task3_rejection uki "$fixture_id" "${loader_rejection/call_image_start/other_stage}"
     assert_failure "the case of the EFI status is part of the expected diagnostic" \
-        validate_task3_rejection forky "$fixture_id" "${loader_rejection%violation}Violation"
+        validate_task3_rejection uki "$fixture_id" "${loader_rejection%violation}Violation"
     assert_failure "a later Linux boot invalidates the negative proof" \
-        validate_task3_rejection trixie "$fixture_id" "$shim_rejection"$'\n[    0.000000] Linux version 7.1'
+        validate_task3_rejection shim "$fixture_id" "$shim_rejection"$'\n[    0.000000] Linux version 7.1'
 
     printf 'dracut first error\nemergency\n' >"$fixture_root/console.raw"
     fixture_console_diagnostics="$(task3_console_diagnostics "$fixture_root/console.raw")"
@@ -844,6 +847,9 @@ stage_task3_boot_chain() { # mounted-root workdir
     mkdir -p "$root/boot/EFI/BOOT"
     cp "$shim" "$root/boot/EFI/BOOT/BOOTX64.EFI" || return 2
     cp "$mmx" "$root/boot/EFI/BOOT/mmx64.efi" || return 2
+    # Record which signatures the installed loader already carries.
+    echo "installed systemd-boot signatures:"
+    sbverify --list "$loader" || true
     # Shim resolves grubx64.efi beside itself. It is a MOK-signed systemd-boot PE.
     sbsign --key "$BOOTC_SECURE_MOK_KEY" --cert "$BOOTC_SECURE_MOK_CERT" \
         --output "$root/boot/EFI/BOOT/grubx64.efi" "$loader" || return 2
@@ -852,6 +858,23 @@ stage_task3_boot_chain() { # mounted-root workdir
     sbverify --list "$root/boot/EFI/BOOT/mmx64.efi" | grep -q 'Debian Secure Boot'
     [[ ! -e "$root/boot/EFI/BOOT/fbx64.efi" ]] || {
         echo "BLOCKED: fbx64.efi is unsafe beside the removable-media shim" >&2
+        return 2
+    }
+    # A suite can ship a Debian-signed systemd-boot, which shim starts without
+    # the MOK. Build a second ESP from the unsigned loader, signed by the MOK
+    # alone, so that both suites prove shim refuses it before enrollment.
+    # The installed target holds no /usr; read the unsigned loader from the rootfs.
+    local unsigned="$ROOTFS/usr/lib/systemd/boot/efi/systemd-bootx64.efi"
+    local only="$work/loader-only/EFI/BOOT" signatures
+    mkdir -p "$only"
+    cp "$shim" "$only/BOOTX64.EFI" || return 2
+    cp "$mmx" "$only/mmx64.efi" || return 2
+    sbsign --key "$BOOTC_SECURE_MOK_KEY" --cert "$BOOTC_SECURE_MOK_CERT" \
+        --output "$only/grubx64.efi" "$unsigned" || return 2
+    sbverify --cert "$BOOTC_SECURE_MOK_CERT" "$only/grubx64.efi" >/dev/null || return 2
+    signatures=$(sbverify --list "$only/grubx64.efi") || return 2
+    [[ $(grep -c '^signature ' <<<"$signatures") -eq 1 ]] || {
+        echo "BLOCKED: the loader-only ESP must carry the MOK signature alone" >&2
         return 2
     }
 }
@@ -886,14 +909,25 @@ task3_start_recovery_pump() { # QMP socket log recovery-key-file
     TASK3_CONSOLE_PUMP_PID=$!
 }
 
-validate_task3_rejection() { # suite deployment-id serial-console
-    local suite=$1 deployment_id=$2 console=$3 expected dialog
-    case "$suite" in
-        trixie) expected='Verification failed: (0x1A) Security Violation' ;;
-        forky) expected="Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$deployment_id.efi: Security violation" ;;
+task3_refusing_stage() { # suite
+    # What the installed chain stops at before MOK enrollment. Trixie installs
+    # an unsigned loader, so shim refuses it. Forky installs the Debian-signed
+    # loader, so systemd-boot runs and its load of the UKI is refused.
+    case "$1" in
+        trixie) printf shim ;;
+        forky) printf uki ;;
         *) return 1 ;;
     esac
-    if [[ $suite == trixie ]]; then
+}
+
+validate_task3_rejection() { # shim|uki deployment-id serial-console
+    local stage=$1 deployment_id=$2 console=$3 expected dialog
+    case "$stage" in
+        shim) expected='Verification failed: (0x1A) Security Violation' ;;
+        uki) expected="Error loading EFI binary \\EFI\\Linux\\bootc\\bootc_composefs-$deployment_id.efi: Security violation" ;;
+        *) return 1 ;;
+    esac
+    if [[ $stage == shim ]]; then
         # shim refuses the MOK-signed systemd-boot with a modal dialog, drawn
         # with cursor movements and box lines. Split on the movements and drop
         # the frame, so that the title and the message match as whole lines.
@@ -907,7 +941,7 @@ validate_task3_rejection() { # suite deployment-id serial-console
     # OVMF emits terminal control sequences. Strip those and carriage
     # returns, while preserving diagnostic text and its case.
     console=$(LC_ALL=C sed -E $'s/\x1b\\[[0-?]*[ -/]*[@-~]//g;s/\\r//g' <<<"$console")
-    if [[ $suite == forky ]]; then
+    if [[ $stage == uki ]]; then
         # The debug console includes the source function. Only the source
         # line number can vary across packaged builds of systemd-boot.
         # Match the exact payload strictly on the lines from that function.
@@ -974,6 +1008,20 @@ run_task3_live_proof() {
     install -m 600 "${SSH_KEY}.pub" "$DPS_ROOT_MOUNT/state/os/default/var/roothome/.ssh/authorized_keys"
     destroy_dps_luks_btrfs_root || { echo "BLOCKED: cannot release Task 2 disk for QEMU" >&2; return 2; }
 
+    # Shim must refuse the MOK-only loader before enrollment, on every suite.
+    secure_vm_prepare_ovmf "$work"
+    secure_vm_start_swtpm "$work"
+    task3_start_vm "fat:rw:$work/loader-only" "$work" "$work/console-loader.log"
+    python3 "$ROOT_DIR/test/lib/task3-console-pump.py" observe "$work/qmp.sock" "$work/display-loader.log" 20
+    negative_console="$(cat "$work/console-loader.log" 2>/dev/null || true)"
+    task3_stop_vm
+    secure_vm_stop_swtpm
+    validate_task3_rejection shim "$TASK2_FINAL_DIGEST" "$negative_console" || {
+        task3_console_diagnostics "$work/console-loader.log" >&2 || true
+        echo "BLOCKED: shim did not refuse the MOK-only loader before MOK enrollment" >&2
+        return 2
+    }
+
     secure_vm_prepare_ovmf "$work"
     secure_vm_start_swtpm "$work"
     suite=$(sed -n 's/^VERSION_CODENAME=//p' "$ROOTFS/usr/lib/os-release")
@@ -986,7 +1034,7 @@ run_task3_live_proof() {
     negative_console="$(cat "$work/console-negative.log" 2>/dev/null || true)"
     task3_stop_vm
     secure_vm_stop_swtpm
-    validate_task3_rejection "$suite" "$TASK2_FINAL_DIGEST" "$negative_console" || {
+    validate_task3_rejection "$(task3_refusing_stage "$suite")" "$TASK2_FINAL_DIGEST" "$negative_console" || {
         task3_console_diagnostics "$work/console-negative.log" >&2 || true
         echo "BLOCKED: missing the expected $suite Secure Boot rejection before MOK enrollment" >&2
         return 2
