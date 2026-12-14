@@ -765,6 +765,40 @@ while a later KEYPACKAGE version still dominates. Bump `N` for further fixes
 at the same package version; remove the setting once the package version
 moves on its own.
 
+### Rolling back a published sysext version
+
+A published version cannot be withdrawn by reverting the pin that introduced
+it. The publish step skips each identity the signature-verified `SHA256SUMS`
+already lists and uploads nothing when nothing is new, so a revert rebuilds
+the older identity, finds it listed, and publishes nothing. The newer version
+stays in `ext/<name>/SHA256SUMS` and on every host that staged it, so a revert
+changes nothing for users.
+
+2 routes, and neither is a workspace edit:
+
+- **One host, while the previous revision is still staged:**
+  `sudo updex features rollback <name>` moves every transfer of the feature to
+  an older version that is still staged, at once; the new links take effect at
+  the next boot, or through a `systemd-sysext refresh` with `--now`. It records
+  the rejected version per transfer in `/var/lib/updex/rollback/<feature>`.
+  While that record exists, `updex features update` and `updex-update.timer`
+  link no version at or below the rejected one and download nothing for the
+  feature, so the host stays on its older link. A feature moves as a whole:
+  the hold ends only when every transfer it rejected has a version newer than
+  its own rejected one linked, which deletes the record, or with `--clear`. A
+  feature with several transfers therefore needs a newer eligible version for
+  every rejected transfer before it moves again. The command fails, changing
+  nothing, when any transfer has no older version on disk.
+- **The channel:** publish a repair as a version strictly above the bad one,
+  either a `SYSEXT_REVISION` bump at the same package version or a new package
+  version, which needs the owner's approval because it is a published release.
+  Nothing retracts the bad version from the signed manifests, so size the
+  repair against every host that already staged it.
+
+Any downgrade also gives up the fixes the newer version carried: going back
+from lodge 0.7.2 to 0.7.1 restores the client-assertion flaw that 0.7.2
+refuses.
+
 ## Sysupdate Registration
 
 Each sysext distributed to users needs two files in the base image, in its

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "docs/design/sysexts.md",
+  "correction": "Reverting a sysext pin withdraws nothing: the publish step skips an identity the signature-verified SHA256SUMS already lists and uploads nothing, so the revert rebuilds the old identity to no effect while the newer version stays in the manifests and on every host that staged it. Roll one host back with sudo updex features rollback <name> while an older revision is staged, which links it and holds the feature off the rejected version until a newer one is linked or --clear, and repair the channel with an owner-approved version strictly above the bad one.",
+  "evidence": "frostyard/snosi#1457 review; .github/workflows/build.yml:273-298 (publish-to-r2, skip-published-identities); updex v2.4.2 updex/rollback.go:44-51 and :458-471, cmd/updex/features.go:308-350, docs/specs/cli-reference.md Rolling back",
+  "promoted_to": "docs/design/sysexts.md"
+}
