@@ -9,6 +9,6 @@ lockfile = true
 [tools]
 # scripts/check-template.mjs and test/*.test.mjs need Node 22 or later.
 # Node 24 LTS, the major that validate.yml uses for the redirect Worker.
-node = "24.22.2"
+node = "24.24.0"
 # make verify and validate.yml run scripts/shellcheck.sh.
 shellcheck = "0.12.0"
