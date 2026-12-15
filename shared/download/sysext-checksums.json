@@ -35,9 +35,9 @@
     "version": "2.39.6"
   },
   "github-copilot": {
-    "url": "https://github.com/github/app/releases/download/v1.7.0/GitHub-Copilot-linux-x64.deb",
-    "sha256": "aabaabfda84c065174be5f8cfdfd6be89af8a676868cad4e5750989dd1c26beb",
-    "version": "1.7.0"
+    "url": "https://github.com/github/app/releases/download/v1.8.0/GitHub-Copilot-linux-x64.deb",
+    "sha256": "0e0730cd7a87a6c65cbc7489225fcfccc1b619b17d5b7fdbefeaa30c9ad50f6e",
+    "version": "1.8.0"
   },
   "gitdesktop": {
     "url": "https://github.com/theBGuy/GitDesktop/releases/download/v0.17.1/GitDesktop_0.17.1_amd64.deb",
@@ -60,9 +60,9 @@
     "version": "0.89.0"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.21.3/Paseo-0.21.3-amd64.deb",
-    "sha256": "df02c847b02933def1ab1d8154256cad0865a3a505bbabfe7b26ee5916530ae8",
-    "version": "0.21.3"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.21.4/Paseo-0.21.4-amd64.deb",
+    "sha256": "448d87b8102a2cf247f3ee65acbe3dd01c0f27cecbb33728102064b88cdb6ef0",
+    "version": "0.21.4"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.10.0/frostyard-notesd_0.10.0_amd64.deb",
