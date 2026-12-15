@@ -56,12 +56,15 @@ chmod 0755 /usr/libexec/firn-gui/firn-gui
 # firn-gui dlopens its native libraries, so neither apt nor the dynamic
 # linker checks them at build time. Missing GLib/GTK/Cairo libraries make it
 # exit at start, and a missing Pango makes it draw no text at all, with no
-# error. These are the sonames firn-gui's UI toolkit (mygo) opens; the
-# Packages= block in mkosi.conf supplies them.
+# error. These are the sonames firn-gui's UI toolkit (mygo) opens: GTK 3 for
+# the pinned 0.13.3 release, and GTK 4.14+ (its GDK is part of libgtk-4) for
+# the unreleased MyGo 1.0 GUI (#1471). The Packages= block in mkosi.conf
+# supplies them.
 for so in libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 \
-    libgdk-3.so.0 libgtk-3.so.0 libcairo.so.2 libgdk_pixbuf-2.0.so.0 \
-    libpango-1.0.so.0 libpangocairo-1.0.so.0 libpangoft2-1.0.so.0 \
-    libharfbuzz.so.0 libfontconfig.so.1 libepoxy.so.0; do
+    libgdk-3.so.0 libgtk-3.so.0 libgtk-4.so.1 libcairo.so.2 \
+    libgdk_pixbuf-2.0.so.0 libpango-1.0.so.0 libpangocairo-1.0.so.0 \
+    libpangoft2-1.0.so.0 libharfbuzz.so.0 libfontconfig.so.1 \
+    libepoxy.so.0; do
     compgen -G "/usr/lib/*-linux-gnu/$so" >/dev/null || {
         echo "ERROR: $so missing -- firn-gui loads it at runtime (see the firn-gui Packages= block in shared/firn-installer/mkosi.conf)" >&2
         exit 1

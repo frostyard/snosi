@@ -68,6 +68,22 @@ grep -Fqx 'for tool in mkfs.fat mkfs.ext4 mkfs.btrfs btrfs mkfs.xfs; do' \
     exit 1
 }
 
+# Both GUI toolkits stay until the firn-gui pin moves to the MyGo 1.0 release
+# (#1471): GTK 3 for the pinned 0.13.3 GUI, GTK 4 for the MyGo 1.0 GUI. The
+# postinst checks both toolkits' sonames.
+for pkg in libgtk-3-0t64 libgtk-4-1; do
+    grep -qE "^(Packages=|[[:space:]]+)$pkg([[:space:]=/]|$)" "$conf" || {
+        echo "Firn ISO must install $pkg while its firn-gui pin needs both GTK toolkits" >&2
+        exit 1
+    }
+done
+for so in libgtk-3.so.0 libgtk-4.so.1; do
+    grep -Fq "$so" "$root/shared/firn-installer/postinst/mkosi.postinst.chroot" || {
+        echo "Firn ISO postinst must check $so" >&2
+        exit 1
+    }
+done
+
 # The graphical entry's frontend pins the same release as frostyard-firn
 # (docs/adr/0022-installer-graphical-and-console-boot-entries.md).
 gui_pinned=$(grep -Fxc 'Packages=frostyard-firn-gui=0.13.3' "$conf" || true)
