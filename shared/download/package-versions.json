@@ -1,8 +1,8 @@
 {
-  "code": "1.150.0-1796795979",
+  "code": "1.151.0-1797318014",
   "docker-ce": "5:29.10.2-1~debian.13~trixie",
   "1password-cli": "2.43.0-1",
-  "claude-desktop": "19.9903.1",
-  "chatgpt": "26.1212.21740",
+  "claude-desktop": "19.28495.1",
+  "chatgpt": "26.1212.42035",
   "himmelblau": "4.0.11-debian13"
 }
