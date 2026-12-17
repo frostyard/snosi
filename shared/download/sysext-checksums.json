@@ -1,8 +1,8 @@
 {
   "1password": {
-    "url": "https://downloads.1password.com/linux/debian/amd64/pool/main/1/1password/1password-8.12.48.amd64.deb",
-    "sha256": "8ffb2a2d8dd074fb4fa2dca92a02e79adbd6af4c0158a00f8fea53d5b846236a",
-    "version": "8.12.48"
+    "url": "https://downloads.1password.com/linux/debian/amd64/pool/main/1/1password/1password-8.12.50.amd64.deb",
+    "sha256": "7f760e544bb61056e1579d0d943a1a50b1127c5f9ce314ac9b8d4252f4918d23",
+    "version": "8.12.50"
   },
   "bitwarden": {
     "url": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.1/oss-Bitwarden-2026.11.1-amd64.deb",
@@ -25,14 +25,14 @@
     "version": "159.0.4402.55-1"
   },
   "code-server": {
-    "url": "https://github.com/coder/code-server/releases/download/v4.150.0/code-server_4.150.0_amd64.deb",
-    "sha256": "534c93fc2c137fbc1f4a3ae7a883b41dadd60c3741f7b9dc08a4965d41a5adb3",
-    "version": "4.150.0"
+    "url": "https://github.com/coder/code-server/releases/download/v4.151.0/code-server_4.151.0_amd64.deb",
+    "sha256": "e1b6f213383e0c5021ee5652a68769b99879fbdcc01cc0eac01a16967143be01",
+    "version": "4.151.0"
   },
   "coder": {
-    "url": "https://github.com/coder/coder/releases/download/v2.39.6/coder_2.39.6_linux_amd64.deb",
-    "sha256": "fd24a3c3d7703de2215bbbafb10164cef59d0261bd3e24e88c3218d68c268ac6",
-    "version": "2.39.6"
+    "url": "https://github.com/coder/coder/releases/download/v2.39.7/coder_2.39.7_linux_amd64.deb",
+    "sha256": "7c083bd15cf0db64639b015d24a842f7e0c0844db8371d3a0182a71e92f3231a",
+    "version": "2.39.7"
   },
   "github-copilot": {
     "url": "https://github.com/github/app/releases/download/v1.8.0/GitHub-Copilot-linux-x64.deb",
@@ -45,24 +45,24 @@
     "version": "0.17.1"
   },
   "k3s": {
-    "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.3%2Bk3s1/k3s",
-    "sha256": "08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c",
-    "version": "1.37.3+k3s1"
+    "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/k3s",
+    "sha256": "ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107",
+    "version": "1.37.4+k3s1"
   },
   "lemonade": {
-    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.50.10/lemonade-server_2026.50.10-debian13_amd64.deb",
-    "sha256": "60e9c54dd8e7036cf5417d0cd83825d5783398b202ee12d97373caec64dc8b3e",
-    "version": "2026.50.10"
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.51.5/lemonade-server_2026.51.5-debian13_amd64.deb",
+    "sha256": "5e5476d3adea0ee020f179b13f74f95e3edf4b2531745e3ff78855ef3aa8816b",
+    "version": "2026.51.5"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.89.0/OpenBot-0.89.0-x86_64.AppImage",
-    "sha256": "deb4becbba00b42dba3c2cceac1d8c5169a0230898ca3555d66d11eb77a10631",
-    "version": "0.89.0"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.91.1/OpenBot-0.91.1-x86_64.AppImage",
+    "sha256": "3c2d85f6612c1e112b130378556f1dad7cb99b84502cc88b43af370ca0a68810",
+    "version": "0.91.1"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.21.4/Paseo-0.21.4-amd64.deb",
-    "sha256": "448d87b8102a2cf247f3ee65acbe3dd01c0f27cecbb33728102064b88cdb6ef0",
-    "version": "0.21.4"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.21.6/Paseo-0.21.6-amd64.deb",
+    "sha256": "9fddc87afffc791ccc681d1125ea1956b79de31b47cbc17c5874a3557a36c4a5",
+    "version": "0.21.6"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.10.0/frostyard-notesd_0.10.0_amd64.deb",
