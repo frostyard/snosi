@@ -365,7 +365,7 @@ jobs:
         id: setup-syft
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          syft-version: v1.57.2
+          syft-version: v1.58.0
 
       - name: Generate SBOM
         id: generate-sbom
