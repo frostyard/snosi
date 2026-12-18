@@ -5,9 +5,9 @@
     "version": "8.12.50"
   },
   "bitwarden": {
-    "url": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.1/oss-Bitwarden-2026.11.1-amd64.deb",
-    "sha256": "88702df2638fd9f2c63790f54a257cec3e28ce12896f3803a4321837fb1a024e",
-    "version": "2026.11.1"
+    "url": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.2/oss-Bitwarden-2026.11.2-amd64.deb",
+    "sha256": "5fa48713d33cf6e7f70c278db67a0db05b07b8c46d80220a546841dffb39f519",
+    "version": "2026.11.2"
   },
   "obsidian": {
     "url": "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.15.1/obsidian_1.15.1_amd64.deb",
@@ -20,9 +20,9 @@
     "version": "1.19.1"
   },
   "microsoft-edge-stable": {
-    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_159.0.4402.55-1_amd64.deb",
-    "sha256": "8795ce60b8125b5d9c8d8a9a2e87553f9fee923de8231ff2eacba2f423f214bb",
-    "version": "159.0.4402.55-1"
+    "url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_159.0.4402.70-1_amd64.deb",
+    "sha256": "959cac8989098f7b4c303189ffd3c5d43ee5b87b412979f7f5e3fc1af0e8a742",
+    "version": "159.0.4402.70-1"
   },
   "code-server": {
     "url": "https://github.com/coder/code-server/releases/download/v4.151.0/code-server_4.151.0_amd64.deb",
@@ -55,9 +55,9 @@
     "version": "2026.51.5"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.91.1/OpenBot-0.91.1-x86_64.AppImage",
-    "sha256": "3c2d85f6612c1e112b130378556f1dad7cb99b84502cc88b43af370ca0a68810",
-    "version": "0.91.1"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.92.0/OpenBot-0.92.0-x86_64.AppImage",
+    "sha256": "f0bdbf279908933dce16173f1ac2f6a4f95128ccd48e6cb600c7473dac8da967",
+    "version": "0.92.0"
   },
   "paseo": {
     "url": "https://github.com/getpaseo/paseo/releases/download/v0.21.6/Paseo-0.21.6-amd64.deb",
