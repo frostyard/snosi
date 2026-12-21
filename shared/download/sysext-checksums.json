@@ -60,9 +60,9 @@
     "version": "0.92.0"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.22.1/Paseo-0.22.1-amd64.deb",
-    "sha256": "1704993893ce8b3cd9d76267cd703e2d7bc80c3b2d3315d3b5e96ac3685855b1",
-    "version": "0.22.1"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.22.2/Paseo-0.22.2-amd64.deb",
+    "sha256": "ba5e6e2dba43b0c151e37c8a5f12726a3bbdd71b50049d691fca2060f6901f8b",
+    "version": "0.22.2"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.10.0/frostyard-notesd_0.10.0_amd64.deb",
