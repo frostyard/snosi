@@ -3,6 +3,6 @@
   "docker-ce": "5:29.10.2-1~debian.13~trixie",
   "1password-cli": "2.44.0-1",
   "claude-desktop": "19.39161.4",
-  "chatgpt": "26.1215.41732",
+  "chatgpt": "26.1215.61830",
   "himmelblau": "4.0.11-debian13"
 }
