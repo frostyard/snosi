@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "runbooks/image-publication-failure.md",
+  "correction": "Re-running an old build can publish old source under a new timestamp. Escalate unclear state and prefer an authorized fresh run on current main.",
+  "evidence": "Review of #1490: build-images.yml checks out the triggering revision and generates a timestamp in the job.",
+  "promoted_to": ""
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "runbooks/image-publication-failure.md",
+  "correction": "Inspect the guard output and the failed run’s workflow. Exit status alone does not prove unique step names.",
+  "evidence": "Review of #1490: a disposable workflow fixture with the signing step renamed printed FAIL and PASS and returned zero.",
+  "promoted_to": ""
+}

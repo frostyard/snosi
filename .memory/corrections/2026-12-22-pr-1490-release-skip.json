@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "runbooks/image-publication-failure.md",
+  "correction": "A skipped predecessor lookup can prevent the release itself, not just its notes. Escalate release failures rather than bypassing the release workflow.",
+  "evidence": "Review of #1490: build-images.yml gates changelog and release on skip, and create-github-release.sh handles the workflow-tree 403 fallback.",
+  "promoted_to": ""
+}

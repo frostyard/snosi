@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "runbooks/image-publication-failure.md",
+  "correction": "A release can exist even though target verification failed. Compare its tag target with the built commit and escalate unresolved or mismatched targets.",
+  "evidence": "Pre-publication review for #1487: create-github-release.sh verifies the tag after creation; an existing tag can still resolve elsewhere.",
+  "promoted_to": ""
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "runbooks/image-publication-failure.md",
+  "correction": "Do not promise a changelog covers a missed release. Check the actual range.",
+  "evidence": "Pre-publication review for #1487: resolve-snow-release-predecessor.sh takes the first qualifying marker in API order without sorting Snow tags.",
+  "promoted_to": ""
+}

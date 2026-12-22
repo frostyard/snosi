@@ -2,131 +2,179 @@
 
 ## Purpose
 
-This runbook is for on-call triage of a failed or stalled `secure-build`
-publish in `.github/workflows/build-images.yml`. It covers the digest-first
-pipeline described in
-[ADR-0008](../docs/adr/0008-digest-first-release-latest-is-promotion.md):
-**Push → Sign → Verify → Validate → Promote**, in that pinned order.
+On-call triage for a failed, cancelled or stalled `secure-build` or `release`
+job in `.github/workflows/build-images.yml`. The pipeline is digest-first
+([ADR-0008](../docs/adr/0008-digest-first-release-latest-is-promotion.md)):
+**Push → Sign → Verify → Validate → Promote**, then metadata, then the release.
 
-Read this when: a `secure-build` job fails after "Push immutable version
-tag", or `latest` does not reflect an expected new release.
+Two rules apply throughout:
+
+- **A failed or cancelled step may still have written.** A step that never
+  started made no write. A step that started and then failed, timed out or was
+  cancelled may have pushed, signed, promoted, attached or uploaded before it
+  stopped. Check the target; never infer that a write is absent.
+- **An observation is not an attribution.** A registry lookup shows what a tag
+  serves now. It does not show which run put it there.
+
+Triage is read-only. Never push, retag, sign, attest, or create a tag or
+release by hand, and never bypass a gate to speed up recovery.
 
 ## User impact
 
-Consumers pulling `ghcr.io/frostyard/<profile>:latest` (or `snow`, `floe`,
-`snowfield` images) either get a stale image or, if the failure is upstream
-of promotion, no change at all. **No consumer can ever receive an unsigned
-or unverified image under `latest`** — that is the invariant this pipeline
-protects, and it is not the failure mode to remediate around.
+For each profile (`floe`, `snow`, `snowfield`, `sundog`):
 
-## Step 1 — Identify where the pipeline stopped
+- **Promotion never started:** this run did not move `latest`. Its version tag
+  may exist, but that tag is not a release.
+- **Promotion started but did not succeed:** `latest` may or may not have moved.
+- **Promotion succeeded:** the post-copy inspection observed the signed and
+  validated candidate at `latest` then. Later evidence may be incomplete.
 
-Open the failing `secure-build` run and find the last completed step among:
+## Step 1 — Find where the run stopped
 
-1. `Push immutable version tag` — the helper checks for the 14-digit tag before
-   every push and retries at most 3 times for transient blob-upload failures.
-   It stops with no additional push if the tag exists, because an immutable
-   tag must not move; then inspect the tag and the runbook evidence. If a successful
-   push exists, `latest` is untouched. **This is a safe, visible half-state.**
-2. `Sign immutable image digest` — `cosign sign` failed against the pushed
-   digest (never a tag). Check Cosign auth: it receives registry auth only
-   through command-scoped `DOCKER_CONFIG`, not `--registry-config`.
-3. `Verify pushed secure image` — remote verification
-   (`shared/bootc-secure/ci/verify-published-image.sh`) failed: capability
-   labels, tag→digest agreement, or `cosign verify` against the committed
-   `cosign.pub` did not match.
-4. `Validate policy-copied secure artifact` — the policy-gated `skopeo
-   copy` succeeded but `test/bootc-secure-artifact-test.sh` rejected the
-   copied bytes.
-5. `Promote validated digest to latest` — `promote-published-image.sh`'s
-   registry-to-registry `skopeo copy --all "$IMAGE@$DIGEST" "$IMAGE:latest"`
-   failed, or the post-promotion re-inspect of `latest` did not resolve to
-   the expected digest.
+Each matrix leg publishes one profile and fails independently: check all 4.
+Find the last step that **started**, not the last that passed. If the log is
+cut off (runner lost), treat every step it could have reached as unknown. A
+newer run on `main` can cancel an in-progress run at any step, so a cancelled run
+needs the same checks as a failed one.
 
-If the failure is at step 1–4, **do not manually push or retag `latest`.**
-The version tag stays published; `latest` is only ever moved by step 5
-succeeding. This is intentional per ADR-0008, not a bug to work around.
+### A. Before promotion
 
-## Step 2 — Confirm the guard did not silently permit reordering
+1. `Push immutable version tag`: the helper makes at most 3 push attempts in
+   total. Before each one it checks for the tag, and it stops if the tag exists
+   or the check fails for any reason other than `manifest unknown`. The tag can
+   exist after a failure: an attempt may have landed before it reported an
+   error, or the push succeeded and the digest check after it failed. "Tag
+   exists before push" is the guard working; do not work around it.
+2. `Log in to ghcr.io`, `Install Cosign`: the tag was pushed, but the logs may
+   not show its digest.
+3. `Sign immutable image digest`: a signature may exist despite the failure.
+4. `Verify pushed secure image` (labels, tag-to-digest agreement, `cosign
+   verify`, policy-gated copy), `Validate policy-copied secure artifact`, and
+   the 2 `... on pushed digest` checks: a gate failed closed.
 
-Run the static, network-free guard locally against the checked-out workflow:
+### B. `Promote validated digest to latest`
+
+The helper copies the digest to `latest`, then inspects `latest`. If the log
+shows a post-copy inspection error or a digest mismatch, the copy
+had already returned success. If the copy itself failed or was cancelled, the
+write may still have landed. Treat `latest` as unknown until Step 3.
+
+### C. After promotion
+
+In order: SBOM upload and signature, provenance attestation, key signature
+re-verification, manifest upload to R2, and the snow tag artifact. A failure
+undoes nothing already published. Check each item, then report what is missing.
+
+**A failed `Re-verify key signature after attestation` is a genuine alarm.** It
+runs after promotion, so it cannot protect consumers. Other verifiers,
+such as Firn's preflight, may now reject the image that `latest` serves. The
+earlier verification passed, so this does not prove the image is unsigned, but
+do not dismiss it or retry until green. Keep the log and escalate (Step 5).
+
+## Step 2 — Check the publication guard
+
+In a checkout of the failed run's commit:
 
 ```sh
 ./check-bootc-publication-guard.sh
 ```
 
-It asserts the five named steps above appear exactly once each, in
-monotonically increasing line order, in
-`.github/workflows/build-images.yml`. If this fails, the workflow itself
-was edited out of contract — fix the step order before re-running the
-pipeline, don't just re-trigger it.
+**Read the output even when it exits 0; treat any `FAIL:` line as a failure.**
+The guard checks the order of 6 steps: Push, Log in to ghcr.io, Sign, Verify,
+Validate, Promote. Check for a missing or duplicate step in the workflow
+itself, and check the metadata sequence separately. The exit status alone
+does not establish either. Investigate any discrepancy before a new run.
 
-## Step 3 — Re-run vs. roll forward
+## Step 3 — Triage each affected profile
 
-- **Transient infra failure (registry timeout, runner OOM, disk space)**:
-  re-run the failed job. The version tag is immutable and already correct;
-  re-running only needs to get past the failed step.
-- **Signing/verification/policy failure**: do not retry blindly. These
-  steps fail closed by design (see
-  [bootc-secure-operations.md](../docs/bootc-secure-operations.md#build-modes-and-publication)).
-  Treat a verify/validate failure as a signal that credentials, the
-  `cosign.pub`, or the containers policy diverged from what the image
-  actually contains, and fix the divergence first.
-- **`latest` did not move but the version tag looks correct**: this is the
-  designed half-state, not an incident on its own. Consumers pinned to the
-  version tag are unaffected; only `latest` consumers are behind. Re-run
-  promotion once the root cause is fixed.
+1. **Record the candidate.** Take the version tag and digest from this run's
+   logs; `Sign immutable image digest` is the first step whose command shows
+   the digest. If the logs do not show a digest, the candidate is **unknown**.
+   Do not substitute the digest that a version tag serves now, or an image
+   chosen by its timestamp. Such a lookup is only an observation.
+2. **Observe `latest`** with `skopeo inspect`. Compare it with the candidate
+   and with the previous digest, if a promotion log of an earlier run shows it.
+   A match with the previous digest does not rule out intervening writes.
+   A mismatch does not establish which run, if any, moved the tag.
+3. **Attribute** only from logs: this run's promotion step, and any other run
+   (including reruns) that reached promotion for this profile. If they do not
+   settle it, record the attribution as uncertain.
+4. **List the evidence** for a known candidate: version tag, image signature,
+   SBOM referrer (`oras discover`) and its signature, provenance, manifests.
+   Record a failed lookup as unknown, not as missing. For `cosign verify`, use
+   the `cosign-release` that the workflow pins: 2.6.3 to 2.6.5 fail on
+   attested digests.
 
-## Step 4 — Predecessor / release-notes gap (no incident, but visible)
+### Decide
 
-If a release ships with empty/missing changelog notes, check whether
-`shared/bootc-secure/ci/resolve-snow-release-predecessor.sh` skipped
-(`skip=true`) because no prior release had a discoverable, cosign-signed
-`application/vnd.syft+json` SBOM referrer. This is the fix for the
-run-30627996880 incident (a failed-build, no-SBOM tag was previously picked
-as predecessor by guessing from registry tag listings). An empty changelog
-is the correct, safe outcome here — do not "fix" it by reintroducing tag
-listing as a fallback; that reintroduces the original incident class.
+- **`latest` or its attribution is uncertain, evidence is inconsistent, or a
+  signature check failed:** stop and escalate (Step 5). No new run yet.
+- **Another gate failed:** find the cause and fix it through review; do not
+  retry blindly.
+- **Transient cause before promotion, and `latest` is as expected:** a leftover
+  version tag is the designed half-state, not an incident. Leave it. Wait for
+  the next normal run, or ask a maintainer to authorize a fresh one.
+- **Evidence is missing after promotion:** report it. A new run publishes a new
+  digest; it does not repair this one.
 
-## Step 4b — Release job 403 `Resource not accessible by integration`
+### Fresh run, not a rerun
 
-The `release` job failed at `Create GitHub Release` with
-`HTTP 403: Resource not accessible by integration`. Cause: the
-`.github/workflows` tree of the tag commit differed from the tree on the
-default branch, and `GITHUB_TOKEN` cannot create a tag in that case (it cannot
-get the `workflows` permission). The helper compares the 2 tree identities, so
-a workflow renamed out of the directory also counts; a compare file list would
-miss it and stops at 300 files.
+**Do not rerun an old workflow run.** A rerun does not resume: a rerun
+`secure-build` job starts again from the first step, on the run's original
+commit, under a new version tag. If it passes, it moves `latest` to that old
+source, even when a newer run has already published.
 
-- The fix is the `WORKFLOW_PAT` repository secret with the `workflow` scope.
-  Without it, `shared/bootc-secure/ci/create-github-release.sh` fails the job
-  with an `::error::` that names the 2 `.github/workflows` tree identities.
-- A re-run of an old run uses the old workflow definition at the old commit,
-  and main still differs, so a re-run fails the same way. The release job runs
-  only on a push to main; the next release's changelog starts at the last
-  released Snow tag, so it covers the gap.
-- The published images, their immutable timestamp tags, signatures and
-  `latest` are unaffected; only the GitHub release object is missing. Brian
-  can create it by hand with his own account: `gh release create <date>.<N>
-  --target <built commit SHA> --title "Build ..."` with notes that end in the
-  `<!-- snow-tag: <snow timestamp tag> -->` marker.
+After triage, prefer a fresh run of current `main`, authorized by a maintainer:
 
-## Step 5 — Escalate / close out
+- `workflow_dispatch` on `main` publishes and promotes all 4 profiles. It creates
+  **no GitHub release**: the `release` job runs only for `push` events.
+- A push to `main` that the workflow's `paths-ignore` does not exclude
+  publishes and also runs the `release` job.
 
-- If root cause is unclear after Steps 1–4, or the guard (Step 2) is
-  green but the failure recurs across profiles (`floe`, `snow`,
-  `snowfield`), open an incident using
-  [.github/ISSUE_TEMPLATE/incident_report.md](../.github/ISSUE_TEMPLATE/incident_report.md).
-- Once resolved, write up a postmortem using
-  [docs/postmortem-template.md](../docs/postmortem-template.md),
-  referencing the ADR-0008 run-30627996880 postmortem as a format example.
+## Step 4 — The GitHub release is missing
 
-## References
+First check read-only whether the release and its tag exist: the helper can
+fail after it created them. Resolve the GitHub tag to a commit and compare it
+with the built SHA. A pre-existing tag can point elsewhere. Escalate a mismatch
+or an unresolved target; never move the tag by hand. The `release` job does not
+write to the registry. Check each profile's own `secure-build` leg.
 
-- [ADR-0008 — Publish by digest; `latest` is a promotion, never a push](../docs/adr/0008-digest-first-release-latest-is-promotion.md)
-- [docs/bootc-secure-operations.md](../docs/bootc-secure-operations.md)
-- `check-bootc-publication-guard.sh`
-- `.github/workflows/build-images.yml` (`secure-build` job)
-- `shared/bootc-secure/ci/verify-published-image.sh`
-- `shared/bootc-secure/ci/promote-published-image.sh`
-- `shared/bootc-secure/ci/resolve-snow-release-predecessor.sh`
+### No release, and no failed release step
+
+- **Job skipped:** the run was not a push to `main`, or it was cancelled.
+- **Warning `snow leg did not push this run`:** the `snow-tag` artifact was not
+  available. Do not take the text literally: the snow leg uploads it after
+  promotion and metadata, so snow may already be promoted. Triage that leg.
+- **`skip=true` from `Resolve previous and current snow tags`:** the job stays
+  green, and no changelog, tag or release is created. It is **not** a release
+  with blank notes. The resolver found no earlier release with a `snow-tag`
+  marker, a resolvable digest and an `application/vnd.syft+json` referrer.
+  Read its warnings: a registry or auth error also disqualifies a candidate.
+  Skipping is the safe result. Report the cause, and never add registry tag
+  listing as a fallback; that caused the run-30627996880 incident (ADR-0008).
+
+### `HTTP 403: Resource not accessible by integration`
+
+`shared/bootc-secure/ci/create-github-release.sh` compares the
+`.github/workflows` tree of the built commit with the default branch. Escalate
+to a maintainer with the message it printed:
+
+- **Could not read the tree:** the 403 is unclassified; do not assume a cause.
+- **Trees are the same:** not the workflow-file case. The maintainer checks the
+  token, the Actions workflow permissions and the tag rulesets.
+- **Trees differ, no `WORKFLOW_PAT`:** escalate the missing fallback to the owner.
+- **Failed with `WORKFLOW_PAT`:** the helper already retried; include the error.
+
+Only the workflow tags and releases (`AGENTS.md`). The resolver takes the first
+qualifying older Snow marker in GitHub response order, not necessarily the
+newest Snow tag. Check the actual changelog range; do not assume gap coverage.
+
+## Step 5 — Escalate and close out
+
+Open an [incident report](../.github/ISSUE_TEMPLATE/incident_report.md) when
+Step 3 says to escalate, the re-verify alarm fired, the cause is unclear, or a
+failure recurs across profiles. Give the run URL, last started step, candidate
+(or "unknown"), observed digests, and what is uncertain. For a suspected security
+issue, open no public report: use the [security policy](../SECURITY.md) and
+[incident response](../docs/bootc-secure-operations.md#incident-response).
+Once resolved, write a [postmortem](../docs/postmortem-template.md).
