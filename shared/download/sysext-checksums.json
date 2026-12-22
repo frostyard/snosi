@@ -55,9 +55,9 @@
     "version": "2026.51.5"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.92.0/OpenBot-0.92.0-x86_64.AppImage",
-    "sha256": "f0bdbf279908933dce16173f1ac2f6a4f95128ccd48e6cb600c7473dac8da967",
-    "version": "0.92.0"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.93.0/OpenBot-0.93.0-x86_64.AppImage",
+    "sha256": "4346363a3f105ad979d7c241325b2aaee8f68f30d8e6c0ffc82b042f66dd90ac",
+    "version": "0.93.0"
   },
   "paseo": {
     "url": "https://github.com/getpaseo/paseo/releases/download/v0.22.2/Paseo-0.22.2-amd64.deb",
