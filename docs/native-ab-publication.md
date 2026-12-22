@@ -16,16 +16,16 @@ The pipeline scripts live in `shared/native-ab/publish/`:
 
 | Script | Purpose |
 |---|---|
-| `prepare-native-publication.sh` | Turns one mkosi build's outputs into the frozen public artifact names + unsigned `SHA256SUMS` + `publication-info.json`. Phase 3. |
+| `prepare-native-publication.sh` | **Historical native OS tooling (removed with ADR-0018; not an active route).** Turns one mkosi build's outputs into the frozen public artifact names + unsigned `SHA256SUMS` + `publication-info.json`. Phase 3. |
 | `prepare-iso-publication.sh` | Sibling of the above for the network-installer ISO (Task 8.2): stages `shared/firn-installer/tools/build-iso.sh`'s already-version-stamped-and-named output plus an unsigned `SHA256SUMS` + `publication-info.json` whose `dest_path` is the flat `isos/native/v1` namespace (no per-product/x86-64 subpath). |
-| `generate-sbom.sh` | Generates `<channel>_<version>.sbom.spdx.json` directly from the mkosi package manifest. Called by `prepare-native-publication.sh`; not normally invoked standalone. |
+| `generate-sbom.sh` | **Historical native OS tooling (removed).** Generates `<channel>_<version>.sbom.spdx.json` directly from the mkosi package manifest. Called by `prepare-native-publication.sh`; not normally invoked standalone. |
 | `publish-candidate.sh` | Uploads immutable versioned objects to a per-version candidate staging path. |
 | `verify-remote.sh` | Independently re-verifies every candidate object over HTTP (size, full SHA-256, strict HTTP 206 range GETs) before anything is promoted. Range bodies are capped at the requested byte count, so an origin that ignores `Range` fails explicitly without downloading the full artifact. Whole-object HEAD and GET transfers retry transient transport errors (`--retry-all-errors`, `PUBLISH_HTTP_GET_RETRIES`, `PUBLISH_HTTP_GET_RETRY_MAX_TIME`). |
 | `promote.sh` | Copies verified candidates to their final public names, regenerates and signs `SHA256SUMS`, publishes signature-first/manifest-last. |
-| `withdraw.sh` | Restores a previously-archived signed index pair (incident response / bad-release rollback of the *index*, not the bits). |
+| `withdraw.sh` | **Removed.** It no longer exists and is not an operator instruction; see [Recovering a bad release](#withdrawal-bad-release). |
 | `verify-installer-redirect.sh` | Confirms the stable installer URL redirects without caching to the expected promoted ISO and that the target is present in `SHA256SUMS`. Run only after `verify-published-index.sh` has authenticated that index. |
 
-All five scripts have `--help`, are `set -euo pipefail`, and are shellcheck
+The remaining scripts have `--help`, are `set -euo pipefail`, and are shellcheck
 (`-S warning -x`) clean. `shared/native-ab/publish/publish-lib.sh` is a
 shared library, not a standalone script.
 
@@ -227,25 +227,28 @@ not part of this pipeline):
 
 ## Withdrawal (bad release)
 
-Per the plan ("R2 Retention And Cost Control"): withdrawal changes which
-signed index a channel advertises. It never deletes or downgrades bits
-already on disk, and systems that already installed the bad version need a
-**new, higher-versioned repair release** -- never a server-side downgrade.
+> **No withdrawal tool exists.** `shared/native-ab/publish/withdraw.sh` was
+> removed and must not be run or recreated. The native OS procedure that used
+> it is historical (ADR-0018). The only active route is the installer ISO's,
+> and its canonical procedure is
+> [Recovering a published installer ISO](design/ci-cd.md#recovering-a-published-installer-iso).
 
-```console
-$ shared/native-ab/publish/withdraw.sh floe 20260714150036 rclone:r2:frostyardrepo
-```
+For a bad Firn pin, recovery replaces the live ISO; it does not withdraw it.
+Neither a workspace edit nor changing a pin alone does that. In summary:
 
-This only works if `promote.sh` archived that version's signed index pair
-during a *later* promotion (every `promote.sh` run archives the pair it is
-about to overwrite to `.history/<version>/` first) -- withdrawal restores an
-already-signed pair, it never creates a new signature. `withdraw.sh` refuses
-outright (no live files touched) if the archived pair fails `gpgv`
-verification against the pubring, or if no archived pair exists for the
-requested version. After withdrawal, re-run the purge step manually (the
-same Cloudflare-purge wrapper, or `withdraw.sh --purge-hook <cmd>`) and
-confirm the previous version is what a fresh `verify-remote.sh`-style check
-sees.
+1. Revert the complete paired Firn pin change in a reviewed pull request
+   (`shared/firn-installer/mkosi.conf`, the matching checks in
+   `test/firn-installer-iso-test.sh` and the contract in
+   `docs/design/testing.md`).
+2. The merge builds a fresh, timestamped candidate ISO. Before promotion it
+   must pass remote verification (`verify-remote.sh`), the serial smoke boot
+   and all four boot-entry gates.
+3. After promotion, check the served index with `verify-published-index.sh`
+   and the stable URL with `verify-installer-redirect.sh`.
+
+The bad ISO can remain available by its version URL until retention prunes
+it. Follow the linked procedure for details; this document adds no recovery
+policy.
 
 ## Installer ISO publication
 
@@ -259,9 +262,10 @@ sees.
 The network-installer ISO (`docs/native-ab-contracts.md` "Installer ISO",
 §5's flat `isos/native/v1/` namespace -- no per-product/x86-64 subpath, since
 there is exactly one installer, not one per product) goes through the
-*same* candidate -> verify -> promote -> withdraw pipeline as every OS
-product, just staged by `prepare-iso-publication.sh` instead of
-`prepare-native-publication.sh`:
+candidate -> verify -> promote pipeline the removed native OS
+products used (that OS tooling is historical; the ISO pipeline is the active
+one, and there is no withdraw step), staged by `prepare-iso-publication.sh`
+instead of the removed `prepare-native-publication.sh`:
 
 ```console
 # Build + assemble (see `just firn-installer-iso`): produces
@@ -286,19 +290,13 @@ $ shared/native-ab/publish/promote.sh --signing-key .snosi-private/os-update-sig
 `isos/native/v1` -- `publish-candidate.sh`/`promote.sh` read that field
 (`PUB_DEST_PATH`, `shared/native-ab/publish/publish-lib.sh`) instead of
 always deriving `os/native/v1/<product>/x86-64`, so no OS-artifact behavior
-changed to add this. `withdraw.sh` has no `publication-info.json` to read
-from (it takes `<product> <version> <dest>` directly, for incident response
-without a prepared directory on hand), so ISO withdrawal passes the same
-path explicitly:
+changed to add this. To recover from a bad ISO, see
+[Recovering a published installer ISO](design/ci-cd.md#recovering-a-published-installer-iso);
+the commands above are historical reference, not instructions to run by hand.
 
-```console
-$ shared/native-ab/publish/withdraw.sh --dest-path isos/native/v1 \
-    snosi-installer 20260714150036 rclone:r2:frostyardrepo
-```
-
-`test/native-publication-pipeline-test.sh`'s "ISO-shaped fixture leg"
-exercises this whole flow locally (tiny fixture files standing in for a real
-ISO) as part of the same fast, non-root, per-PR check.
+`test/iso-publication-pipeline-test.sh` exercises the ISO publication flow
+locally (tiny fixture files standing in for a real ISO) as part of the same
+fast, non-root check; it does not exercise any withdrawal.
 
 ### Stable installer download URL
 
@@ -322,23 +320,23 @@ That division is deliberate: the redirect is discovery convenience, while
 `SHA256SUMS.gpg` authenticates `SHA256SUMS` and the listed SHA-256 authenticates
 the downloaded ISO. Because `promote.sh` writes immutable bytes before the
 signature and writes `SHA256SUMS` last, a promotion keeps redirecting to the old
-ISO until the new publication is complete. Withdrawal uses the same
-signature-first/manifest-last ordering; do not declare withdrawal complete
-until both the signed-index check and redirect check pass:
+ISO until the new publication is complete. Recovery replaces the live ISO
+through that same ordering; do not declare it complete until both the
+signed-index check and redirect check pass against the replacement version:
 
 ```console
 $ shared/native-ab/publish/verify-published-index.sh \
-    --expect-version "$RESTORED_VERSION" \
+    --expect-version "$EXPECTED_VERSION" \
     https://repository.frostyard.org/isos/native/v1
 $ shared/native-ab/publish/verify-installer-redirect.sh \
     https://repository.frostyard.org/isos/native/v1/snosi-installer-latest-x86-64.iso \
-    "$RESTORED_VERSION"
+    "$EXPECTED_VERSION"
 ```
 
 The Worker also serves `/isos/native/v1/healthz`, a version-agnostic
 readiness endpoint intended for continuous external uptime monitoring
 (unlike `verify-installer-redirect.sh`, which needs the expected version and
-is only run from CI post-promotion/post-withdrawal). It runs the identical
+is only run from CI post-promotion). It runs the identical
 index-parse-and-`head()` resolution the redirect itself depends on and
 reports `200 {"status":"ok"}` or `503 {"status":"unhealthy","reason":
 "<code>"}`; a monitor alerting on this path is checking the redirect's real
@@ -360,6 +358,14 @@ ISO promotion, `build-installer-iso.yml` runs
 `verify-installer-redirect.sh` with the promoted version.
 
 ## Retention policy application
+
+> **Historical procedure.** The nightly `native-retention.yml` workflow and
+> the native OS namespaces below were retired with ADR-0018; the manual
+> commands here are not operator instructions, and in particular must not be
+> run against the production ISO namespace. Live ISO pruning after promotion
+> is defined by
+> [ADR-0036](adr/0036-prune-installer-isos-after-promotion.md). The active
+> fixture check is `test/iso-retention-test.sh`.
 
 `docs/native-ab-contracts.md` §13 is applied by
 `.github/workflows/native-retention.yml` (nightly 05:15 UTC schedule paused
@@ -395,27 +401,26 @@ What the script does, per namespace:
   (default 24) so an in-progress publication run is never raced.
 - Keeps every version **newer** than the live one and reports it: that is
   either a promotion in flight (payload copied, index not yet swapped) or a
-  withdrawn release, which §13 retains for 90 days. Deciding when a
-  withdrawn version's objects go is an operator call, made by hand.
+  historical withdrawn release, which §13 retained for 90 days. Deciding when
+  such a version's objects go is an operator call, made by hand.
 - Deletes payload objects of versions outside the keep window, stale
   `.candidate/<version>/` directories (a run that died between
   `publish-candidate.sh` and `promote.sh`; `promote.sh`'s own purge is
   best-effort), and `.history/<version>/` archived index pairs whose
-  payload is gone (an archived index pointing at deleted objects has no
-  withdrawal value). Objects it cannot classify are left alone and listed.
+  payload is gone (an archived index pointing at deleted objects is unusable). Objects it cannot classify are left alone and listed.
 - Nothing is deleted without `--execute`. With it, the live index is re-read
   immediately before deletion and must be byte-identical to the one the
   plan was built from; a promotion landing in between aborts the run
   untouched, and the next night picks it up.
 
-`test/native-ab-retention-test.sh` (wired into `validate.yml`) drives the
+`test/iso-retention-test.sh` (wired into `validate.yml`) drives the
 script against a synthetic namespace on a local directory dest and, when
 rclone is installed, again through the rclone backend.
 
 Still manual, from §13 and the plan's "R2 Retention And Cost Control":
 
-- Withdrawn versions' objects: retained 90 days after withdrawal, then
-  removed by hand (see above).
+- Historical withdrawn versions' objects: retained 90 days, then removed by
+  hand (see above). No withdrawal tool exists.
 - Full installer disk images (`*.disk.raw.xz`) may be retained for **less**
   time than root/verity update objects; the script currently treats all
   seven objects of a version alike.
@@ -599,8 +604,8 @@ the OpenPGP key to the smallest possible step.
 ### What has NOT been exercised
 
 **Production R2 upload through this workflow has not been exercised.** The
-exercised path is: (1) the local rehearsal below (`test/native-ab-
-publication-test.sh`, `test/native-publication-pipeline-test.sh`), which
+exercised path is: (1) the local rehearsal below (historical `test/native-ab-
+publication-test.sh` and `test/native-publication-pipeline-test.sh`, since removed), which
 proves every script's logic against a local directory `dest` and a local
 HTTP origin, and (2) this workflow's *structure* -- job graph, environment
 gating, secret plumbing, disk mitigation -- validated with `actionlint` and
@@ -675,22 +680,23 @@ real `repository.frostyard.org` origin:
 
 ## Local rehearsal (no real R2/Cloudflare)
 
-`test/native-ab-publication-test.sh` runs this entire procedure against a
+> **Historical.** `test/native-ab-publication-test.sh` and
+> `test/native-installer-e2e-test.sh`, described next, are no longer in the
+> tree. The active local checks are `test/iso-publication-pipeline-test.sh`,
+> `test/iso-retention-test.sh` and `test/verify-installer-redirect-test.sh`.
+
+`test/native-ab-publication-test.sh` ran this entire procedure against a
 local directory `dest` and a local HTTP origin (`test/lib/range-http-
 server.py` -- see its header for why not plain `python3 -m http.server`),
 plus a QEMU guest that verifies the promoted index using the **stock
 shipped DEV pubring** (no `/etc` override) -- the same production-shaped
 trust path as the ceremony above, just pointed at a fake origin. It also
-proves three fail-closed tamper cases (payload corrupted after signing,
-partial publication, wrong signing key) and a withdrawal round-trip. Run it
-with `sudo ./test/native-ab-publication-test.sh` (tens of minutes; builds
-two real `floe-ab-raw` images unless `SKIP_BUILD=1 BUILD_N_DIR=... BUILD_N1_DIR=...`
-point at already-built output dirs). See that script's own header for the
-full sequence and why `floe-ab-raw` (not `floe-ab`) is used as the build
-target while still publishing under the real `floe-ab` channel name.
+proved three fail-closed tamper cases (payload corrupted after signing,
+partial publication, wrong signing key); its withdrawal round-trip went
+away with `withdraw.sh`.
 
-`test/native-installer-e2e-test.sh` (Phase 8 exit) drives this same local
-rehearsal origin one step further: it publishes real `floe-ab` and `snow-ab`
+`test/native-installer-e2e-test.sh` (Phase 8 exit) drove this same local
+rehearsal origin one step further: it published real `floe-ab` and `snow-ab`
 through the full `prepare -> publish-candidate -> verify-remote -> promote`
 pipeline to a `range-http-server.py` origin, then boots the shipped
 network-installer ISO in QEMU and runs a real non-interactive encrypted install
