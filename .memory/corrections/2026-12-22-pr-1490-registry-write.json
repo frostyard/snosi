@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "runbooks/image-publication-failure.md",
+  "correction": "A failed or cancelled registry operation does not prove nothing was written. Record current observations separately from candidate identity and who changed the tag.",
+  "evidence": "Review of #1490: promote-published-image.sh copies before inspecting; push-immutable-image.sh can fail after a successful push.",
+  "promoted_to": ""
+}
