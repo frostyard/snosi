@@ -97,6 +97,52 @@ printf '# only a comment\n' >"$src/shared/composition/floe/var-outcomes.forky.tx
 expect "an empty suite map fails" reject forky "$forky_root" "var-outcomes.forky.txt has no entries"
 cp "$tmp/forky.bak" "$src/shared/composition/floe/var-outcomes.forky.txt"
 
+# Check the actual maps, not just the miniature fixture. An account state
+# sibling must stay unclassified until reviewed. Look at the literal prefix
+# before any pattern syntax (including Bash extglobs), not a list of sample
+# filenames. Fail closed for ambiguous prefixes such as lib/*/something.
+account_rules() {
+    local map=$1 suite=$2 line pattern prefix
+    local link=0 state=0 lock=0
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line =~ ^[[:space:]]*# || -z ${line//[[:space:]]/} ]] && continue
+        pattern=${line%%$'\t'*}
+        case $line in
+            $'lib/wtmpdb/wtmp.db\tdiscard') link=$((link + 1)) ;;
+            $'lib/adduser/state\timage-metadata') state=$((state + 1)) ;;
+            $'lib/adduser/state.lock\tdiscard') lock=$((lock + 1)) ;;
+            *)
+                prefix=${pattern%%[!a-zA-Z0-9_./-]*}
+                # Match wtmpdb using the audit's glob semantics.
+                # shellcheck disable=SC2053
+                if [[ lib/wtmpdb/wtmp.db == $pattern || $prefix == lib/adduser/* ||
+                      ( $prefix != "$pattern" && lib/adduser/ == "$prefix"* ) ]]; then
+                    echo "unexpected or overlapping rule in $map: $pattern" >&2
+                    return 1
+                fi ;;
+        esac
+    done <"$map"
+    case $suite in
+        common) (( link == 0 && state == 0 && lock == 0 )) ;;
+        trixie) (( link == 1 && state == 0 && lock == 0 )) ;;
+        forky)  (( link == 0 && state == 1 && lock == 1 )) ;;
+    esac
+}
+
+# Snowfield shares the Snow maps.
+for product in floe snow sundog; do
+    for suite in common trixie forky; do
+        suffix=.$suite
+        if [[ $suite == common ]]; then suffix=; fi
+        map=$root/shared/composition/$product/var-outcomes$suffix.txt
+        if [[ -f $map ]] && account_rules "$map" "$suite"; then
+            pass "$product $suite has the expected wtmpdb and adduser rules"
+        else
+            fail "$product $suite has the wrong wtmpdb or adduser rules"
+        fi
+    done
+done
+
 # Every suite map in the repository names a release that the product supports.
 shopt -s nullglob
 for suite_map in "$root"/shared/composition/*/var-outcomes.*.txt; do

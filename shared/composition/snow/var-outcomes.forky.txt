@@ -1,3 +1,8 @@
 # Forky-only /var paths of Snow and Snowfield (ADR-0037). var-audit.finalize reads this
 # map after var-outcomes.txt when RELEASE=forky.
 lib/python/python3.14_installed	discard
+# Keep adduser's factory account history and ID counters. Runtime state
+# belongs to persistent /var; never reset it on update. The lock file is
+# created on demand and carries no account data.
+lib/adduser/state	image-metadata
+lib/adduser/state.lock	discard

@@ -171,9 +171,6 @@ lib/tuned	discard
 # is baked, only meaningful if `ucf` itself is invoked again post-install.
 lib/ucf/**	discard
 lib/vim/addons	discard
-# Login history (wtmp/lastlog/btmp) and equivalent modern (wtmpdb) forms —
-# machine state/logs are the plan's canonical discard example.
-lib/wtmpdb/wtmp.db	discard
 lib/xml-core/**	discard
 log/alternatives.log	discard
 log/runit/**	discard

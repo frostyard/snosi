@@ -134,7 +134,6 @@ lib/systemd/deb-systemd-helper-enabled/**	discard
 lib/systemd/deb-systemd-user-helper-enabled/**	discard
 lib/ucf/**	discard
 lib/vim/addons	discard
-lib/wtmpdb/wtmp.db	discard
 log/runit/**	discard
 # tuned regenerates its runtime tuning log on service start.
 log/tuned	discard

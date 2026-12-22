@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "test/var-audit-suite-map-test.sh",
+  "correction": "A literal prefix or sampled sibling paths do not prove that an outcome glob leaves unknown adduser files unclassified. Reject ambiguous prefixes before pattern syntax, including bracket expressions and Bash extended globs.",
+  "evidence": "Pre-PR review for frostyard/snosi#1488: lib/adduse@(r)/*.bak matched lib/adduser/state.bak while a sample-based guard passed. Negative mutations across all nine maps now fail.",
+  "promoted_to": ""
+}
