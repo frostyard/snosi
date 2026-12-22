@@ -454,5 +454,33 @@ assert_guard_message 'release checkout pin with a major-only # v7 fails' 1 "$che
 assert_guard_message 'release checkout without persist-credentials: false fails' 1 "$checkout" mutate_workflow \
     's/(  release:.*?)          persist-credentials: false\n/$1/s'
 
+# Step-name lookup failures must fail the parent guard. Each case changes one
+# step name only, and asserts the exit status together with the diagnostic.
+rename_step() {
+    perl -0pi -e "s/(      - name: )\Q$1\E\n/\$1Renamed \Q$1\E\n/" "$2/.github/workflows/build-images.yml"
+}
+duplicate_step() {
+    perl -0pi -e "s/(      - name: \Q$1\E\n(?:        if: [^\n]*\n)?)/\$1\$1/" "$2/.github/workflows/build-images.yml"
+}
+for step in \
+    'Push immutable version tag' \
+    'Log in to ghcr.io' \
+    'Sign immutable image digest' \
+    'Verify pushed secure image' \
+    'Validate policy-copied secure artifact' \
+    'Promote validated digest to latest' \
+    'Upload SBOM' \
+    'Sign SBOM' \
+    'Attest build provenance' \
+    'Upload manifests to R2' \
+    'Record snow tag for release job' \
+    'Upload snow tag artifact'; do
+    assert_guard_message "missing step '$step' fails with its diagnostic" 1 \
+        "expected exactly one step named $step" rename_step "$step"
+    assert_guard_message "duplicate step '$step' fails with its diagnostic" 1 \
+        "expected exactly one step named $step" duplicate_step "$step"
+done
+assert_guard_message 'missing signing step reports FAIL and exits nonzero' 1 'FAIL:' rename_step 'Sign immutable image digest'
+
 printf '%d passing assertions, %d failures\n' "$pass" "$fail"
 ((fail == 0))

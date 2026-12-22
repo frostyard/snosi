@@ -297,11 +297,16 @@ EOF
     )
     previous=0
     for name in "${ordered_steps[@]}"; do
-        line=$(step_line "$workflow" "$name" || true)
-        if [[ -n $line && $line -le $previous ]]; then
+        # step_line reports its own diagnostic inside the command
+        # substitution, so the parent must record the failure itself.
+        if ! line=$(step_line "$workflow" "$name"); then
+            fail=1
+            continue
+        fi
+        if [[ $line -le $previous ]]; then
             fail_check "$workflow: $name must follow the prior secure publication step"
         fi
-        [[ -n $line ]] && previous=$line
+        previous=$line
     done
 
     metadata_steps=(
@@ -314,11 +319,16 @@ EOF
     )
     previous=0
     for name in "${metadata_steps[@]}"; do
-        line=$(step_line "$workflow" "$name" || true)
-        if [[ -n $line && $line -le $previous ]]; then
+        # step_line reports its own diagnostic inside the command
+        # substitution, so the parent must record the failure itself.
+        if ! line=$(step_line "$workflow" "$name"); then
+            fail=1
+            continue
+        fi
+        if [[ $line -le $previous ]]; then
             fail_check "$workflow: $name must follow the prior secure metadata step"
         fi
-        [[ -n $line ]] && previous=$line
+        previous=$line
     done
 
     snow_tag_record_step=$(awk '
