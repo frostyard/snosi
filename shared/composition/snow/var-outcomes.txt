@@ -199,9 +199,6 @@ lib/systemd/deb-systemd-user-helper-enabled/**	discard
 # ucf's conffile-management bookkeeping (see the floe map for detail).
 lib/ucf/**	discard
 lib/vim/addons	discard
-# Login history — machine state/logs are the plan's canonical discard
-# example.
-lib/wtmpdb/wtmp.db	discard
 # gnome-xfonts.conf and gnome-xkb.conf recreate these directories empty;
 # both end up holding real generated content in this build (xfonts'
 # excluded-aliases list, xkb's compiled README) that tmpfiles does not
