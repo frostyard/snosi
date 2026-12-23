@@ -155,6 +155,47 @@ check "snosi-update-status reads update-check keys by name" \
     grep -qF 'outcome=$(key outcome "$CHECK")' \
     "$ROOT_DIR/mkosi.images/base/mkosi.extra/usr/bin/snosi-update-status"
 
+# The motd hook on fixtures: a copy with /run/snosi redirected into a scratch
+# directory, never the real /run.
+MOTD_SRC="$ROOT_DIR/mkosi.images/base/mkosi.extra/etc/update-motd.d/86-bootc-update-staged"
+MOTD_DIR="$WORK_DIR/motd"
+mkdir -p "$MOTD_DIR"
+sed "s#/run/snosi/#$MOTD_DIR/#g" "$MOTD_SRC" >"$MOTD_DIR/hook"
+motd_run() { # staged(0|1) check-body(or empty)
+    rm -f "$MOTD_DIR/update-staged" "$MOTD_DIR/update-check"
+    if [[ $1 == 1 ]]; then printf 'digest=sha256:0123456789abcdef0123\n' >"$MOTD_DIR/update-staged"; fi
+    if [[ -n $2 ]]; then printf '%b' "$2" >"$MOTD_DIR/update-check"; fi
+    sh "$MOTD_DIR/hook"
+}
+motd_count() { grep -c -- "$2" <<<"$1" || true; }
+FAILED='outcome=failed\nchecked_at=2026-01-02T03:04:05Z\nerror_class=network\n'
+out=$(motd_run 1 "$FAILED")
+check "motd: staged plus failed shows both once" \
+    test "$(motd_count "$out" 'is staged (0123456789ab)')" = 1 \
+    -a "$(motd_count "$out" 'check FAILED (2026-01-02T03:04:05Z)')" = 1 \
+    -a "$(motd_count "$out" 'journalctl -u bootc-update-stage.service')" = 1
+out=$(motd_run 0 "$FAILED")
+check "motd: failed alone shows only the failure" \
+    test "$(motd_count "$out" 'FAILED (2026-01-02T03:04:05Z)')" = 1 -a "$(motd_count "$out" 'staged')" = 0
+out=$(motd_run 1 'outcome=failed\nerror_class=x\n')
+check "motd: staged plus failed without checked_at falls back to unknown" \
+    test "$(motd_count "$out" 'FAILED (unknown)')" = 1 -a "$(motd_count "$out" 'is staged')" = 1
+out=$(motd_run 1 "")
+check "motd: staged alone shows only the pending reboot" \
+    test "$(motd_count "$out" 'is staged (0123456789ab)')" = 1 -a "$(grep -c . <<<"$out")" = 1
+out=$(motd_run 0 "")
+check "motd: no state prints nothing" test -z "$out"
+for o in current held-rollback; do
+    body="outcome=$o\nchecked_at=T\nrunning_version=v1\n"
+    out=$(motd_run 1 "$body")
+    check "motd: staged plus $o prints only the pending reboot" \
+        test "$(motd_count "$out" 'is staged')" = 1 -a "$(grep -c . <<<"$out")" = 1
+done
+out=$(motd_run 0 'outcome=current\nchecked_at=T\nrunning_version=v1\n')
+check "motd: current alone is unchanged" test "$(motd_count "$out" 'snosi v1 is up to date (checked T)')" = 1
+out=$(motd_run 0 'outcome=held-rollback\n')
+check "motd: held alone is unchanged" test "$(motd_count "$out" 'matches the rollback deployment')" = 1
+
 # --- 3. the collector on fixtures -----------------------------------------
 
 STUBS="$WORK_DIR/bin"
