@@ -10,10 +10,11 @@
 SEM=/run/snosi/update-staged
 CHECK=/run/snosi/update-check
 
+staged=0
 if [ -s "$SEM" ]; then
+    staged=1
     digest=$(sed -n 's/^digest=sha256:\(.\{12\}\).*/\1/p' "$SEM")
     printf '\nA system update is staged (%s) and will apply at the next reboot.\n' "${digest:-unknown}"
-    exit 0
 fi
 
 # No check recorded yet this boot (timer has not fired): stay silent.
@@ -22,6 +23,13 @@ fi
 outcome=$(sed -n 's/^outcome=//p' "$CHECK")
 checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
 running=$(sed -n 's/^running_version=//p' "$CHECK")
+
+# bootc-update-stage keeps an earlier staged deployment across a later failed
+# check, so with a pending reboot only a failure adds anything: current and
+# held would contradict the pending reboot.
+if [ "$staged" = 1 ] && [ "$outcome" != failed ]; then
+    exit 0
+fi
 
 case "$outcome" in
 current)
