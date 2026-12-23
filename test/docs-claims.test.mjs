@@ -244,3 +244,44 @@ test("imageFormats reads ordered fragments and retains unclassified images", () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The make verify recipe's executable command lines: comment lines (including
+// `@#` and `-#` prefixed ones) are dropped, so a mention cannot satisfy the gate.
+// Backslash-newline continuations are joined first, as GNU Make does, so a
+// comment line ending in a backslash swallows the line after it.
+const verifyRecipeCommands = (rawMakefile) => {
+  const makefile = rawMakefile.replace(/\\\r?\n/g, " ");
+  const recipe = /^verify:[^\n]*\r?\n((?:(?:\t[^\n]*|[ \t]*#[^\n]*|[ \t]*)\r?\n)+)/m.exec(makefile);
+  if (!recipe) return null;
+  return recipe[1].split(/\r?\n/)
+    .filter((line) => line.startsWith("\t"))
+    .map((line) => line.slice(1).replace(/^[@+\-\s]+/, "").trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+};
+const RETIREMENT_COMMAND = "python3 ./test/retirement-plan-test.py";
+const runsRetirementGuard = (makefile) =>
+  (verifyRecipeCommands(makefile) ?? []).includes(RETIREMENT_COMMAND);
+
+test("make verify executes the retirement plan guard", () => {
+  const makefile = read("Makefile");
+  assert.ok(runsRetirementGuard(makefile),
+    `the verify recipe must run ${RETIREMENT_COMMAND}`);
+  const lines = makefile.split("\n");
+  const dropped = (transform) => lines.map(transform).join("\n");
+  const isGuard = (line) => line.trim() === RETIREMENT_COMMAND;
+  assert.ok(!runsRetirementGuard(dropped((l) => isGuard(l) ? "" : l)),
+    "a missing invocation must fail");
+  assert.ok(!runsRetirementGuard(dropped((l) => isGuard(l) ? `\t# ${RETIREMENT_COMMAND}` : l)),
+    "a commented-out invocation must fail");
+  assert.ok(!runsRetirementGuard(dropped((l) => isGuard(l) ? `\t@# ${RETIREMENT_COMMAND}` : l)),
+    "an @-prefixed comment must fail");
+  // A backslash-continued comment swallows the invocation on the next line.
+  assert.ok(!runsRetirementGuard(dropped((l) => isGuard(l)
+      ? `# Temporarily disable retirement check \\\n\t${RETIREMENT_COMMAND}` : l)),
+    "an invocation continued from a comment must fail");
+  // The name in another recipe does not count as verify running it.
+  assert.ok(!runsRetirementGuard(
+    makefile.replace(/^\tpython3 \.\/test\/retirement-plan-test\.py\n/m, "")
+      + `\nother:\n\t${RETIREMENT_COMMAND}\n`),
+    "an invocation in another recipe must fail");
+});

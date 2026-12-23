@@ -429,9 +429,10 @@ for live Firn install, update or rollback evidence. See
 A Shipped or Superseded plan status must state what landed, checked
 against `git log` and `docs/native-ab-prototype-history.md`, not the plan's
 checkboxes. The `docs/README.md` plan index must show the plan file's status;
-`test/docs-claims.test.mjs` checks that agreement, that every plan's status
-word is the first non-blank line immediately after its H1 and fits the
-template's vocabulary, the ADR
+`test/docs-claims.test.mjs` checks that agreement, that every plan has a
+`**Status:**` line as the first non-blank line after its H1, whose value
+starts with one of Proposed, Planned, In progress, Shipped, Superseded or
+Abandoned (optionally followed by " — " and a justification), the ADR
 index status markers against each ADR's status, the sysext table against `mkosi.images/`
 and the policy scope count.
 
