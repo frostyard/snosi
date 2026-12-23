@@ -64,3 +64,19 @@ wait_for_ssh() {
     fi
     return 1
 }
+
+# ssh_port_state - Probe whether a local TCP port has a listener.
+# Usage: ssh_port_state <port>
+# Returns 0 when the port is free, 1 when something listens on it, and 2 when
+# the probe itself failed (ss missing or erroring). A failed probe is never
+# "free": callers must block on 2, with a diagnostic distinct from "in use".
+ssh_port_state() {
+    local port=$1 listing rc=0
+    listing=$(ss -ltn "sport = :$port" 2>&1) || return 2
+    grep -F LISTEN <<<"$listing" >/dev/null || rc=$?
+    case $rc in
+        0) return 1 ;;
+        1) return 0 ;;
+        *) return 2 ;; # grep itself failed: not proof of a free port
+    esac
+}

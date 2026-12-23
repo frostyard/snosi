@@ -71,10 +71,19 @@ refuse "check-image rejects labels without containers.bootc for floe" raw_check 
 check "check-image accepts skopeo's top-level Labels object" raw_check floe '{"Labels":{"containers.bootc":"1"}}'
 # None of those may crash: a traceback means an unhandled input shape.
 for input in '[{"Labels":{}}]' '[{}]' '[{"Config":null}]' 'null' '[1]' '"x"'; do
-    if "$tool" check-image floe <<<"$input" 2>&1 | grep Traceback >/dev/null; then
-        fail "check-image handles $input without a traceback"
-    else
+    # Capture the merged output apart from its status: the pipe form let a
+    # crash through when grep had nothing to match. A rejection (nonzero, no
+    # traceback) is legitimate; a traceback is not, whatever the status.
+    rc=0
+    out=$("$tool" check-image floe <<<"$input" 2>&1) || rc=$?
+    grc=0
+    grep Traceback >/dev/null <<<"$out" || grc=$?
+    if [[ $grc -eq 0 ]]; then
+        fail "check-image handles $input without a traceback (exit $rc)"
+    elif [[ $grc -eq 1 ]]; then
         ok "check-image handles $input without a traceback"
+    else
+        fail "check-image traceback scan of $input failed (grep exit $grc, tool exit $rc)"
     fi
 done
 

@@ -132,8 +132,13 @@ HOP_REFS=("$@")
 
 # Fail fast if the SSH forward port is taken (e.g. a leftover KEEP_VM guest);
 # otherwise QEMU errors only after a full image pull + install.
-if ss -tln 2>/dev/null | awk '{print $4}' | grep ":${SSH_PORT}$" >/dev/null; then
+port_rc=0
+ssh_port_state "$SSH_PORT" || port_rc=$?
+if [[ $port_rc -eq 1 ]]; then
     echo "Error: port ${SSH_PORT} is already in use (stale VM? set SSH_PORT to override)" >&2
+    exit 1
+elif [[ $port_rc -ne 0 ]]; then
+    echo "Error: cannot determine whether port ${SSH_PORT} is free (ss failed)" >&2
     exit 1
 fi
 

@@ -98,10 +98,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ssh_port_available() { ! ss -ltn "sport = :$SSH_PORT" | grep LISTEN >/dev/null; }
+# Block (rc 2) when the port is busy or when ss itself failed; the two get
+# distinct diagnostics because a failed probe cannot show the port is free.
+ssh_port_available() {
+    local rc=0
+    ssh_port_state "$SSH_PORT" || rc=$?
+    case $rc in
+        0) return 0 ;;
+        1) echo "BLOCKED: SSH_PORT=$SSH_PORT is already in use" >&2 ;;
+        *) echo "BLOCKED: cannot determine whether SSH_PORT=$SSH_PORT is free (ss failed)" >&2 ;;
+    esac
+    return 2
+}
 start_vm() { # disk firmware-code firmware-vars TPM-socket workdir
     local disk=$1 code=$2 vars=$3 socket=$4 work=$5
-    ssh_port_available || { echo "BLOCKED: SSH_PORT=$SSH_PORT is already in use" >&2; return 2; }
+    ssh_port_available || return 2
     QEMU_CONSOLE_LOG="$work/serial.log"; export QEMU_CONSOLE_LOG
     qemu-system-x86_64 -machine q35 -enable-kvm -cpu host -m 4096 -smp 2 \
         -drive "if=pflash,format=raw,unit=0,file=$code,readonly=on" \

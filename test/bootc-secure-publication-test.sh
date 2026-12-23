@@ -16,6 +16,8 @@ LOCAL_REF="localhost/snosi-verified-floe:$VERSION"
 unset SNOSI_BOOTC_SECURE_SUITE
 WORK=""
 AUTH_FILE=""
+# shellcheck source=test/lib/preflight.sh
+source "$ROOT_DIR/test/lib/preflight.sh"
 PASS=0
 FAIL=0
 
@@ -128,7 +130,7 @@ if [[ $(sed -n '1p' "$WORK/commands") == "skopeo inspect --authfile $AUTH_FILE d
 grep -Fq "skopeo copy --src-authfile $AUTH_FILE --policy " "$WORK/commands" &&
         pass "root policy copy receives the explicit source auth file" ||
         fail "root policy copy receives the explicit source auth file"
-if ! sed -n '1,2p' "$WORK/commands" | grep -F -- '--src-authfile' >/dev/null; then
+if log_lines_lack "$WORK/commands" 1 2 '--src-authfile'; then
     pass "inspect and Cosign do not receive the root copy auth option"
 else
     fail "inspect and Cosign do not receive the root copy auth option"
