@@ -69,3 +69,7 @@ grep -Fq 'SNOSI_SECURE_TPM_STATE="$WORK/tpm" SNOSI_SECURE_TPM_SOCKET="$tpm_socke
 # shellcheck disable=SC2016 # Restart must use the same captured path.
 grep -Fq 'secure_vm_start_swtpm_paths "$WORK/tpm" "$tpm_socket" "$WORK/tpm/swtpm.pid"' "$install_harness"
 echo "ok - recovery runner reuses captured TPM socket after global clear"
+
+# Offline fail-closed probe fixtures (ss, losetup, command-log checks).
+"$ROOT_DIR/test/preflight-probes-test.sh" >/dev/null
+echo "ok - preflight probe fixtures pass"

@@ -7,6 +7,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PATH="/usr/sbin:/sbin:$PATH"
 # shellcheck disable=SC1091
 source "$ROOT_DIR/test/lib/vm.sh"
+# shellcheck disable=SC1091
+source "$ROOT_DIR/test/lib/preflight.sh"
 
 [[ ${EUID:-$(id -u)} -eq 0 ]] || {
     echo "SKIP: requires root" >&2
@@ -54,9 +56,18 @@ cryptsetup status "$mapper" >/dev/null 2>&1 && {
     echo "FAIL: mapper remains active" >&2
     exit 1
 }
-losetup --list --noheadings --output NAME | grep -Fx "$loop" >/dev/null && {
-    echo "FAIL: loop device remains attached" >&2
-    exit 1
-}
+loop_rc=0
+loop_device_attached "$loop" || loop_rc=$?
+case $loop_rc in
+    1) ;;
+    0)
+        echo "FAIL: loop device remains attached" >&2
+        exit 1
+        ;;
+    *)
+        echo "FAIL: cannot list loop devices; absence of $loop is unproven" >&2
+        exit 1
+        ;;
+esac
 
 echo "PASS: nested mount cleanup removed target root, mapper, and loop"
