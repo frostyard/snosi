@@ -1,6 +1,6 @@
 # 0008 — Publish by digest; `latest` is a promotion, never a push
 
-- **Status:** Accepted
+- **Status:** Accepted; the SBOM order and its consequence are amended by [ADR-0045](0045-sign-sbom-before-promoting-latest.md)
 - **Date:** 2026-08-12
 
 ## Context

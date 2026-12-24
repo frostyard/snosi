@@ -473,14 +473,6 @@ jobs:
           ./shared/outformat/image/check-image-version.sh \
             "docker://$IMAGE@$DIGEST" "${{ steps.version.outputs.tag }}" "$AUTH_FILE"
 
-      - name: Promote validated digest to latest
-        env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
-        run: |
-          AUTH_FILE="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
-          ./shared/bootc-secure/ci/promote-published-image.sh \
-            "$IMAGE" "${{ steps.push.outputs.digest }}" "$AUTH_FILE"
-
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
 
@@ -544,9 +536,6 @@ jobs:
         # actually sees. This step re-runs the pinned-cosign key verification
         # against the attested digest so a future bump that reintroduces the
         # breakage fails THIS job.
-        # Note `latest` has already moved by this point (see the deferred
-        # publication follow-ups in AGENTS.md); a failure here is a loud
-        # after-the-fact alarm, not a promotion gate.
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -554,6 +543,14 @@ jobs:
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::invalid digest: '$DIGEST'"; exit 1; }
           # --new-bundle-format=false: else Cosign 3 refuses a digest that has a certificate-signed provenance referrer.
           cosign verify --new-bundle-format=false --key cosign.pub "$IMAGE@$DIGEST"
+
+      - name: Promote validated digest to latest
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
+        run: |
+          AUTH_FILE="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+          ./shared/bootc-secure/ci/promote-published-image.sh \
+            "$IMAGE" "${{ steps.push.outputs.digest }}" "$AUTH_FILE"
 
       - name: Move manifests
         run: |

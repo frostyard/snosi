@@ -79,9 +79,11 @@ the key signature stays a `sha256-<digest>.sig` attachment, which the bootc
 policy, older installer ISOs and Firn read. Without the flag, Cosign 3
 `verify --key` refuses a digest that has a certificate-signed provenance
 referrer, and `sign` writes
-a format the bootc policy cannot see. Cosign signs/validates the immutable digest, and
-`latest` is promoted only after remote signature, label, policy-copy and
-artifact checks succeed. Every published image carries
+a format the bootc policy cannot see. Cosign signs and verifies the immutable
+digest. `latest` moves only after remote signature, label, policy-copy and
+artifact checks, SBOM upload and signing, build provenance attestation, and
+post-attestation key signature re-verification all succeed
+([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)). Every published image carries
 `org.opencontainers.image.version` as both a config label and a manifest
 annotation, equal to os-release `IMAGE_VERSION`; bootc reads the annotation.
 `shared/outformat/image/check-image-version.sh` checks the local image and

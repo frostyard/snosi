@@ -4,8 +4,10 @@
 
 On-call triage for a failed, cancelled or stalled `secure-build` or `release`
 job in `.github/workflows/build-images.yml`. The pipeline is digest-first
-([ADR-0008](../docs/adr/0008-digest-first-release-latest-is-promotion.md)):
-**Push → Sign → Verify → Validate → Promote**, then metadata, then the release.
+([ADR-0008](../docs/adr/0008-digest-first-release-latest-is-promotion.md), amended by
+[ADR-0045](../docs/adr/0045-sign-sbom-before-promoting-latest.md)):
+**Push → Sign → Verify → Validate → Attach and sign SBOM → Attest → Re-verify →
+Promote**, then upload manifests and the Snow tag artifact.
 
 Two rules apply throughout:
 
@@ -51,6 +53,13 @@ needs the same checks as a failed one.
 4. `Verify pushed secure image` (labels, tag-to-digest agreement, `cosign
    verify`, policy-gated copy), `Validate policy-copied secure artifact`, and
    the 2 `... on pushed digest` checks: a gate failed closed.
+5. `Install ORAS`, `Login to GHCR with ORAS`, `Upload SBOM`, `Sign SBOM`,
+   `Attest build provenance`, and `Re-verify key signature after attestation`:
+   a failure leaves the candidate at its immutable tag; this run does not move
+   `latest`. Check which attachments already landed.
+   A failed key re-verification can mean downstream verifiers
+   such as Firn's preflight would reject the candidate. Keep the log and
+   escalate (Step 5).
 
 ### B. `Promote validated digest to latest`
 
@@ -61,15 +70,9 @@ write may still have landed. Treat `latest` as unknown until Step 3.
 
 ### C. After promotion
 
-In order: SBOM upload and signature, provenance attestation, key signature
-re-verification, manifest upload to R2, and the snow tag artifact. A failure
-undoes nothing already published. Check each item, then report what is missing.
-
-**A failed `Re-verify key signature after attestation` is a genuine alarm.** It
-runs after promotion, so it cannot protect consumers. Other verifiers,
-such as Firn's preflight, may now reject the image that `latest` serves. The
-earlier verification passed, so this does not prove the image is unsigned, but
-do not dismiss it or retry until green. Keep the log and escalate (Step 5).
+The job uploads manifests to R2, then records and uploads the snow tag
+artifact. A failure undoes nothing already published. Check each item, then
+report what is missing.
 
 ## Step 2 — Check the publication guard
 
@@ -146,7 +149,7 @@ write to the registry. Check each profile's own `secure-build` leg.
 - **Job skipped:** the run was not a push to `main`, or it was cancelled.
 - **Warning `snow leg did not push this run`:** the `snow-tag` artifact was not
   available. Do not take the text literally: the snow leg uploads it after
-  promotion and metadata, so snow may already be promoted. Triage that leg.
+  promotion and manifest upload, so snow may already be promoted. Triage that leg.
 - **`skip=true` from `Resolve previous and current snow tags`:** the job stays
   green, and no changelog, tag or release is created. It is **not** a release
   with blank notes. The resolver found no earlier release with a `snow-tag`
