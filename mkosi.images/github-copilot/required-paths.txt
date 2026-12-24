@@ -4,3 +4,4 @@
 /usr/lib/GitHub Copilot
 /usr/share/applications/GitHub Copilot.desktop
 /usr/share/icons/hicolor/128x128/apps/github.png
+/usr/share/applications/mimeapps.list

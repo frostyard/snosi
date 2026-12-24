@@ -364,6 +364,12 @@ jobs:
         # required-paths.txt entries. No root, network, or image build.
         run: ./test/sysext-required-paths-test.sh
 
+      - name: Validate GitHub Copilot URL handling
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libglib2.0-bin
+          ./test/github-copilot-url-test.sh
+
       - name: Validate 1Password desktop entries
         run: ./test/1password-desktop-test.sh
 
