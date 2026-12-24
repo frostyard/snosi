@@ -14,7 +14,9 @@ medium, so this runs them here:
   against an address where nothing listens, so it must accept the arguments and
   fail; and with a recorder, to compare every argument and the exit status.
 
-It also checks that all places name the same Cosign version.
+The digest a step signs or verifies is what its producing step, run here with
+stubbed tools, writes to GITHUB_OUTPUT. It also checks that all places name
+the same Cosign version.
 
 It downloads the release (network needed) and runs it on x86_64 Linux. No real
 key, registry or transparency log is used.
@@ -50,12 +52,8 @@ STEPS = {
     (FORKY, "Verify the signature of the source digest"): [*VERIFY, f"{IMAGE}@{DIGEST}"],
     (INSTALL, "Verify image signature"): [*VERIFY, f"{IMAGE}@{DIGEST}"],
 }
-# The expressions that give a Cosign step its digest.
-OUTPUT_VALUES = {
-    "steps.push.outputs.digest": "sha256:" + "0" * 64,
-    "steps.upload-sbom.outputs.sbom_digest": "sha256:" + "1" * 64,
-    "steps.resolve.outputs.digest": "sha256:" + "0" * 64,
-}
+# These verify through verify-published-image.sh, with the digest of the push.
+PUBLISHED = [(BUILD, "Verify pushed secure image"), (FORKY, "Verify pushed secure image")]
 # How many lines of each file name a Cosign call, so that a new one is added here.
 MENTIONS = {
     BUILD: 3,
@@ -110,13 +108,6 @@ def reaches_image(label, command, cwd, env):
             f"(exit {done.returncode}): {last[:200]}"]
 
 
-def step_digests(text, name):
-    """The digest variables of the step `name`, as Actions would fill them."""
-    match = re.search(rf"(?m)^      - name: {re.escape(name)}\n((?:(?:        .*)?\n)+)", text)
-    pairs = re.findall(r"(?m)^          (DIGEST|SBOM_DIGEST): \$\{\{ *(.*?) *\}\}$", match.group(1))
-    return {key: OUTPUT_VALUES.get(expression, "") for key, expression in pairs}
-
-
 def step_script(text, name):
     """The run block of the step `name`, or None if it can be skipped or ignored."""
     match = re.search(rf"(?m)^      - name: {re.escape(name)}\n((?:(?:        .*)?\n)+)", text)
@@ -124,6 +115,20 @@ def step_script(text, name):
         return None
     block = re.search(r"(?m)^        run: \|\n((?:(?:          .*)?\n)+)", match.group(1))
     return block and re.sub(r"(?m)^          ", "", block.group(1))
+
+
+def producer(text, consumer, expression):
+    """(run block, output name) of the step that `expression` names, in the job
+    of the step `consumer`."""
+    named = re.fullmatch(r"steps\.([\w-]+)\.outputs\.([\w-]+)", expression)
+    for job in re.split(r"(?m)^  (?=[\w-]+:$)", text):
+        if not named or f"      - name: {consumer}\n" not in job:
+            continue
+        for step in re.split(r"(?m)^(?=      - )", job):
+            name = re.match(r"      - name: (.*)\n", step)
+            if name and re.search(rf"(?m)^        id: {named.group(1)}$", step):
+                return step_script(job, name.group(1)), named.group(2)
+    return None, ""
 
 
 class Sandbox:
@@ -137,6 +142,14 @@ class Sandbox:
         self.stubs = self.dir / "stubs"
         executable(self.stubs / "recorder/cosign", RECORDER)
         executable(self.stubs / "tools/skopeo", f"#!/bin/sh\necho {DIGEST}\n")
+        # For the producing steps: the push script's answer and the SBOM referrer.
+        executable(self.stubs / "tools/sudo",
+                   "#!/bin/sh\ncase \"$*\" in *push-immutable-image.sh*) "
+                   f"echo {DIGEST} ;; *) cat >/dev/null ;; esac\n")
+        referrers = json.dumps({"referrers": [
+            {"artifactType": "application/vnd.syft+json", "digest": SBOM}]})
+        executable(self.stubs / "tools/oras",
+                   f"#!/bin/sh\n[ \"$1\" != discover ] || echo '{referrers}'\n")
         # A dead proxy: nothing here may reach a sigstore service or registry.
         self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.dir), "COSIGN_PASSWORD": "",
                     "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9",
@@ -221,8 +234,33 @@ class Sandbox:
                                env, ["version"])
         return errors
 
+    def digests(self, text, step):
+        """The digest variables of `step`: what each producing step writes."""
+        match = re.search(rf"(?m)^      - name: {re.escape(step)}\n((?:(?:        .*)?\n)+)", text)
+        values = {}
+        for key, expression in re.findall(
+                r"(?m)^          (DIGEST|SBOM_DIGEST): \$\{\{ *(.*?) *\}\}$", match.group(1)):
+            script, output = producer(text, step, expression)
+            values[key] = "" if script is None else self.written(script, output)
+        return values
+
+    def written(self, script, output):
+        """Run a producing step with stubbed tools; the value it gives `output`."""
+        outputs = self.dir / "github-output"
+        outputs.write_text("")
+        env = {**self.env, "IMAGE": IMAGE, "DIGEST": DIGEST, "SOURCE_TAG": "tag",
+               "PROFILE": "img", "SBOM": str(self.dir / "sbom.json"), "GH_TOKEN": "x",
+               "GHCR_USER": "x", "TMPDIR": str(self.dir), "RUNNER_TEMP": str(self.dir),
+               "SNOSI_BOOTC_SECURE_SUITE": "forky", "GITHUB_OUTPUT": str(outputs),
+               "GITHUB_STEP_SUMMARY": os.devnull,
+               "PATH": f"{self.stubs / 'tools'}:/usr/bin:/bin"}
+        # sudo is stubbed, so the push script the step names never runs.
+        done = run(["bash", "-e", "-c", re.sub(r"\$\{\{.*?\}\}", "x", script)], self.dir, env)
+        values = re.findall(rf"(?m)^{re.escape(output)}=(.*)$", outputs.read_text())
+        return values[-1] if not done.returncode and values else ""
+
     def check_step(self, label, script, digests, want, real):
-        script = re.sub(r"\$\{\{ *(.*?) *\}\}", lambda m: OUTPUT_VALUES.get(m.group(1), ""), script)
+        script = re.sub(r"\$\{\{.*?\}\}", "", script)
         command = ["bash", "-e", "-c", script]
         env = {**self.env, "IMAGE": IMAGE, **digests, "TAG": "tag",
                "GITHUB_ENV": str(self.dir / "github-env")}
@@ -278,9 +316,13 @@ def check(sandbox, files, real=False):
         if script is None:
             errors.append(f"{name}: step '{step}' is missing, conditional or has no run block")
             continue
-        label, digests = f"{name}: step '{step}'", step_digests(files[name], step)
+        label, digests = f"{name}: step '{step}'", sandbox.digests(files[name], step)
         errors += sandbox.check_step(label, script, digests, want, real)
         errors += sandbox.check_bad_digest(label, script, digests)
+    for name, step in PUBLISHED:
+        got = sandbox.digests(files[name], step)
+        if got != {"DIGEST": DIGEST}:
+            errors.append(f"{name}: step '{step}': the push step does not give it the digest: {got}")
     return errors
 
 
@@ -316,6 +358,15 @@ def self_test(sandbox, files):
         for how, changed in mutants:
             if not check(sandbox, {**files, name: changed}):
                 errors.append(f"self-test: {name} {how} passed")
+    push, sbom = 'echo "digest=$DIGEST" >>', 'echo "sbom_digest=${sbom_digest}" >>'
+    lost = [(name, old, new) for name in (BUILD, FORKY) for old, new in (
+        (push, push.replace("digest=", "digset=")),
+        (sbom, "false && " + sbom),
+        ("steps.push.outputs.digest", "steps.push.outputs.digset"))]
+    lost.append((FORKY, 'echo "digest=$digest" >>', 'echo "digset=$digest" >>'))
+    for name, old, new in lost:
+        if old not in files[name] or not check(sandbox, {**files, name: files[name].replace(old, new)}):
+            errors.append(f"self-test: {name} with '{new}' passed")
     return errors
 
 
