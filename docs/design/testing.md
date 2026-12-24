@@ -12,7 +12,9 @@ instructions.
 
 The root `Makefile` holds the make gate of core ADR-0043 and ADR-0044 (row
 B4 of core's repository baseline, ADR-0071). It needs no root and no
-credentials; `mise install` provides the Node and ShellCheck releases that
+credentials. `cosign-format-test.py` downloads the pinned Cosign through
+`verified_download()`, so the gate needs the network and x86_64 Linux;
+`mise install` provides the Node and ShellCheck releases that
 `mise.toml` and `mise.lock` pin. `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
@@ -26,7 +28,8 @@ same script, which fails when the running ShellCheck differs from the
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
 `forky-publish-workflow-test.py` and `retirement-plan-test.py`, the fixture tests
 `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh` and
-`preset-vendor-pin-test.sh`, and `docs-bootc-switch-test.py`,
+`preset-vendor-pin-test.sh`, `cosign-format-test.py`, and
+`docs-bootc-switch-test.py`,
 which requires every documented `bootc switch` command to be the 2nd step of
 an `&&` chain: a strict-policy Podman pull, then a switch of the same image
 with `--transport containers-storage`, then optionally `systemctl reboot`, as the

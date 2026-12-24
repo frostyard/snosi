@@ -102,8 +102,9 @@ does not establish either. Investigate any discrepancy before a new run.
 4. **List the evidence** for a known candidate: version tag, image signature,
    SBOM referrer (`oras discover`) and its signature, provenance, manifests.
    Record a failed lookup as unknown, not as missing. For `cosign verify`, use
-   the `cosign-release` that the workflow pins: 2.6.3 to 2.6.5 fail on
-   attested digests.
+   the `cosign-release` that the workflow pins, with
+   `--new-bundle-format=false`. On attested digests 3.1.7 needs that flag, and
+   2.6.3 to 2.6.6 fail even with it.
 
 ### Decide
 

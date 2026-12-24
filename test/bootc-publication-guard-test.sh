@@ -56,7 +56,7 @@ if [[ $tag_digest != "$EXPECTED_DIGEST" ]]; then
     exit 1
 fi
 auth_dir=$(dirname -- "$AUTH_FILE")
-DOCKER_CONFIG=$auth_dir cosign verify --key "$ROOT_DIR/cosign.pub" \
+DOCKER_CONFIG=$auth_dir cosign verify --new-bundle-format=false --key "$ROOT_DIR/cosign.pub" \
     "$IMAGE@$EXPECTED_DIGEST" >/dev/null
 sudo skopeo copy --src-authfile "$AUTH_FILE" \
     "docker://$IMAGE@$EXPECTED_DIGEST" "containers-storage:$LOCAL_REF"

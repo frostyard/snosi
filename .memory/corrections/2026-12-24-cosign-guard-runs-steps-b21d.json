@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "test/cosign-format-test.py",
+  "correction": "Counting the words of a command does not show that it runs: run the step with a recording stub. Cosign 3.1.7 reads a legacy .sig without --new-bundle-format=false when the digest has no bundle referrer.",
+  "evidence": "Review of 8b0217ea: make ci passed with the test-install verification only printed; 3.1.7 verified the published snow SBOM signature without the flag.",
+  "promoted_to": "test/cosign-format-test.py"
+}

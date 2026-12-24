@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "test/cosign-format-test.py",
+  "correction": "A fake that joins its arguments accepts command lines the tool rejects. Run the pinned release for what it can show offline, and record each argument on its own, with the exit status, for the rest.",
+  "evidence": "Review of 864fad92: merged --new-bundle-format=false and --key passed the tests and failed in Cosign 3.1.7; a wrapper with || true passed; the v3 release filter had no test.",
+  "promoted_to": "test/cosign-format-test.py"
+}

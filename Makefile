@@ -9,6 +9,8 @@
 #                snosi-stream fixtures, and the preset vendor pin test. It runs
 #                shellcheck through scripts/shellcheck.sh, the same script
 #                that validate.yml runs. It does not change the checkout.
+#                test/cosign-format-test.py downloads the pinned Cosign, so it
+#                needs the network and x86_64 Linux.
 #   make check   the developer gate; the same as verify.
 #   make ci      verify, plus the corrections records check against BASE
 #                when BASE is set (CI passes the pull request base commit).
@@ -32,6 +34,7 @@ verify:
 	python3 ./test/build-workflow-permissions-test.py
 	python3 ./test/workflow-pins-test.py
 	python3 ./test/forky-publish-workflow-test.py
+	python3 ./test/cosign-format-test.py
 	./test/bootc-secure-forky-promotion-test.sh
 	./test/snosi-stream-test.sh
 	./test/preset-vendor-pin-test.sh

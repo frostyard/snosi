@@ -98,7 +98,8 @@ cat >"$WORK/bin/cosign" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 expected_dir=$(dirname -- "$EXPECTED_AUTH_FILE")
-printf 'DOCKER_CONFIG=%s cosign %s\n' "${DOCKER_CONFIG:-}" "$*" >>"$COMMAND_LOG"
+# %q keeps every argument apart, so two merged into one do not look the same.
+{ printf 'DOCKER_CONFIG=%s cosign' "${DOCKER_CONFIG:-}"; printf ' %q' "$@"; printf '\n'; } >>"$COMMAND_LOG"
 [[ ${DOCKER_CONFIG:-} == "$expected_dir" ]]
 [[ ${COSIGN_VERIFY_FAIL:-0} != 1 ]]
 EOF
@@ -117,7 +118,7 @@ INSPECTION=$(jq -nc --arg digest "$DIGEST" --arg compatibility "$ASSEMBLY_COMPAT
 run_case "accepted immutable secure image is copied" success "$IMAGE" "$VERSION" "$DIGEST" "$LOCAL_REF" "$AUTH_FILE"
 grep -Fqx "skopeo inspect --authfile $AUTH_FILE docker://$IMAGE@$DIGEST" "$WORK/commands" && pass "Skopeo inspects immutable metadata with explicit auth" || fail "Skopeo inspects immutable metadata with explicit auth"
 grep -Fqx "skopeo inspect --authfile $AUTH_FILE --format {{.Digest}} docker://$IMAGE:$VERSION" "$WORK/commands" && pass "Skopeo resolves the version tag with explicit auth" || fail "Skopeo resolves the version tag with explicit auth"
-grep -Fqx "DOCKER_CONFIG=$(dirname -- "$AUTH_FILE") cosign verify --key $ROOT_DIR/cosign.pub $IMAGE@$DIGEST" "$WORK/commands" && pass "Cosign verifies the immutable image with the command-scoped auth config" || fail "Cosign verifies the immutable image with the command-scoped auth config"
+grep -Fqx "DOCKER_CONFIG=$(dirname -- "$AUTH_FILE") cosign verify --new-bundle-format=false --key $ROOT_DIR/cosign.pub $IMAGE@$DIGEST" "$WORK/commands" && pass "Cosign verifies the immutable image with the command-scoped auth config" || fail "Cosign verifies the immutable image with the command-scoped auth config"
 grep -Fq "skopeo copy --src-authfile $AUTH_FILE --policy " "$WORK/commands" && grep -Fq -- "--registries.d " "$WORK/commands" && grep -Fq "docker://$IMAGE@$DIGEST containers-storage:$LOCAL_REF" "$WORK/commands" && pass "policy copy uses immutable source and root containers storage" || fail "policy copy uses immutable source and root containers storage"
 if jq -e '.default == [{"type":"reject"}]' "$WORK/copied-policy.json" >/dev/null; then pass "copied policy retains global reject"; else fail "copied policy retains global reject"; fi
 expected_policy_scopes=$(jq -c '.transports.docker | keys' "$POLICY")
@@ -126,7 +127,7 @@ if jq -e --arg key "$ROOT_DIR/cosign.pub" --argjson expected "$expected_policy_s
     all(.transports.docker[]; . == [{"type":"sigstoreSigned", "keyPath":$key, "signedIdentity":{"type":"matchRepository"}}])
 ' "$WORK/copied-policy.json" >/dev/null; then pass "copied policy retains one scoped Cosign rule per supported repository"; else fail "copied policy retains one scoped Cosign rule per supported repository"; fi
 if jq -e '.transports["containers-storage"][""] == [{"type":"insecureAcceptAnything"}]' "$WORK/copied-policy.json" >/dev/null; then pass "copied policy retains the containers-storage exception"; else fail "copied policy retains the containers-storage exception"; fi
-if [[ $(sed -n '1p' "$WORK/commands") == "skopeo inspect --authfile $AUTH_FILE docker://$IMAGE@$DIGEST" ]] && [[ $(sed -n '2p' "$WORK/commands") == "skopeo inspect --authfile $AUTH_FILE --format {{.Digest}} docker://$IMAGE:$VERSION" ]] && [[ $(sed -n '3p' "$WORK/commands") == "DOCKER_CONFIG=$(dirname -- "$AUTH_FILE") cosign verify --key $ROOT_DIR/cosign.pub $IMAGE@$DIGEST" ]] && [[ $(sed -n '5p' "$WORK/commands") == "skopeo copy --src-authfile $AUTH_FILE "* ]]; then pass "verification orders explicit metadata reads before Cosign before policy copy"; else fail "verification orders explicit metadata reads before Cosign before policy copy"; fi
+if [[ $(sed -n '1p' "$WORK/commands") == "skopeo inspect --authfile $AUTH_FILE docker://$IMAGE@$DIGEST" ]] && [[ $(sed -n '2p' "$WORK/commands") == "skopeo inspect --authfile $AUTH_FILE --format {{.Digest}} docker://$IMAGE:$VERSION" ]] && [[ $(sed -n '3p' "$WORK/commands") == "DOCKER_CONFIG=$(dirname -- "$AUTH_FILE") cosign verify --new-bundle-format=false --key $ROOT_DIR/cosign.pub $IMAGE@$DIGEST" ]] && [[ $(sed -n '5p' "$WORK/commands") == "skopeo copy --src-authfile $AUTH_FILE "* ]]; then pass "verification orders explicit metadata reads before Cosign before policy copy"; else fail "verification orders explicit metadata reads before Cosign before policy copy"; fi
 grep -Fq "skopeo copy --src-authfile $AUTH_FILE --policy " "$WORK/commands" &&
         pass "root policy copy receives the explicit source auth file" ||
         fail "root policy copy receives the explicit source auth file"

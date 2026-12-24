@@ -138,7 +138,7 @@ delete in the GHCR UI.
 GitHub's `native-build` environment must be restricted to protected/default
 branches and have no required reviewer. Root Skopeo receives the Docker login auth file explicitly through --src-authfile.
 Every GHCR read and write in secure verification and promotion receives the Docker login config explicitly.
-Pinned Cosign v2.6.1 receives registry auth through command-scoped DOCKER_CONFIG.
+Pinned Cosign receives registry auth through command-scoped DOCKER_CONFIG.
 The Docker auth file from `docker/login-action` must be directly consumable by
 root Skopeo without user-scoped credential-helper state; otherwise verification
 fails closed. The next protected run remains the live proof. Do not rely on
