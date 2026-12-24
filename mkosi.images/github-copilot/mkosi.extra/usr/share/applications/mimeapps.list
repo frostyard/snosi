@@ -1,0 +1,4 @@
+# Advertise only this scheme alongside the base mimeinfo.cache.
+# User MIME preferences still take precedence.
+[Added Associations]
+x-scheme-handler/github-app=GitHub Copilot.desktop;

@@ -356,7 +356,8 @@ shape under real systemd, with a negative control without the `-`.
 - Ships hicolor icons, so the shared `sysext-strip-icon-cache.sh` finalize step is required
 
 ### github-copilot
-- No `mkosi.extra/`, relocation, runtime service, or `/etc` capture: GitHub's official pinned `.deb` installs the Tauri application directly under `/usr`
+- No relocation, runtime service, or `/etc` capture: GitHub's official pinned `.deb` installs the Tauri application directly under `/usr`
+- The delta adds only the `github-app:` association in `/usr/share/applications/mimeapps.list`. It leaves the base `mimeinfo.cache` and user preferences alone; the association disappears with the delta
 - Ships hicolor icons, so the shared `sysext-strip-icon-cache.sh` finalize step is required
 
 ### himmelblau
