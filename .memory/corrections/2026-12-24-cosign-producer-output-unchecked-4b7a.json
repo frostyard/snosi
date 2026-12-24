@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-24",
-  "scope": "test/cosign-format-test.py",
-  "correction": "A test that hands a signing step a digest of its own cannot see that the producing step stopped writing it: run the producing step and pass on what it writes to GITHUB_OUTPUT.",
-  "evidence": "Review of 9444d150: the push output renamed in build-images.yml left make ci and the publication guard green.",
-  "promoted_to": "test/cosign-format-test.py"
-}

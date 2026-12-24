@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "test/cosign-format-test.py",
+  "correction": "An offline imitation of GitHub Actions wiring kept missing cases. The Cosign test claims only what the pinned release and the files show; the first publish shows the workflow wiring.",
+  "evidence": "Reviews of 9444d150, 71946988 and bd87c748 each blocked a gap in the imitation.",
+  "promoted_to": "AGENTS.md"
+}
