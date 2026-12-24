@@ -21,7 +21,7 @@ The pipeline scripts live in `shared/native-ab/publish/`:
 | `generate-sbom.sh` | **Historical native OS tooling (removed).** Generates `<channel>_<version>.sbom.spdx.json` directly from the mkosi package manifest. Called by `prepare-native-publication.sh`; not normally invoked standalone. |
 | `publish-candidate.sh` | Uploads immutable versioned objects to a per-version candidate staging path. |
 | `verify-remote.sh` | Independently re-verifies every candidate object over HTTP (size, full SHA-256, strict HTTP 206 range GETs) before anything is promoted. Range bodies are capped at the requested byte count, so an origin that ignores `Range` fails explicitly without downloading the full artifact. Whole-object HEAD and GET transfers retry transient transport errors (`--retry-all-errors`, `PUBLISH_HTTP_GET_RETRIES`, `PUBLISH_HTTP_GET_RETRY_MAX_TIME`). |
-| `promote.sh` | Copies verified candidates to their final public names, regenerates and signs `SHA256SUMS`, publishes signature-first/manifest-last. |
+| `promote.sh` | Copies verified candidates to their final public names, regenerates and signs `SHA256SUMS`, then verifies the new pair with `gpgv` against the import keyring before replacing either live file. Publishes signature-first/manifest-last. |
 | `withdraw.sh` | **Removed.** It no longer exists and is not an operator instruction; see [Recovering a bad release](#withdrawal-bad-release). |
 | `verify-installer-redirect.sh` | Confirms the stable installer URL redirects without caching to the expected promoted ISO and that the target is present in `SHA256SUMS`. Run only after `verify-published-index.sh` has authenticated that index. |
 

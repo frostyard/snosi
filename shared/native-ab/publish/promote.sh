@@ -5,9 +5,9 @@
 # "Atomic Publication Procedure"): promotes already-verified candidate
 # objects (see verify-remote.sh) to their final immutable public names,
 # generates a fresh SHA256SUMS over the bytes actually served from those
-# final names (never trusting local disk), signs it, and publishes the
-# signed index pair in the mandatory signature-first / manifest-last order
-# with Cache-Control: no-store on both.
+# final names (never trusting local disk), signs and verifies it, and
+# publishes the signed index pair in the mandatory signature-first /
+# manifest-last order with Cache-Control: no-store on both.
 #
 # Before overwriting an existing signed index pair, the outgoing pair is
 # archived under a per-version history sub-path so withdraw.sh can restore
@@ -34,15 +34,11 @@
 #                           when the production key is passphrase-protected (it
 #                           is); omit for a passphrase-less key. The file is
 #                           read by gpg only, never echoed.
-#   --pubring <path>       update-signing pubring used ONLY to gpgv-verify
-#                           the OUTGOING signed index before archiving it
-#                           (see "Archive the OUTGOING signed index pair"
-#                           below) -- never used to authorize anything this
-#                           run itself signs. Defaults to the committed
-#                           shared/native-ab/keys/import-pubring.gpg. A
-#                           missing/empty pubring (e.g. a typo'd path) is a
-#                           hard failure -- promotion cannot proceed without
-#                           a usable pubring to pre-verify against.
+#   --pubring <path>      update-signing pubring for gpgv verification of
+#                         the outgoing index before archival and of the
+#                         new index before it goes live. Defaults to the
+#                         committed shared/native-ab/keys/import-pubring.gpg.
+#                         A missing or empty pubring is a hard failure.
 #
 
 # --purge-hook <cmd>: after a successful signature-first/manifest-last
@@ -155,11 +151,7 @@ fi
 for command in jq curl sha256sum gpg gpgv; do
     command -v "$command" >/dev/null || { echo "Error: required command not found: $command" >&2; exit 1; }
 done
-# A missing/empty pubring must hard-fail here rather than silently skip the
-# outgoing-index gpgv pre-check below (docs/native-ab-contracts.md §7): this
-# run cannot meaningfully pre-verify what it is about to archive-over without
-# a usable pubring, so it must not proceed at all. Same check as
-# withdraw.sh's own pubring gate.
+# Both index checks need a usable pubring, as does withdraw.sh.
 [[ -s "$PUBRING" ]] || { echo "Error: pubring not found or empty: $PUBRING" >&2; exit 1; }
 [[ -d "$PREPARED_DIR" ]] || { echo "Error: prepared-dir not found: $PREPARED_DIR" >&2; exit 1; }
 PREPARED_DIR="$(cd "$PREPARED_DIR" && pwd)"
@@ -297,7 +289,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Step 10-13: sign, then upload signature FIRST, manifest LAST, both
+# Step 10-13: sign and verify, then upload signature FIRST, manifest LAST, both
 # Cache-Control: no-store. This ordering is what makes the short disagreement
 # window fail closed (plan: "an old manifest and new detached signature
 # disagree" -- never the reverse, an old signature covering a manifest that
@@ -306,6 +298,10 @@ fi
 
 sig_new="$WORK_DIR/SHA256SUMS.gpg"
 gpg "${GPG_SIGN_ARGS[@]}" -o "$sig_new" "$sums_new"
+if ! gpgv --keyring "$PUBRING" "$sig_new" "$sums_new"; then
+    echo "Error: new index signature verification failed; live index unchanged" >&2
+    exit 1
+fi
 
 echo "Uploading SHA256SUMS.gpg (signature) FIRST..."
 dest_put_file "$sig_new" "$product_dir/SHA256SUMS.gpg" "no-store"
