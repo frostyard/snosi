@@ -42,7 +42,8 @@ the catalog is media payload). Adding a product to the installer is
 therefore a snosi change: add the entry here — every product must be
 listed, and bootc entries must satisfy firn's `checkCatalog` (`ref` +
 `cosign_pub_key`, no `product`). The
-pinned `cosign` CLI (scripts/build/cosign.chroot) and
+pinned `cosign` CLI (scripts/build/cosign.chroot; `/usr/bin/cosign` is a wrapper
+that adds `--new-bundle-format=false` to `verify`) and
 `/usr/lib/snosi/cosign.pub` back the bootc entries' signature
 verification — firn's preflight requires both.
 

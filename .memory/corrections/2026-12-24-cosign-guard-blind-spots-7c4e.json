@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "test/cosign-format-test.py",
+  "correction": "A guard on shell flags must read the command without its comments, and a wrapper test must run the real install step. --new-bundle-format=false makes verify pass attested digests on Cosign 3.1.6 and 3.1.7, not on 2.6.3 to 2.6.6.",
+  "evidence": "Review of 5d46cde2: a flag moved into a comment and a deleted binary install both left make ci green; verify --key of the published snow digest with each release, 2026-12-24.",
+  "promoted_to": "test/cosign-format-test.py"
+}

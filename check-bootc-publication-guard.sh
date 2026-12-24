@@ -424,7 +424,7 @@ EOF
         'if [[ $tag_digest != "$EXPECTED_DIGEST" ]]; then'
     # shellcheck disable=SC1003,SC2016 # Match the literal verifier shell source.
     require_text "$verifier" "$verifier_text" \
-        'DOCKER_CONFIG=$auth_dir cosign verify --key "$ROOT_DIR/cosign.pub" \'
+        'DOCKER_CONFIG=$auth_dir cosign verify --new-bundle-format=false --key "$ROOT_DIR/cosign.pub" \'
     # shellcheck disable=SC1003,SC2016 # Match the literal verifier shell source.
     require_text "$verifier" "$verifier_text" \
         'sudo skopeo copy --src-authfile "$AUTH_FILE" \'

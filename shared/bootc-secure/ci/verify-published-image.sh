@@ -79,7 +79,8 @@ mkdir -p "$work/registries.d"
 cp "$REGISTRIES" "$work/registries.d/frostyard.yaml"
 
 auth_dir=$(dirname -- "$AUTH_FILE")
-DOCKER_CONFIG=$auth_dir cosign verify --key "$ROOT_DIR/cosign.pub" \
+# --new-bundle-format=false: else Cosign 3 refuses a digest that has a certificate-signed provenance referrer.
+DOCKER_CONFIG=$auth_dir cosign verify --new-bundle-format=false --key "$ROOT_DIR/cosign.pub" \
     "$IMAGE@$EXPECTED_DIGEST" >/dev/null
 sudo skopeo copy --src-authfile "$AUTH_FILE" \
     --policy "$work/policy.json" --registries.d "$work/registries.d" \

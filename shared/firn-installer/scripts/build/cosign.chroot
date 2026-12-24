@@ -6,16 +6,16 @@ set -euo pipefail
 # cosign_pub_key (internal/steps/assemble.go appends it to bootcTools), and
 # every bootc entry in the shipped catalog does -- without this binary,
 # every bootc install from the ISO fails preflight before touching the
-# disk. Pinned in shared/download/image-checksums.json and refreshed by the
-# same check-dependencies cosign check that tracks build-images.yml's
-# cosign-release (v2-only: v3 cannot verify these key-signed images when
-# GitHub provenance attestations are present). Writes to $DESTDIR only
-# (frostyard/snosi#293).
+# disk. Pinned in shared/download/image-checksums.json at the version of the
+# workflows' cosign-release. /usr/bin/cosign is cosign-wrapper.sh, which adds the format
+# flag that Firn does not pass; the release binary goes to /usr/libexec/snosi.
+# Writes to $DESTDIR only (frostyard/snosi#293).
 
 source "$SRCDIR/shared/download/verified-download.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 verified_download "cosign-installer" "$TMP/cosign"
-install -D -m 0755 "$TMP/cosign" "$DESTDIR/usr/bin/cosign"
+install -D -m 0755 "$TMP/cosign" "$DESTDIR/usr/libexec/snosi/cosign"
+install -D -m 0755 "$SRCDIR/shared/firn-installer/scripts/build/cosign-wrapper.sh" "$DESTDIR/usr/bin/cosign"
 echo "cosign installed to /usr/bin/cosign"

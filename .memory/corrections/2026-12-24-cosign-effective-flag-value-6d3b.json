@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "test/cosign-format-test.py",
+  "correction": "A flag that is present may still not be in effect: Cosign takes the last value. Require exactly one spelling of the flag, with the wanted value.",
+  "evidence": "Review of 5cbf4f56: the flag check accepted a command that also gave --new-bundle-format another value.",
+  "promoted_to": "test/cosign-format-test.py"
+}

@@ -104,7 +104,7 @@ PLAN_LINES = [
     'echo "- Target digest: \\`$IMAGE@$digest\\`"',
     'echo "- Previous :forky digest: \\`$previous\\`"',
 ]
-VERIFY_COMMAND = 'cosign verify --key cosign.pub "$IMAGE@$DIGEST"'
+VERIFY_COMMAND = 'cosign verify --new-bundle-format=false --key cosign.pub "$IMAGE@$DIGEST"'
 VERSION_COMMAND = './shared/outformat/image/check-image-version.sh "docker://$IMAGE@$DIGEST" "$VERSION" "$AUTH_FILE"'
 MOVE_COMMAND = './shared/bootc-secure/ci/promote-forky-image.sh "$IMAGE" "$DIGEST" "$AUTH_FILE"'
 RESOLVED_DIGEST = "          DIGEST: ${{ steps.resolve.outputs.digest }}"
@@ -786,8 +786,8 @@ def self_test(forky_text: str, images_text: str) -> int:
             "          true || {",
         ),
         "cosign key changed": sub(
-            'cosign sign --key env://COSIGN_PRIVATE_KEY --yes \\\n            "$IMAGE@${{ steps.push.outputs.digest }}"',
-            'cosign sign --key env://OTHER_KEY --yes \\\n            "$IMAGE@${{ steps.push.outputs.digest }}"',
+            'cosign sign --key env://COSIGN_PRIVATE_KEY --yes',
+            'cosign sign --key env://OTHER_KEY --yes',
         ),
         "action pin drift": lambda t: sub(
             pin := _pin_line(t, "actions/attest-build-provenance"),
@@ -830,7 +830,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         "move before the signature verify": lambda t: _swap_steps(t, VERIFY_STEP, MOVE_STEP),
         "version check after the move": lambda t: _swap_steps(t, VERSION_STEP, MOVE_STEP),
         "version before the signature verify": lambda t: _swap_steps(t, VERIFY_STEP, VERSION_STEP),
-        "signature verified on the tag": sub_last(VERIFY_COMMAND, 'cosign verify --key cosign.pub "$IMAGE:$SOURCE_TAG"'),
+        "signature verified on the tag": sub_last(VERIFY_COMMAND, 'cosign verify --new-bundle-format=false --key cosign.pub "$IMAGE:$SOURCE_TAG"'),
         "version checked on the tag": sub('"docker://$IMAGE@$DIGEST" "$VERSION"', '"docker://$IMAGE:forky" "$VERSION"'),
         "signature step removed": sub_last("          " + VERIFY_COMMAND + "\n", "          true\n"),
         "version step removed": sub(

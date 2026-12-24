@@ -408,13 +408,10 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          # v2.6.3-v2.6.5 break `verify --key` on digests carrying GitHub
-          # provenance-attestation referrers ("no matching attestations:
-          # expected key signature, not certificate"; bisected 2026-08-26,
-          # 2.6.2 last good) -- the same class as the v3 exclusion below in
-          # check-dependencies. Do not bump past 2.6.2 without the
-          # "Re-verify key signature after attestation" step passing.
-          cosign-release: "v2.6.2"
+          # Cosign 3.1.7 signs another format by default, and verify reads a
+          # provenance referrer before the key signature: every sign and verify
+          # passes --new-bundle-format=false (test/cosign-format-test.py).
+          cosign-release: "v3.1.7"
 
       - name: Sign immutable image digest
         # docker/login-action writes the user-context registry credentials used
@@ -423,9 +420,13 @@ jobs:
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::invalid digest: '$DIGEST'"; exit 1; }
+          # --new-bundle-format=false: write the .sig attachment that bootc's policy, Cosign 2.6.2 and firn read.
           cosign sign --key env://COSIGN_PRIVATE_KEY --yes \
-            "$IMAGE@${{ steps.push.outputs.digest }}"
+            --new-bundle-format=false --use-signing-config=false \
+            "$IMAGE@$DIGEST"
 
       - name: Verify pushed secure image
         env:
@@ -518,7 +519,10 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           SBOM_DIGEST: ${{ steps.upload-sbom.outputs.sbom_digest }}
         run: |
+          [[ "$SBOM_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::invalid digest: '$SBOM_DIGEST'"; exit 1; }
+          # --new-bundle-format=false: sign the SBOM artifact as a sha256-<digest>.sig attachment, like the image.
           cosign sign --key env://COSIGN_PRIVATE_KEY --yes \
+            --new-bundle-format=false --use-signing-config=false \
             "${IMAGE}@${SBOM_DIGEST}"
 
       - name: Attest build provenance
@@ -529,17 +533,17 @@ jobs:
           push-to-registry: true
 
       - name: Re-verify key signature after attestation
-        # The provenance attestation attaches a certificate-based referrer to
-        # the digest, and cosign >= 2.6.3 then fails `verify --key` with "no
-        # matching attestations: expected key signature, not certificate"
-        # (bisected 2026-08-26 against ghcr.io/frostyard/cayo: 2.6.2 OK,
-        # 2.6.3/2.6.4/2.6.5 fail). The earlier "Verify pushed secure image"
-        # step runs BEFORE this referrer exists, so it can never catch a
-        # cosign version whose verification breaks only on attested images --
-        # which is what every downstream verifier (the firn installer's
-        # preflight above all) actually sees. This step re-runs the exact
-        # pinned-cosign key verification against the attested digest so a
-        # future cosign bump that reintroduces the breakage fails THIS job.
+        # The provenance attestation attaches a certificate-signed referrer to
+        # the digest. `verify --key` then fails with "no matching attestations:
+        # expected key signature, not certificate" on Cosign 2.6.3 to 2.6.6,
+        # with or without --new-bundle-format=false, and on 3.1.6 and 3.1.7
+        # without it (2.6.2 passes without it). The earlier "Verify pushed
+        # secure image" step runs BEFORE this referrer exists, so it can never
+        # catch a cosign that breaks only on attested images -- which is what
+        # every downstream verifier (the firn installer's preflight above all)
+        # actually sees. This step re-runs the pinned-cosign key verification
+        # against the attested digest so a future bump that reintroduces the
+        # breakage fails THIS job.
         # Note `latest` has already moved by this point (see the deferred
         # publication follow-ups in AGENTS.md); a failure here is a loud
         # after-the-fact alarm, not a promotion gate.
@@ -547,7 +551,9 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
-          cosign verify --key cosign.pub "$IMAGE@$DIGEST"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::invalid digest: '$DIGEST'"; exit 1; }
+          # --new-bundle-format=false: else Cosign 3 refuses a digest that has a certificate-signed provenance referrer.
+          cosign verify --new-bundle-format=false --key cosign.pub "$IMAGE@$DIGEST"
 
       - name: Move manifests
         run: |

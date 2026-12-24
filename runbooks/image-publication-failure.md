@@ -88,8 +88,9 @@ does not establish either. Investigate any discrepancy before a new run.
 ## Step 3 — Triage each affected profile
 
 1. **Record the candidate.** Take the version tag and digest from this run's
-   logs; `Sign immutable image digest` is the first step whose command shows
-   the digest. If the logs do not show a digest, the candidate is **unknown**.
+   logs; `Sign immutable image digest` is the first step whose log shows the
+   digest, as `DIGEST` under `env:` (its command shows only `$DIGEST`). If the
+   logs do not show a digest, the candidate is **unknown**.
    Do not substitute the digest that a version tag serves now, or an image
    chosen by its timestamp. Such a lookup is only an observation.
 2. **Observe `latest`** with `skopeo inspect`. Compare it with the candidate
@@ -102,8 +103,9 @@ does not establish either. Investigate any discrepancy before a new run.
 4. **List the evidence** for a known candidate: version tag, image signature,
    SBOM referrer (`oras discover`) and its signature, provenance, manifests.
    Record a failed lookup as unknown, not as missing. For `cosign verify`, use
-   the `cosign-release` that the workflow pins: 2.6.3 to 2.6.5 fail on
-   attested digests.
+   the `cosign-release` that the workflow pins, with
+   `--new-bundle-format=false`. On attested digests 3.1.7 needs that flag, and
+   2.6.3 to 2.6.6 fail even with it.
 
 ### Decide
 

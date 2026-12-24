@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": ".github/workflows",
+  "correction": "A step that signs or verifies checks its own digest, because a test that fills GitHub expressions with good values cannot show what a publish run passes. An automatic update that can move only some of the Cosign pins is not used: Cosign moves by hand, all places together.",
+  "evidence": "Reviews of 375a1928 and 294e5e73: a step could get an empty digest while the test passed, and the weekly update could move only some pins.",
+  "promoted_to": "AGENTS.md"
+}

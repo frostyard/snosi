@@ -73,7 +73,13 @@ write permission. `shared/bootc-secure/ci/push-immutable-image.sh` pushes the
 immutable version tag: at most 3 attempts for a transient GHCR blob-upload
 fault (#1216, #1217); it checks for the tag before every push and stops if
 the tag exists, so the tag never moves, and requires the registry digest of
-the tag to equal buildah's digest file. Cosign signs/validates the immutable digest, and
+the tag to equal buildah's digest file. Cosign 3 signs and verifies with
+`--new-bundle-format=false` (signing also with `--use-signing-config=false`):
+the key signature stays a `sha256-<digest>.sig` attachment, which the bootc
+policy, older installer ISOs and Firn read. Without the flag, Cosign 3
+`verify --key` refuses a digest that has a certificate-signed provenance
+referrer, and `sign` writes
+a format the bootc policy cannot see. Cosign signs/validates the immutable digest, and
 `latest` is promoted only after remote signature, label, policy-copy and
 artifact checks succeed. Every published image carries
 `org.opencontainers.image.version` as both a config label and a manifest
