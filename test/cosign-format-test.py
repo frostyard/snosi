@@ -27,6 +27,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,14 @@ def run(command, cwd, env):
 def code_of(text):
     """The text without its comments; line numbers stay."""
     return re.sub(r"(?m)(^|[ \t])#.*$", "", text)
+
+
+def not_once(need, command):
+    """Whether the flag is anything but exactly `need`, given once: the last
+    value counts, so another value or a second one is refused."""
+    name = need.split("=")[0]
+    words = shlex.split(command.replace("\\\n", " "))
+    return [w for w in words if w.split("=")[0] == name] != [need]
 
 
 def reaches_image(label, command, cwd, env):
@@ -154,11 +163,11 @@ class Sandbox:
             if len(calls) != CALLS.get(name, 0):
                 errors.append(f"{name}: {len(calls)} Cosign commands, expected {CALLS.get(name, 0)}")
             for verb, rest in calls:
-                missing = NEEDED.get(verb, set()) - set(rest.split())
-                if missing:
-                    errors.append(f"{name}: `cosign {verb}` without {', '.join(sorted(missing))}")
-        if FLAG not in code_of((ROOT / WRAPPER).read_text()).split():
-            errors.append(f"{WRAPPER}: no {FLAG}")
+                for need in sorted(NEEDED.get(verb, ())):
+                    if not_once(need, rest):
+                        errors.append(f"{name}: `cosign {verb}` needs {need}, once and no other value")
+        if not_once(FLAG, code_of((ROOT / WRAPPER).read_text())):
+            errors.append(f"{WRAPPER}: needs {FLAG}, once and no other value")
 
         done = run([str(self.installed), "version", "--json"], self.dir, self.env)
         version = json.loads(done.stdout)["gitVersion"] if not done.returncode else done.stderr
