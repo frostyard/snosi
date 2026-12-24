@@ -64,8 +64,6 @@ Sysexts are overlay images that extend the immutable base OS by adding files und
 | **k3s** | k3s | k3s lightweight Kubernetes node — pinned static binary via `verified_download()` from k3s-io/k3s GitHub releases, dpkg-registered through a build-local stub deb |
 | **lemonade** | lemonade-server | Lemonade local LLM server (lemond) — downloaded via `verified_download()` from lemonade-sdk/lemonade GitHub releases; libcpp-httplib0.41 dep from trixie-backports |
 | **localsend** | localsend | LocalSend file sharing (pinned upstream .deb via verified_download, relocated from /opt by `shared/packages/localsend/relocate.sh`, which also finds and checks the 1 desktop file, `localsend_app.desktop` up to 1.18.2 and `org.localsend.localsend_app.desktop` from 1.19.0, again in `mkosi.finalize`; built against gui-base) |
-| **lodge** | frostyard-lodge | Lodge tailnet web shell for the first-party apps (`lodge`, `lodgectl`) — downloaded via `verified_download()` from frostyard/lodge GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)); the apps arrive as their own sysexts, so enable `lodge` first |
-| **maild** | frostyard-maild | Frostmail mail engine (`maild`, `mailctl`) and Lodge mail app — downloaded via `verified_download()` from frostyard/frostmail GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)); sealed secrets key made at first start |
 | **moonlight** | moonlight-qt | Moonlight game-streaming client (Frostyard APT package from frostyard/omarchy-apps, repacked upstream AppImage; pairs with the sunshine host; built against gui-base) |
 | **nix** | nix-setup-systemd | Nix package manager with systemd integration |
 | **notesd** | frostyard-notesd | Frostnotes notes daemon (`notesd`, `notesctl`) and Lodge notes app — downloaded via `verified_download()` from frostyard/frostnotes GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)) |
@@ -73,7 +71,6 @@ Sysexts are overlay images that extend the immutable base OS by adding files und
 | **openbot** | openbot | OpenBot desktop workspace for AI agents. The build extracts the pinned x86-64 AppImage under `/usr/lib/openbot`. Opt-in on Snow and Snowfield. [PolyForm Noncommercial license](https://github.com/nightly-labs/openbot/blob/v0.81.3/LICENSE). |
 | **paseo** | paseo | Paseo coding agent workspace desktop app (pinned .deb via verified_download from getpaseo/paseo GitHub releases, relocated from /opt) |
 | **podman** | podman | Podman, distrobox, buildah, crun, slirp4netns |
-| **porterd** | frostyard-porterd | Porter assistant daemon (`porterd`) and Lodge porter app — downloaded via `verified_download()` from frostyard/porter GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)); useful only behind lodge (porter ADR-0003), so enable `lodge` first |
 | **sunshine** | sunshine | Sunshine self-hosted game streaming host (official pinned Trixie .deb via verified_download; trixie builds only) |
 | **t3code** | t3code | T3 Code desktop app for coding agents. The sysext installs the pinned upstream amd64 deb under `/usr/lib/t3code` and is opt-in on Snow and Snowfield. |
 | **tailscale** | tailscale | Tailscale VPN client |
@@ -133,7 +130,7 @@ When adding a new sysext direct download, add the checksum entry to
 `sysext-checksums.json` and add the upstream version check to the
 `check-sysext-updates` job.
 
-### Attested downloads (lodge, notesd, maild, porterd)
+### Attested downloads (notesd)
 
 A first-party release `.deb` that the upstream workflow attests (GitHub
 build-provenance attestation) carries an `attestation` object in its
@@ -170,16 +167,15 @@ The check runs at two points ([ADR-0024](../adr/0024-verify-attestations-of-firs
   buildroot.
 
 `test/verify-attestations-test.sh` fixtures the script with a stub `gh`;
-`test/suite-sysexts-test.sh` checks the suite sysexts and their pins.
+`test/suite-sysexts-test.sh` checks the notesd sysext and its pin.
 
-**Account contract of the Lodge suite.** The Lodge app daemons resolve the
-system user `lodge` at start
-([#1245](https://github.com/frostyard/snosi/issues/1245)). Each of these four
-debs declares that user in its own `usr/lib/sysusers.d/<name>.conf`, with the
-line byte-identical to lodge's own
+**Lodge account contract.** The notes daemon resolves the system user
+`lodge` at start ([#1245](https://github.com/frostyard/snosi/issues/1245)).
+The notesd deb declares that user in `usr/lib/sysusers.d/frostnotes.conf`,
+with the line byte-identical to Lodge's own
 `u lodge - "lodge, the tailnet web shell for frostyard's apps" /var/lib/lodge`.
-`shared/sysext/finalize/sysext-lodge-accounts-guard.sh`, wired in the four
-suite sysexts, fails the sysext build when the delta ships a Lodge app manifest
+`shared/sysext/finalize/sysext-lodge-accounts-guard.sh`, wired in notesd,
+fails the sysext build when the delta ships a Lodge app manifest
 and no sysusers file holds that exact line, when
 `usr/lib/sysusers.d/lodge.conf` lacks it, or when a `*.service` or `*.socket`
 names a user or group that the delta's sysusers files do not declare. That
@@ -246,7 +242,7 @@ installed" at build time, contributes nothing to the delta, and its paths will
 always fail the check even though they exist at runtime — caught live when
 `wget` in debdev's list failed CI on the first run.
 
-`code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `lodge`, `maild`, `notesd`, `paseo`, `porterd`, and `sunshine` are the current exceptions to the `Packages=` line: each downloads a pinned upstream artifact with `verified_download()` and installs it with `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
+`code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `notesd`, `paseo`, and `sunshine` are the current exceptions to the `Packages=` line: each downloads a pinned upstream artifact with `verified_download()` and installs it with `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
 
 ## Sysext-Specific Extra Files
 
@@ -436,39 +432,30 @@ The nix system tmpfiles rules (`/usr/lib/tmpfiles.d`) target the bind-mount sour
 - `usr/lib/extension-release.d/extension-release.podman` — `EXTENSION_RELOAD_MANAGER=1`, so `systemd-sysext` reloads PID 1 after a merge and the units start in the same boot, for example after `updex features enable podman --now` (snosi#1189; [ADR-0026](../adr/0026-sysexts-with-system-units-reload-the-manager.md)). The build guard `sysext-reload-manager-guard.sh` requires it. `SYSEXT_REVISION=1` republishes it at the same package version; remove it when the package version bumps
 
 ### notesd
-- `mkosi.postinst.chroot` — Downloads the frostyard-notesd .deb (frostyard/frostnotes GitHub release, no apt repo) via `verified_download()`, checks its `Depends: systemd` against the merged buildroot with `shared/download/deb-dependencies.sh`, then `dpkg -i`. The pin carries attestation metadata, checked at pin time and at every build (see [Attested downloads](#attested-downloads-lodge-notesd-maild-porterd)). No maintainer scripts, no `/etc` file and no tmpfiles (the units use `StateDirectory=`/`RuntimeDirectory=`), so there is no `mkosi.finalize`
-- The deb ships `notesd`, `notesctl`, `frostnotes.service`, `frostnotes-lodge.socket`, `usr/lib/sysusers.d/frostnotes.conf` (user `frostnotes`, the groups `lodge` and `lodge-apps` so the socket starts without Lodge's own sysext, and user `lodge` with lodge's own line byte for byte, because the daemon resolves that user at start) and the Lodge app under `/usr/share/lodge/apps/notes/` (`app.json`, `web/`). Lodge itself is a separate component and is not part of this sysext
+- `mkosi.postinst.chroot` — Downloads the frostyard-notesd .deb (frostyard/frostnotes GitHub release, no apt repo) via `verified_download()`, checks its `Depends: systemd` against the merged buildroot with `shared/download/deb-dependencies.sh`, then `dpkg -i`. The pin carries attestation metadata, checked at pin time and at every build (see [Attested downloads](#attested-downloads-notesd)). No maintainer scripts, no `/etc` file and no tmpfiles (the units use `StateDirectory=`/`RuntimeDirectory=`), so there is no `mkosi.finalize`
+- The deb ships `notesd`, `notesctl`, `frostnotes.service`, `frostnotes-lodge.socket`, `usr/lib/sysusers.d/frostnotes.conf` (user `frostnotes`, the groups `lodge` and `lodge-apps` so the socket starts without Lodge's own sysext, and user `lodge` with lodge's own line byte for byte, because the daemon resolves that user at start) and the Lodge app under `/usr/share/lodge/apps/notes/` (`app.json`, `web/`). The Lodge gateway is separate and is not part of this sysext
 - `usr/lib/systemd/system-preset/40-notesd.preset` — Enables `frostnotes-lodge.socket` and `frostnotes.service`
 - `usr/lib/systemd/system/multi-user.target.d/10-notesd.conf` — `Upholds=frostnotes-lodge.socket frostnotes.service` (core ADR-0063). Neither unit has a `Condition*=`
 - `usr/lib/extension-release.d/extension-release.notesd` — `EXTENSION_RELOAD_MANAGER=1`, so `systemd-sysext refresh` reloads PID 1 and PID 1 sees the new and changed unit files. When an update takes effect depends on the refresh: see [When a sysext update takes effect](#when-a-sysext-update-takes-effect). mkosi keeps the keys of a shipped file and only adds the missing ones (`ID`, `SYSEXT_ID`, `SYSEXT_SCOPE`, `ARCHITECTURE`, ...) after the extra trees and the postinst
-- `mkosi.images/base/mkosi.extra/usr/lib/sysupdate.notesd.d/notesd.transfer` has no `RequisiteFeatures=`: core ADR-0058 keeps every suite transfer free of it, and each app's own documentation says to enable `lodge` first. ADR-0058 gave updex#455 (no enforcement) as its reason; updex 2.1.1 and later enforce `RequisiteFeatures=` as an AND gate, so adding it now needs a core decision that amends ADR-0058 first
+- `mkosi.images/base/mkosi.extra/usr/lib/sysupdate.notesd.d/notesd.transfer` has no `RequisiteFeatures=`: core ADR-0058 keeps the transfer free of it. The Notes web app and hosted device sync still need a separately maintained Lodge gateway; this sysext supplies the backing daemon and socket, not the gateway. ADR-0058 gave updex#455 (no enforcement) as its reason; updex 2.1.1 and later enforce `RequisiteFeatures=` as an AND gate, so adding it now needs a core decision that amends ADR-0058 first
 
-### maild
-- `mkosi.postinst.chroot` — Same as notesd, for frostyard-maild from frostyard/frostmail (core ADR-0058). No `mkosi.finalize`: the sealed secrets key lives in `/etc/credstore.encrypted/`, which the sysext never ships, and `frostmail-secrets-key.service` creates it at first start
-- The deb ships `maild`, `mailctl`, `frostmail.service`, `frostmail.socket`, `frostmail-secrets-key.service`, `/usr/libexec/frostmail/make-secrets-key`, `usr/lib/sysusers.d/frostmail.conf` (user `frostmail`, group `lodge` for the socket, and user `lodge` with lodge's own line byte for byte, because the daemon resolves that user at start) and the Lodge app under `/usr/share/lodge/apps/mail/`
-- `frostmail-secrets-key.service` is a oneshot with `ConditionPathExists=!` and no `[Install]` section. `frostmail.service` pulls it with `Requires=`/`After=`. It is **not** upheld and **not** in the preset, because an upheld unit with a failing condition is retried forever (see [Service Activation Pattern](#service-activation-pattern-upholds)). `test/suite-sysexts-test.sh` enforces this
-- `usr/lib/systemd/system-preset/40-maild.preset` — Enables `frostmail.socket` and `frostmail.service`
-- `usr/lib/systemd/system/multi-user.target.d/10-maild.conf` — `Upholds=frostmail.socket frostmail.service` (core ADR-0058)
-- `usr/lib/extension-release.d/extension-release.maild` — `EXTENSION_RELOAD_MANAGER=1`, as for notesd
-- No `RequisiteFeatures=` in the transfer, as for notesd
+### Retired server add-ons
 
-### lodge
-- `mkosi.postinst.chroot` — Downloads the frostyard-lodge .deb (frostyard/lodge GitHub release, no apt repo) via `verified_download()`, checks its `Depends: systemd` against the merged buildroot with `shared/download/deb-dependencies.sh`, then `dpkg -i`. The pin carries attestation metadata, checked at pin time and at every build (see [Attested downloads](#attested-downloads-lodge-notesd-maild-porterd)). The deb ships its own `sysusers.d` and `tmpfiles.d` fragments and no `/etc` file, so there is no `mkosi.finalize`
-- The deb ships `lodge`, `lodgectl`, `lodge.service`, `usr/lib/sysusers.d/lodge.conf` (user `lodge`, groups `lodge-apps` and `lodge-agents`; the app sysexts repeat the `u lodge` line unchanged), `usr/lib/tmpfiles.d/lodge.conf` (`/run/lodge` owned by `lodge`, `/run/lodge/apps` owned by root, and `/var/lib/lodge`), the web shell under `/usr/share/lodge/shell/` and `/usr/share/lodge/config.example.json`. It ships no socket and no app manifest: every app sysext adds its own manifest under `/usr/share/lodge/apps/`
-- `/etc/lodge/config.json` and `/etc/lodge/lodge.env` belong to the administrator. The sysext ships neither and the daemon starts with its defaults; `lodge.service` reads `lodge.env` with `EnvironmentFile=-`, so a missing file does not fail the start
-- `lodge.service` has no `RuntimeDirectory=`: systemd would remove `/run/lodge` and the apps' sockets with it, so the deb's `tmpfiles.d` fragment creates the directory instead
-- `usr/lib/systemd/system-preset/40-lodge.preset` — Enables `lodge.service`
-- `usr/lib/systemd/system/multi-user.target.d/10-lodge.conf` — `Upholds=lodge.service` (core ADR-0058)
-- `usr/lib/extension-release.d/extension-release.lodge` — `EXTENSION_RELOAD_MANAGER=1`, as for notesd
-- No `RequisiteFeatures=` in the transfer, as for notesd. The apps are useful only behind lodge, so their documentation says to enable `lodge` first
+Snosi no longer builds or offers the `lodge`, `porterd` or `maild` sysexts
+on any product or suite ([ADR-0044](../adr/0044-retire-unused-server-sysexts.md)).
+This does not remove the Frostmail Flatpak, change `notesd` or its Lodge
+socket, or replace an independently installed Lodge gateway.
 
-### porterd
-- `mkosi.postinst.chroot` — Same as notesd, for frostyard-porterd from frostyard/porter (core ADR-0058). No `mkosi.finalize`: the service uses `StateDirectory=` only, the deb ships its own `sysusers.d` fragment and no tmpfiles are needed, and nothing is captured from `/etc`
-- The deb ships `porterd` (no CLI), `frostporter.socket`, `frostporter.service`, `usr/lib/sysusers.d/frostporter.conf` (user `frostporter`, group `lodge`, member of `lodge-apps` and `lodge-agents`, and user `lodge` with lodge's own line byte for byte) and the Lodge porter app under `/usr/share/lodge/apps/porter/`. It ships no `/etc` file
-- `usr/lib/systemd/system-preset/40-porterd.preset` — Enables `frostporter.socket` and `frostporter.service`
-- `usr/lib/systemd/system/multi-user.target.d/10-porterd.conf` — `Upholds=frostporter.socket frostporter.service` (core ADR-0058)
-- `usr/lib/extension-release.d/extension-release.porterd` — `EXTENSION_RELOAD_MANAGER=1`, as for notesd
-- No `RequisiteFeatures=` in the transfer, as for notesd. porterd is useful only behind lodge (porter ADR-0003), so its documentation says to enable `lodge` first
+On a fresh install the three add-ons are absent from `updex features list`.
+After an upgrade they are no longer listed, enabled by name, or updated via
+Updex, assuming no separately supplied transfer and feature definitions.
+An enablement drop-in alone does not restore a missing definition. The
+update does not remove local `.raw` images or links, stop services, erase
+configuration or data, or withdraw published artifacts. On the same Debian
+suite, a compatible linked image still merges at boot and its units can
+still start; they receive no further updates from Snosi. On a suite switch,
+a link to the old suite's image does not merge and Updex has no transfer to
+relink it. This is retirement from distribution, not automatic uninstall.
 
 ### pilothouse (retired)
 The pilothouse sysext (frostyard-pilothouse, the web administration console
@@ -798,9 +785,7 @@ changes nothing for users.
   Nothing retracts the bad version from the signed manifests, so size the
   repair against every host that already staged it.
 
-Any downgrade also gives up the fixes the newer version carried: going back
-from lodge 0.7.2 to 0.7.1 restores the client-assertion flaw that 0.7.2
-refuses.
+Any downgrade also gives up the fixes the newer version carried.
 
 ## Sysupdate Registration
 

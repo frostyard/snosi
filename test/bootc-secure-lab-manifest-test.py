@@ -183,9 +183,9 @@ class ManifestCliTest(unittest.TestCase):
     def test_optional_lab_probe_manifests_are_outside_this_handoff(self):
         # The lab gate accepts these blocks; the standard Snow handoff does not.
         probes = {
-            "sysext_probe": {"features": ["lodge"], "units": ["lodge.service"],
-                             "first_start": [{"unit": "lodge.service",
-                                               "path": "/etc/lodge/config"}]},
+            "sysext_probe": {"features": ["nix"], "units": ["nix-sysext-setup.service"],
+                             "first_start": [{"unit": "fixture-first-start.service",
+                                               "path": "/etc/snosi-probe/first-start"}]},
             "first_login_probe": {"session_wait": 300, "app_wait": 120},
             "problems_probe": {"path": "fresh"},
             "report_probe": {"intake": "lab"},
@@ -236,14 +236,14 @@ class ManifestCliTest(unittest.TestCase):
             calendar = {**VALID, "version_n": "20260230010101",
                         "version_tag_n": "ghcr.io/frostyard/snow:20260230010101"}
             probe = {**VALID,
-                     "sysext_probe": {"features": ["lodge"],
-                                      "units": ["lodge.service"],
+                     "sysext_probe": {"features": ["nix"],
+                                      "units": ["nix-sysext-setup.service"],
                                       "first_start": []}}
             # A trixie -> forky sysext suite switch stages N+1 by digest, so the
             # lab accepts a forky N+1 whose version is older than the trixie N.
             switched = {**VALID,
-                        "sysext_probe": {"features": ["lodge"],
-                                         "units": ["lodge.service"],
+                        "sysext_probe": {"features": ["nix"],
+                                         "units": ["nix-sysext-setup.service"],
                                          "first_start": [],
                                          "suite_switch": True},
                         "version_n": VALID["version_n_plus_1"],

@@ -21,7 +21,7 @@ fail() { printf 'not ok - %s\n' "$1" >&2; FAIL=$((FAIL + 1)); }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-ids=(1password-cli lodge notesd)
+ids=(1password-cli incus notesd)
 
 # A complete forky output directory as sysext-postoutput.sh leaves it: the
 # unversioned mkosi output, the versioned copy, the symlink <id> to it, the
@@ -82,9 +82,9 @@ expect "a complete forky set passes" pass "$dir" "${ids[@]}" -- \
 # stay one underscore-free field; every compression suffix is accepted.
 dir=$tmp/versions
 mkdir -p "$dir"
-: >"$dir/lodge_1+2.0~rc1+r3_14_x86-64.raw"
+: >"$dir/incus_1+2.0~rc1+r3_14_x86-64.raw"
 : >"$dir/notesd_0.6.0_14_x86-64.raw.xz"
-expect "epoch, tilde, revision and compression suffixes pass" pass "$dir" lodge notesd -- \
+expect "epoch, tilde, revision and compression suffixes pass" pass "$dir" incus notesd -- \
     "2 versioned file(s) checked"
 
 # Mixed suites: one sysext names OS version 12 beside the forky ones.
@@ -96,9 +96,9 @@ expect "a _12_ file beside _14_ files is rejected" reject "$dir" "${ids[@]}" -- 
 
 # A trixie (_13_) file of an expected sysext beside its forky file.
 dir=$(case_dir trixie)
-: >"$dir/lodge_1.2.3+r1_13_x86-64.raw.zst"
+: >"$dir/incus_1.2.3+r1_13_x86-64.raw.zst"
 expect "a _13_ file is rejected" reject "$dir" "${ids[@]}" -- \
-    "lodge_1.2.3+r1_13_x86-64.raw.zst names OS version 13"
+    "incus_1.2.3+r1_13_x86-64.raw.zst names OS version 13"
 
 # A sysext of the forky configuration made no versioned file.
 dir=$(case_dir missing)
@@ -115,22 +115,22 @@ expect "a sysext the forky configuration does not build is rejected" reject "$di
 
 # Two versioned forky files for one sysext.
 dir=$(case_dir duplicate)
-: >"$dir/lodge_1.2.4_14_x86-64.raw.zst"
+: >"$dir/incus_1.2.4_14_x86-64.raw.zst"
 expect "2 versioned files for one sysext are rejected" reject "$dir" "${ids[@]}" -- \
-    "2 versioned files for the sysext 'lodge'"
+    "2 versioned files for the sysext 'incus'"
 
 # A name with an underscore and .raw that is not the 4-field shape.
 dir=$(case_dir malformed)
-: >"$dir/lodge_1.2.3_x86-64.raw.zst"
+: >"$dir/incus_1.2.3_x86-64.raw.zst"
 expect "a versioned name without 4 fields is rejected" reject "$dir" "${ids[@]}" -- \
-    "lodge_1.2.3_x86-64.raw.zst is not <id>_<version>_<os-version>_<arch>"
+    "incus_1.2.3_x86-64.raw.zst is not <id>_<version>_<os-version>_<arch>"
 
 # Usage: no expected id (an empty derivation from the configuration), a
 # missing directory, and an id that cannot be a sysext image id.
 dir=$(case_dir usage)
 expect "no expected id is a usage error" usage "$dir"
-expect "a missing output directory is a usage error" usage "$tmp/absent" lodge
-expect "an expected id with '_' is a usage error" usage "$dir" lodge bad_id
+expect "a missing output directory is a usage error" usage "$tmp/absent" incus
+expect "an expected id with '_' is a usage error" usage "$dir" incus bad_id
 
 printf '# Results: %d passed, %d failed, %d total\n' "$PASS" "$FAIL" "$((PASS + FAIL))"
 [[ $FAIL -eq 0 ]]

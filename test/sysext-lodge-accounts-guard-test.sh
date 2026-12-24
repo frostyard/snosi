@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Fixture suite for shared/sysext/finalize/sysext-lodge-accounts-guard.sh
 # (snosi#1245): the Lodge app daemons resolve the system user lodge at start,
-# so a Lodge app sysext must ship lodge's own sysusers line, the lodge sysext
-# must ship it in its own file, and every account a system unit names must be
-# declared by the delta's sysusers.d files. A repository check requires the
-# finalizer in the four suite sysexts. See docs/design/sysexts.md and ADR-0035.
+# so a Lodge app sysext must ship lodge's own sysusers line, and every
+# account a system unit names must be declared by the delta's sysusers.d
+# files. A repository check requires the finalizer in notesd. See
+# docs/design/sysexts.md and ADR-0035.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,7 +17,6 @@ UNITS=usr/lib/systemd/system
 SYSUSERS=usr/lib/sysusers.d
 APPS=usr/share/lodge/apps
 LODGE_USER_LINE="u lodge - \"lodge, the tailnet web shell for frostyard's apps\" /var/lib/lodge"
-SUITE="lodge notesd maild porterd"
 test_number=0
 failures=0
 delta=""
@@ -60,19 +59,19 @@ check() { # name expected_status [expected_output ...]
     fi
 }
 
-# The maild 0.2.0 shape: a Lodge app, units naming user frostmail and group
-# lodge, groups lodge and lodge-apps declared, user lodge missing.
-old_shape() { # tree-root [sysusers extra line ...]
+# A Lodge app with group lodge (and lodge-apps membership), but without
+# the user lodge unless the caller supplies that line.
+app_shape() { # tree-root [sysusers extra line ...]
     local tree=$1
     shift
-    put "$tree" "$APPS/mail/app.json" '{"name": "mail"}'
-    put "$tree" "$UNITS/frostmail.service" \
-        '[Service]' 'User=frostmail' 'Group=frostmail' 'ExecStart=/bin/true'
-    put "$tree" "$UNITS/frostmail.socket" \
-        '[Socket]' 'SocketUser=frostmail' 'SocketGroup=lodge' 'ListenStream=/run/frostmail/sock'
-    put "$tree" "$SYSUSERS/frostmail.conf" \
-        'u frostmail - "Frostmail mail engine" /var/lib/frostmail' \
-        'g lodge -' 'g lodge-apps -' 'm frostmail lodge-apps' "$@"
+    put "$tree" "$APPS/example/app.json" '{"name": "example"}'
+    put "$tree" "$UNITS/example.service" \
+        '[Service]' 'User=example' 'Group=example' 'ExecStart=/bin/true'
+    put "$tree" "$UNITS/example.socket" \
+        '[Socket]' 'SocketUser=example' 'SocketGroup=lodge' 'ListenStream=/run/example/sock'
+    put "$tree" "$SYSUSERS/example.conf" \
+        'u example - "Example app" /var/lib/example' \
+        'g lodge -' 'g lodge-apps -' 'm example lodge-apps' "$@"
 }
 
 new_case empty-delta
@@ -84,37 +83,37 @@ put "$delta" usr/bin/tool '#!/bin/sh'
 run_guard
 check "a delta without a Lodge app, lodge.conf or units passes" 0 "OK (system units: 0, drop-ins: 0"
 
-new_case old-maild
-old_shape "$delta"
+new_case app-accounts
+app_shape "$delta"
 run_guard
-check "maild 0.2.0 shape without user lodge fails" 1 \
+check "a Lodge app without user lodge fails" 1 \
     "user lodge" "#1245" "no /$SYSUSERS/*.conf declares user lodge"
 
-new_case old-maild-fixed
-old_shape "$delta" "$LODGE_USER_LINE"
+new_case app-accounts-fixed
+app_shape "$delta" "$LODGE_USER_LINE"
 run_guard
-check "maild shape with lodge's own line passes" 0 "OK (system units: 2"
+check "a Lodge app with lodge's own line passes" 0 "OK (system units: 2"
 
 new_case wrong-gecos
-old_shape "$delta" 'u lodge - "the lodge user" /var/lib/lodge'
+app_shape "$delta" 'u lodge - "the lodge user" /var/lib/lodge'
 run_guard
 check "a user lodge line with another GECOS fails" 1 "user lodge" "#1245"
 
-new_case lodge-sysext-empty
+new_case lodge-conf-empty
 put "$delta" "$SYSUSERS/lodge.conf" \
     'g lodge-apps -' 'm lodge lodge-apps'
 put "$delta" "$UNITS/lodge.service" '[Service]' 'User=lodge' 'Group=lodge'
 run_guard
-check "the lodge sysext without its user line fails" 1 \
+check "lodge.conf without its user line fails" 1 \
     "no line: u lodge -" "byte for byte"
 
-new_case lodge-sysext
+new_case lodge-conf
 put "$delta" "$SYSUSERS/lodge.conf" \
     'u lodge - "lodge, the tailnet web shell for frostyard'"'"'s apps" /var/lib/lodge' \
     'g lodge-apps -' 'm lodge lodge-apps'
 put "$delta" "$UNITS/lodge.service" '[Service]' 'User=lodge' 'Group=lodge'
 run_guard
-check "the lodge sysext with its user line passes" 0 "OK (system units: 1"
+check "lodge.conf with its user line passes" 0 "OK (system units: 1"
 
 new_case app-line-in-lodge-conf
 put "$delta" "$APPS/notes/app.json" '{"name": "notes"}'
@@ -181,9 +180,9 @@ check "a commented sysusers line declares nothing" 1 "names user app"
 
 # --- rule 3: no account key in a drop-in, unit files only -------------------
 new_case dropin-user
-put "$delta" "$UNITS/frostmail.service" '[Service]' 'User=frostmail' 'ExecStart=/bin/true'
-put "$delta" "$UNITS/frostmail.service.d/10-user.conf" '[Service]' 'User=missing'
-put "$delta" "$SYSUSERS/frostmail.conf" 'u frostmail - "Frostmail" /var/lib/frostmail'
+put "$delta" "$UNITS/example.service" '[Service]' 'User=example' 'ExecStart=/bin/true'
+put "$delta" "$UNITS/example.service.d/10-user.conf" '[Service]' 'User=missing'
+put "$delta" "$SYSUSERS/example.conf" 'u example - "Example app" /var/lib/example'
 run_guard
 check "a drop-in that sets User= fails closed" 1 \
     "10-user.conf sets User= in a drop-in" "set it in the unit file"
@@ -264,19 +263,19 @@ run_guard
 check "a template unit specifier is not checked" 0 "OK (system units: 1"
 
 new_case supplementary-group-missing
-put "$delta" "$UNITS/frostporter.service" \
-    '[Service]' 'User=frostporter' 'SupplementaryGroups=lodge-apps lodge-agents'
-put "$delta" "$SYSUSERS/frostporter.conf" \
-    'u frostporter - "Porter" /var/lib/frostporter' 'm frostporter lodge-apps'
+put "$delta" "$UNITS/example.service" \
+    '[Service]' 'User=example' 'SupplementaryGroups=lodge-apps lodge-agents'
+put "$delta" "$SYSUSERS/example.conf" \
+    'u example - "Example app" /var/lib/example' 'm example lodge-apps'
 run_guard
 check "an undeclared SupplementaryGroups= entry fails" 1 "names group lodge-agents"
 
 new_case supplementary-group-declared
-put "$delta" "$UNITS/frostporter.service" \
-    '[Service]' 'User=frostporter' 'SupplementaryGroups=lodge-apps lodge-agents'
-put "$delta" "$SYSUSERS/frostporter.conf" \
-    'u frostporter - "Porter" /var/lib/frostporter' \
-    'm frostporter lodge-apps' 'g lodge-agents -'
+put "$delta" "$UNITS/example.service" \
+    '[Service]' 'User=example' 'SupplementaryGroups=lodge-apps lodge-agents'
+put "$delta" "$SYSUSERS/example.conf" \
+    'u example - "Example app" /var/lib/example' \
+    'm example lodge-apps' 'g lodge-agents -'
 run_guard
 check "declared SupplementaryGroups= entries pass" 0 "OK (system units: 1"
 
@@ -320,37 +319,32 @@ run_guard
 check "a u! line declares its user" 0 "OK (system units: 1"
 
 # --- repository check -------------------------------------------------------
-# The four suite sysexts wire the guard, and no other sysext does.
-for name in $SUITE; do
-    config="$root/mkosi.images/$name/mkosi.conf"
-    test_number=$((test_number + 1))
-    if grep -E '^[[:space:]]*FinalizeScripts=' "$config" |
-        grep -F 'sysext-lodge-accounts-guard.sh' >/dev/null; then
-        printf 'ok %d - %s wires sysext-lodge-accounts-guard.sh\n' "$test_number" "$name"
-    else
-        printf 'not ok %d - %s does not wire sysext-lodge-accounts-guard.sh in FinalizeScripts=\n' \
-            "$test_number" "$name"
-        failures=$((failures + 1))
-    fi
-done
+# Only notesd still wires the guard.
+config="$root/mkosi.images/notesd/mkosi.conf"
+test_number=$((test_number + 1))
+if grep -E '^[[:space:]]*FinalizeScripts=' "$config" |
+    grep -F 'sysext-lodge-accounts-guard.sh' >/dev/null; then
+    printf 'ok %d - notesd wires sysext-lodge-accounts-guard.sh\n' "$test_number"
+else
+    printf 'not ok %d - notesd does not wire sysext-lodge-accounts-guard.sh in FinalizeScripts=\n' "$test_number"
+    failures=$((failures + 1))
+fi
 
 extra=0
 for config in "$root"/mkosi.images/*/mkosi.conf; do
     name=${config#"$root"/mkosi.images/}
     name=${name%%/*}
-    case " $SUITE " in
-        *" $name "*) continue ;;
-    esac
+    [[ "$name" != notesd ]] || continue
     if grep -Fq 'sysext-lodge-accounts-guard.sh' "$config"; then
-        echo "# $name wires the guard but is not a suite sysext"
+        echo "# $name wires the guard but is not notesd"
         extra=$((extra + 1))
     fi
 done
 test_number=$((test_number + 1))
 if ((extra == 0)); then
-    echo "ok $test_number - only the four suite sysexts wire the guard"
+    echo "ok $test_number - only notesd wires the guard"
 else
-    echo "not ok $test_number - $extra sysexts outside the suite wire the guard"
+    echo "not ok $test_number - $extra unexpected sysexts wire the guard"
     failures=$((failures + 1))
 fi
 
