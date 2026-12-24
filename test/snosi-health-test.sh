@@ -196,6 +196,13 @@ check "motd: current alone is unchanged" test "$(motd_count "$out" 'snosi v1 is 
 out=$(motd_run 0 'outcome=held-rollback\n')
 check "motd: held alone is unchanged" test "$(motd_count "$out" 'matches the rollback deployment')" = 1
 
+for staged in 0 1; do
+    out=$(motd_run "$staged" 'outcome=rollback-queued\n')
+    check "motd: queued rollback asks only for a reboot (staged=$staged)" \
+        test "$(motd_count "$out" 'A rollback is queued. Reboot to apply it.')" = 1 \
+        -a "$(grep -c . <<<"$out")" = 1
+done
+
 # --- 3. the collector on fixtures -----------------------------------------
 
 STUBS="$WORK_DIR/bin"
@@ -707,6 +714,13 @@ cp "$FIXTURES/base/bootc-status.json" "$FIX/bootc-status.json"
 collect
 check "S3: held-rollback with a newer rollback deployment is manual_rollback" \
     detail_is '.kind == "booted_older_image"' '{"newer_version":"20261104000000","how":"manual_rollback"}'
+
+printf 'outcome=rollback-queued\n' >"$HROOT/run/snosi/update-check"
+collect
+check "S2: rollback-queued is not a failed update" \
+    test "$(count_of '.kind == "update_stage_failed"')" -eq 0
+check "S3: rollback-queued does not attribute the running image to a manual rollback" \
+    detail_is '.kind == "booted_older_image"' '{"newer_version":"20261104000000","how":"unknown"}'
 
 # An update-check without error_class (an older stager): recorded, not reportable.
 printf 'outcome=failed\nchecked_at=%s\nimage=x\nrunning_version=1\nremote_version=20261104000000\n' "$(date -u -d '-40 minutes' --iso-8601=seconds)" \

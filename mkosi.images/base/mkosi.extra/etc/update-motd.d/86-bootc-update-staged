@@ -10,6 +10,15 @@
 SEM=/run/snosi/update-staged
 CHECK=/run/snosi/update-check
 
+outcome=
+if [ -s "$CHECK" ]; then
+    outcome=$(sed -n 's/^outcome=//p' "$CHECK")
+fi
+if [ "$outcome" = rollback-queued ]; then
+    printf '\nA rollback is queued. Reboot to apply it.\n'
+    exit 0
+fi
+
 staged=0
 if [ -s "$SEM" ]; then
     staged=1
@@ -20,7 +29,6 @@ fi
 # No check recorded yet this boot (timer has not fired): stay silent.
 [ -s "$CHECK" ] || exit 0
 
-outcome=$(sed -n 's/^outcome=//p' "$CHECK")
 checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
 running=$(sed -n 's/^running_version=//p' "$CHECK")
 

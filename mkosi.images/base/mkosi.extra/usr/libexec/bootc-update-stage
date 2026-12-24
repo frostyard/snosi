@@ -163,6 +163,23 @@ classify_error() {
 pkg_temp=""
 trap '[[ $? -eq 0 ]] || write_check failed "$(classify_error)"; [[ -n $err_log ]] && rm -f "$err_log"; [[ -n $pkg_temp ]] && rm -f "$pkg_temp"' EXIT
 
+honor_queued_rollback() { # status
+    local queued
+    queued=$(jq -r '.status.rollbackQueued // false' <<<"$1")
+    if [[ $queued == true ]]; then
+        rm -f "$RUN_DIR/update-staged"
+        write_check rollback-queued
+        echo 'A rollback is queued. Reboot to apply it.'
+        exit 0
+    fi
+}
+
+check_for_queued_rollback() {
+    local latest_status
+    latest_status=$(cap bootc status --format json)
+    honor_queued_rollback "$latest_status"
+}
+
 status=$(cap bootc status --format json)
 
 image=$(jq -r '.spec.image.image // empty' <<<"$status")
@@ -171,6 +188,7 @@ if [[ -z "$image" ]]; then
     echo "No bootc image spec; not a bootc-managed system. Nothing to do."
     exit 0
 fi
+honor_queued_rollback "$status"
 transport=$(jq -r '.spec.image.transport // empty' <<<"$status")
 
 booted=$(jq -r '.status.booted.image.imageDigest // empty' <<<"$status")
@@ -217,6 +235,7 @@ podman image prune -f >/dev/null || true
 # A failed pull does not invalidate a real deployment staged earlier. Reassert
 # it when bootc reports one; otherwise remove a stale runtime semaphore.
 if ! pulled_id=$(cap podman pull --quiet --signature-policy "$BOOTC_POLICY" "$image"); then
+    check_for_queued_rollback
     if [[ -n "$staged" ]]; then
         write_staged_semaphore "$staged"
     else
@@ -224,6 +243,9 @@ if ! pulled_id=$(cap podman pull --quiet --signature-policy "$BOOTC_POLICY" "$im
     fi
     exit 1
 fi
+# An operator can queue a rollback while the pull runs. Give that intent
+# precedence even when this digest would not need staging.
+check_for_queued_rollback
 # The pull prints the image ID that policy actually accepted. Every later
 # inspection and the packages capture address that ID, never the mutable tag.
 if [[ ! $pulled_id =~ ^[[:xdigit:]]{64}$ ]]; then
@@ -278,6 +300,7 @@ if ! pkg_temp="$(capture_pulled_packages "$pulled_id")"; then
 fi
 
 if [[ "$pulled" == "$staged" ]]; then
+    check_for_queued_rollback
     # A previous run can stage the deployment locked and then fail or be
     # interrupted before the unlock. Leave it locked and it never applies, so
     # unlock it here before reporting anything.
@@ -312,6 +335,9 @@ fi
 # bootc-finalize-staged never finalizes it, and it never boots. A wrong
 # deployment can therefore be staged but not applied, and the next run
 # replaces it.
+# The stager lock does not serialize a manual `bootc rollback`. Read again
+# after package capture and the tag check, as close to the mutation as possible.
+check_for_queued_rollback
 echo "Staging update: $image ($pulled), locked until verified"
 if [[ "$transport" == "containers-storage" ]]; then
     # The spec already follows containers-storage:<image> — the steady state
@@ -340,6 +366,7 @@ if [[ "$locked_now" != true ]]; then
     echo "ERROR: bootc did not lock the staged deployment ('${staged_now:-none}' is not download-only); refusing to report success" >&2
     exit 1
 fi
+honor_queued_rollback "$locked_status"
 if ! unlock_staged "$pulled"; then
     exit 1
 fi

@@ -72,11 +72,17 @@ bootc consumption.
 The sole shipped stager writes two key/value files under `/run/snosi/`:
 
 ```text
-update-check: outcome=current|staged|held-rollback|failed
+update-check: outcome=current|staged|held-rollback|rollback-queued|failed
               checked_at=<timestamp>, image=<ref>, running_version=<label>, remote_version=<label>
               error_class=network|registry|signature|disk_space|lock|other   (outcome=failed only)
 update-staged: image=<ref>, digest=sha256:<hex>, staged_at=<timestamp>
 ```
+
+`rollback-queued` means bootc has already queued a rollback for the next
+boot. The stager does not stage or unlock an update when it sees this state,
+and removes `update-staged`. Reboot to apply the rollback; running
+`bootc rollback` again cancels it. `snosi-health` does not count this outcome
+as a failed update or use it to infer that the running image was rolled back.
 
 `snosi-update-status`, the motd hook and desktop notifier read these files.
 Readers take keys by name, so they ignore keys they do not know. 🟢

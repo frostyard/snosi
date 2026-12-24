@@ -280,7 +280,8 @@ command line (ADR-0033).
 On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
 under the strict update policy in `/usr`
 (`/usr/lib/snosi/containers/bootc-policy.json`), which root dotfiles and `/etc`
-drift cannot weaken, and stages without forcing a reboot. It checks the
+drift cannot weaken, and stages without forcing a reboot. It leaves a queued rollback alone and records
+`rollback-queued` rather than staging or unlocking an update. It checks the
 staged digest and writes `/run/snosi/update-check` and
 `/run/snosi/update-staged`; the motd, desktop notifier and
 `snosi-update-status` read this state. Base also ships the root command
