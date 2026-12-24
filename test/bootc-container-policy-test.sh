@@ -464,7 +464,11 @@ status)
     ;;
 upgrade|switch)
     case " $* " in
-    *' --download-only '*) printf '%s\n' "$1" >"$FIXTURE_STATE/operation" ;;
+    *' --download-only '*)
+        printf '%s\n' "$1" >"$FIXTURE_STATE/operation"
+        exit "${BOOTC_STAGE_RC:-0}"
+        ;;
+    *' --from-downloaded '*) exit "${BOOTC_UNLOCK_RC:-0}" ;;
     esac
     ;;
 *) exit 1 ;;
@@ -714,10 +718,11 @@ run_stager_rollback_queued_fixture cp containers-storage "$manifest"
 # Rollback can be queued after the lock-only stage command. If bootc has
 # removed the fresh stage, that is an intentional rollback, not a bad digest.
 # Even if the staged image is still present, the stager must not unlock it.
-run_stager_rollback_after_stage_fixture() { # staged-after-command
-    local remaining=$1 work before locked unlocked
+run_stager_rollback_after_stage_fixture() { # staged-after-command [stage-exit]
+    local remaining=$1 stage_rc=${2:-0} work before locked unlocked
     local description="stager preserves a rollback that removes a just-staged deployment"
     [[ -z $remaining ]] || description='stager does not unlock a retained stage after rollback is queued'
+    [[ $stage_rc -eq 0 ]] || description='stager honors rollback after the stage command fails'
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
@@ -726,7 +731,7 @@ run_stager_rollback_after_stage_fixture() { # staged-after-command
     unlocked=$(staged_status "$old" "$manifest" registry false)
     printf 'digest=%s\n' "$replacement" >"$work/run/update-staged"
 
-    run_stager "$work" "$before" "$locked" "$unlocked"
+    run_stager "$work" "$before" "$locked" "$unlocked" BOOTC_STAGE_RC="$stage_rc"
     if [[ $CASE_RC -eq 0 && ! -e $work/run/update-staged ]] &&
             grep -Fqx 'outcome=rollback-queued' "$work/run/update-check" &&
             ! grep -q '^error_class=' "$work/run/update-check" &&
@@ -739,6 +744,36 @@ run_stager_rollback_after_stage_fixture() { # staged-after-command
 }
 run_stager_rollback_after_stage_fixture ''
 run_stager_rollback_after_stage_fixture "$manifest"
+run_stager_rollback_after_stage_fixture '' 1
+
+# Exercise both unlock callers: a fresh stage and a previously locked one.
+# A rollback that removes the stage during unlock is not a digest mismatch.
+run_stager_rollback_during_unlock_fixture() { # staged-before unlock-exit
+    local previous=$1 unlock_rc=$2 work before locked unlocked
+    local description="stager honors rollback during unlock of a fresh stage (unlock exit=$unlock_rc)"
+    [[ -z $previous ]] || description="stager honors rollback during unlock of a previously locked deployment (unlock exit=$unlock_rc)"
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" "$previous" containers-storage true)
+    locked=$(staged_status "$old" "$manifest" containers-storage true)
+    unlocked=$(staged_status "$old" '' containers-storage false | jq '.status.rollbackQueued = true')
+    printf 'digest=%s\n' "$replacement" >"$work/run/update-staged"
+
+    run_stager "$work" "$before" "$locked" "$unlocked" BOOTC_UNLOCK_RC="$unlock_rc"
+    if [[ $CASE_RC -eq 0 && ! -e $work/run/update-staged ]] &&
+            grep -Fqx 'outcome=rollback-queued' "$work/run/update-check" &&
+            ! grep -q '^error_class=' "$work/run/update-check" &&
+            grep -Fqx 'upgrade --quiet --from-downloaded' "$work/state/bootc-calls" &&
+            ! grep -Eq 'staged deployment (changed during unlock|is still download-only)' "$work/output"; then
+        pass "$description"
+    else
+        fail "$description (rc=$CASE_RC; calls: $(tr '\n' '|' <"$work/state/bootc-calls"); output: $(<"$work/output"))"
+    fi
+}
+run_stager_rollback_during_unlock_fixture '' 0
+run_stager_rollback_during_unlock_fixture "$manifest" 0
+run_stager_rollback_during_unlock_fixture '' 1
 
 # A tag that another root process replaces while bootc stages: the locked
 # deployment is the replacement, not the verified image. It must stay locked,

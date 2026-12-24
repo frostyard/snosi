@@ -82,13 +82,17 @@ update-staged: image=<ref>, digest=sha256:<hex>, staged_at=<timestamp>
 boot. The stager does not stage or unlock an update when it sees this state,
 and removes `update-staged`. Reboot to apply the rollback unless bootc also
 reports an unlocked staged deployment (for example, from a manual upgrade),
-which applies instead. The MOTD and status CLI consult live bootc state before
-advising a reboot for the rollback. Running `bootc rollback` again cancels the
-queued rollback. `snosi-health` does not count this outcome as a failed update
+which applies instead. `snosi-update-status` reads live bootc state to report
+what will boot. The MOTD reports the last check without querying bootc at
+login; manual operations can make it stale until the next check. Running
+`bootc rollback` again cancels the queued rollback. A concurrent rollback that removes a staged deployment is
+not a digest failure, including during unlock. `snosi-health` does not count
+this outcome as a failed update
 or use it to infer that the running image was rolled back.
 
-`snosi-update-status`, the motd hook and desktop notifier read these files.
-Readers take keys by name, so they ignore keys they do not know. 🟢
+The motd hook and desktop notifier consume these files; `snosi-update-status`
+uses `update-check` as history. Readers take keys by name, so they ignore keys
+they do not know. 🟢
 `error_class` ([ADR-0029](adr/0029-snosi-health-records-problems.md)) is the
 class of the stderr of the stager's podman and bootc calls, picked by fixed
 patterns; it never holds error text. `snosi-health` reads it for
