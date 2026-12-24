@@ -73,33 +73,6 @@
       "signer_workflow": ".github/workflows/release.yml"
     }
   },
-  "maild": {
-    "url": "https://github.com/frostyard/frostmail/releases/download/v0.13.0/frostyard-maild_0.13.0_amd64.deb",
-    "sha256": "922a54877ead75e699b48e14763b2d8e27f27a6cc303a189d2e14e400fa8708f",
-    "version": "0.13.0",
-    "attestation": {
-      "repository": "frostyard/frostmail",
-      "signer_workflow": ".github/workflows/release.yml"
-    }
-  },
-  "lodge": {
-    "url": "https://github.com/frostyard/lodge/releases/download/v0.7.2/frostyard-lodge_0.7.2_amd64.deb",
-    "sha256": "c437800e876b0ffb0b7bb30d3adf684e165e4aa300da504553082a915a6042e3",
-    "version": "0.7.2",
-    "attestation": {
-      "repository": "frostyard/lodge",
-      "signer_workflow": ".github/workflows/release.yml"
-    }
-  },
-  "porterd": {
-    "url": "https://github.com/frostyard/porter/releases/download/v0.4.2/frostyard-porterd_0.4.2_amd64.deb",
-    "sha256": "e9f5f9eb9b30262295adc69ebd5457da696541fbd16643c8934c0ca925e510b2",
-    "version": "0.4.2",
-    "attestation": {
-      "repository": "frostyard/porter",
-      "signer_workflow": ".github/workflows/release.yml"
-    }
-  },
   "sunshine": {
     "url": "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/sunshine_2026.914.233613-1+debiantrixie_amd64.deb",
     "sha256": "a86f858cbae57f60ecebd445402ee0295c1c057b857bd45d44c2ea2d255cbbfb",

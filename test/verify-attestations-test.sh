@@ -175,13 +175,13 @@ else
 fi
 
 # 9b. Key names are plain names. A JSON key with a newline must not split into
-# 2 list items (that once made the script re-check `notesd` and `maild` and
+# 2 list items (that once made the script re-check `notesd` and `other` and
 # never check the crafted entry), and a bad explicit argument must fail before
 # any file path is built from it.
-jq '. + {"notesd\nmaild": {"attestation": {}}}' "$work/good.json" >"$work/nlkey.json"
+jq '. + {"notesd\nother": {"attestation": {}}}' "$work/good.json" >"$work/nlkey.json"
 jq -e 'keys | map(select(contains("\n"))) | length == 1' "$work/nlkey.json" >/dev/null
 run_script "$work/nlkey.json"
-if [[ $rc -ne 0 ]] && grep -Fq 'invalid key names' <<<"$out" && grep -Fq 'notesd\nmaild' <<<"$out" &&
+if [[ $rc -ne 0 ]] && grep -Fq 'invalid key names' <<<"$out" && grep -Fq 'notesd\nother' <<<"$out" &&
     grep -Fq 'OK alpha' <<<"$out" && grep -Fq 'OK beta' <<<"$out"; then
     pass 'an attested entry whose key has a newline fails the run'
 else
@@ -317,8 +317,7 @@ deps_workflow="$ROOT_DIR/.github/workflows/check-dependencies.yml"
 pr_line=$(grep -n 'uses: peter-evans/create-pull-request@' "$deps_workflow" | head -n1 | cut -d: -f1 || true)
 final_line=$(grep -n 'name: Fail when an attestation did not verify' "$deps_workflow" | head -n1 | cut -d: -f1 || true)
 if grep -Fq 'CHECKSUMS_FILE="$cand" ./shared/download/verify-attestations.sh "$key"' "$deps_workflow" &&
-    grep -Fq 'pin_attested notesd' "$deps_workflow" && grep -Fq 'pin_attested maild' "$deps_workflow" &&
-    grep -Fq 'pin_attested lodge' "$deps_workflow" && grep -Fq 'pin_attested porterd' "$deps_workflow" &&
+    grep -Fq 'pin_attested notesd' "$deps_workflow" &&
     grep -Fq 'GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}' "$deps_workflow" &&
     [[ -n "$pr_line" && -n "$final_line" && "$pr_line" -lt "$final_line" ]]; then
     pass 'check-dependencies.yml verifies a candidate pin and fails the job after the PR step'

@@ -362,11 +362,13 @@ ADR-0039). With `promote=true` it builds nothing and moves only `:forky` to
 a `source_tag` digest after its signature and version checks; a lab N+1 PASS
 on that digest comes first, and a rollback is a re-point, never a GHCR
 delete (ADR-0040). Its concurrency group is per product and mode
-(ADR-0041). The first-party sysexts `lodge`, `notesd`, `maild` and `porterd` pin attested
-`.deb` files; `shared/download/verify-attestations.sh` checks their
-GitHub build-provenance attestation at pin time and in every `build.yml` run
+(ADR-0041). The `notesd` sysext pins an attested `.deb` file;
+`shared/download/verify-attestations.sh` checks its GitHub build-provenance
+attestation at pin time and in both suite jobs of `build.yml`
 ([ADR-0024](docs/adr/0024-verify-attestations-of-first-party-sysext-debs.md)).
-maild's `frostmail-secrets-key.service` stays out of `Upholds=` and its preset.
+The retired server add-ons have no build or base sysupdate wiring; don't add
+automatic removal of installed images or state
+([ADR-0044](docs/adr/0044-retire-unused-server-sysexts.md)).
 Published images carry `org.opencontainers.image.version` as both a config
 label and a manifest annotation equal to os-release `IMAGE_VERSION`; bootc reads the
 annotation.
@@ -404,9 +406,8 @@ for live Firn install, update or rollback evidence. See
 - Who tags: that workflow only. Agents never tag, push tags or release.
 - Version rule: the build date plus the next free daily counter `N`.
 - Internal dependencies:
-  - attested first-party sysext debs in `shared/download/sysext-checksums.json`:
-    `lodge` (frostyard/lodge), `notesd` (frostyard/frostnotes), `maild`
-    (frostyard/frostmail), `porterd` (frostyard/porter), checked by
+  - attested first-party sysext deb in `shared/download/sysext-checksums.json`:
+    `notesd` (frostyard/frostnotes), checked by
     `shared/download/verify-attestations.sh` (ADR-0024).
     `check-dependencies.yml` (weekly) opens the bump PR for these pins.
   - the newest Frostyard APT version at build time, unpinned:

@@ -136,7 +136,7 @@ ok "sysextmv: creates the sysexts/ directory even when empty" test -d "$out/syse
 # accepts, and each versioned manifest is under manifests/<id>/.
 out=$(fresh_out)
 mkdir -p "$out/base"
-for id in lodge 1password-cli; do
+for id in incus 1password-cli; do
     : >"$out/$id.raw.zst"
     : >"$out/${id}_1.2.3+r1_14_x86-64.raw.zst"
     ln -s "${id}_1.2.3+r1_14_x86-64.raw.zst" "$out/$id"
@@ -147,12 +147,12 @@ OUTPUTDIR="$out" "$sysextmv" >/dev/null
 OUTPUTDIR="$out" "$manifestmv" >/dev/null
 sysext_names=$(find "$out/sysexts" -mindepth 1 -printf '%f\n' | sort | paste -sd' ' -)
 ok "forky: sysextmv moves only the versioned _14_ files" \
-    test "$sysext_names" = "1password-cli_1.2.3+r1_14_x86-64.raw.zst lodge_1.2.3+r1_14_x86-64.raw.zst"
+    test "$sysext_names" = "1password-cli_1.2.3+r1_14_x86-64.raw.zst incus_1.2.3+r1_14_x86-64.raw.zst"
 ok "forky: the unversioned copy and the symlink stay in OUTPUTDIR" \
-    test -f "$out/lodge.raw.zst" -a -L "$out/lodge"
+    test -f "$out/incus.raw.zst" -a -L "$out/incus"
 quiet() { "$@" >/dev/null 2>&1; }
 ok "forky: check-sysext-names.sh accepts output/sysexts" \
-    quiet "$root/shared/suite/forky/check-sysext-names.sh" "$out/sysexts" lodge 1password-cli
+    quiet "$root/shared/suite/forky/check-sysext-names.sh" "$out/sysexts" incus 1password-cli
 ok "forky: the versioned manifest is under manifests/<id>/" \
     is_file "$out/manifests/1password-cli/1password-cli.1.2.3+r1.manifest.json"
 

@@ -1,9 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Static checks for the Frostyard suite sysexts lodge, notesd, maild and
-# porterd: unit sets, presets, extension-release, required paths, pinned
-# releases with their attestation metadata, and the sysupdate component. No
-# root, no network, no image build.
+# Static checks for the notesd sysext and for absence of retired server
+# sysext build and update wiring. No root, network, or image build.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -86,8 +84,6 @@ check_sysext() {
         same_set "$(upheld_units "$dropin")" "$expected"
     check "$name: the preset enables exactly the socket and the service" \
         same_set "$(enabled_units "$preset")" "$expected"
-    check "$name: frostmail-secrets-key.service is neither upheld nor enabled" \
-        lacks_text frostmail-secrets-key "$dropin" "$preset"
     check "$name: extension-release sets EXTENSION_RELOAD_MANAGER=1" \
         has_line "$release" 'EXTENSION_RELOAD_MANAGER=1'
     check "$name: FinalizeScripts= wires the Lodge accounts guard" \
@@ -103,14 +99,11 @@ check_sysext() {
         "/usr/lib/extension-release.d/extension-release.$name"; do
         check "$name: required-paths lists $path" has_line "$required" "$path"
     done
-    # lodge is the shell itself and ships no Lodge app manifest.
-    if [[ -n "$app" ]]; then
-        for path in \
-            "/usr/share/lodge/apps/$app/app.json" \
-            "/usr/share/lodge/apps/$app/web/index.html"; do
-            check "$name: required-paths lists $path" has_line "$required" "$path"
-        done
-    fi
+    for path in \
+        "/usr/share/lodge/apps/$app/app.json" \
+        "/usr/share/lodge/apps/$app/web/index.html"; do
+        check "$name: required-paths lists $path" has_line "$required" "$path"
+    done
 
     check "$name: transfer selects the component, verifies, and sets the current link" \
         has_all "$transfer" "Features=$name" Verify=true "CurrentSymlink=$name.raw"
@@ -139,36 +132,33 @@ check_pin() {
 }
 
 check_sysext notesd frostyard-notesd frostnotes notes frostnotes-lodge.socket frostnotes.service
-check_sysext maild frostyard-maild frostmail mail frostmail.socket frostmail.service
-check_sysext lodge frostyard-lodge lodge '' lodge.service
-check_sysext porterd frostyard-porterd frostporter porter frostporter.socket frostporter.service
 
 check_pin notesd frostyard/frostnotes frostyard-notesd
-check_pin maild frostyard/frostmail frostyard-maild
-check_pin lodge frostyard/lodge frostyard-lodge
-check_pin porterd frostyard/porter frostyard-porterd
 
 notesd_required="$ROOT_DIR/mkosi.images/notesd/required-paths.txt"
-maild_required="$ROOT_DIR/mkosi.images/maild/required-paths.txt"
-lodge_required="$ROOT_DIR/mkosi.images/lodge/required-paths.txt"
-porterd_required="$ROOT_DIR/mkosi.images/porterd/required-paths.txt"
 check 'notesd: required-paths lists notesd and notesctl' \
     has_all "$notesd_required" /usr/bin/notesd /usr/bin/notesctl
-check 'maild: required-paths lists maild and mailctl' \
-    has_all "$maild_required" /usr/bin/maild /usr/bin/mailctl
-check 'lodge: required-paths lists lodge and lodgectl' \
-    has_all "$lodge_required" /usr/bin/lodge /usr/bin/lodgectl
-check 'porterd: required-paths lists porterd' \
-    has_all "$porterd_required" /usr/bin/porterd
-# The secrets-key oneshot ships and frostmail.service pulls it, but it has a
-# condition and no [Install]: it must stay out of Upholds= and the preset.
-check 'maild: required-paths lists the secrets-key unit and its helper' \
-    has_all "$maild_required" /usr/lib/systemd/system/frostmail-secrets-key.service /usr/libexec/frostmail/make-secrets-key
-# lodge.service must not use RuntimeDirectory= (systemd would remove /run/lodge
-# and the apps' sockets with it), so the deb's tmpfiles.d fragment ships, with
-# the shell and its example configuration; /etc/lodge stays the administrator's.
-check 'lodge: required-paths lists the tmpfiles fragment, the shell and the example config' \
-    has_all "$lodge_required" /usr/lib/tmpfiles.d/lodge.conf /usr/share/lodge/shell/index.html /usr/share/lodge/config.example.json
+
+check_retired() {
+    local name=$1 repo=$2 deps="$ROOT_DIR/.github/workflows/check-dependencies.yml"
+    check "$name: retired, no image definition" test ! -e "$ROOT_DIR/mkosi.images/$name"
+    check "$name: retired, base ships no sysupdate component" \
+        test ! -e "$ROOT_DIR/mkosi.images/base/mkosi.extra/usr/lib/sysupdate.$name.d"
+    check "$name: retired, no pin" jq -e --arg name "$name" 'has($name) | not' "$CHECKSUMS" >/dev/null
+    check "$name: retired, not in the root mkosi.conf" \
+        lacks_word "$name" "$ROOT_DIR/mkosi.conf"
+    check "$name: retired, no release poll" \
+        lacks_text "$repo" "$deps"
+    check "$name: retired, no update output" lacks_text "${name}_update" "$deps"
+    check "$name: retired, no version output" lacks_text "${name}_version" "$deps"
+    check "$name: retired, no update environment mapping" lacks_text "${name^^}_UPDATE" "$deps"
+    check "$name: retired, no version environment mapping" lacks_text "${name^^}_VERSION" "$deps"
+    check "$name: retired, no pin call" lacks_text "pin_attested $name" "$deps"
+}
+
+check_retired lodge frostyard/lodge
+check_retired maild frostyard/frostmail
+check_retired porterd frostyard/porter
 
 # The readd sysext is retired with the frostread app (docs/design/sysexts.md,
 # "readd (retired)"): no build input may bring it back by accident.
@@ -184,7 +174,7 @@ check 'readd: retired, check-dependencies.yml tracks no frostyard/frostread rele
 # The comparison helpers must reject a wrong set, not only accept the right one.
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/suite-sysexts-test.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-printf '[Unit]\nUpholds=a.socket b.service frostmail-secrets-key.service\n' >"$scratch/dropin.conf"
+printf '[Unit]\nUpholds=a.socket b.service c.service\n' >"$scratch/dropin.conf"
 printf 'enable a.socket\nenable b.service\nmask c.service\n' >"$scratch/p.preset"
 printf 'enable a.socket\nenable b.service\n' >"$scratch/ok.preset"
 check 'self-test: an extra upheld unit is detected' \
@@ -193,7 +183,6 @@ check 'self-test: an extra preset line is detected' \
     differs "$(enabled_units "$scratch/p.preset")" "$(sorted_words a.socket b.service)"
 check 'self-test: a matching preset passes' \
     same_set "$(enabled_units "$scratch/ok.preset")" "$(sorted_words a.socket b.service)"
-check 'self-test: the secrets-key unit is detected' contains "$scratch/dropin.conf" frostmail-secrets-key
 
 printf '# Results: %d passed, %d failed, %d total\n' "$PASS" "$FAIL" "$((PASS + FAIL))"
 [[ $FAIL -eq 0 ]]
