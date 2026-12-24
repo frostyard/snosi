@@ -80,9 +80,12 @@ update-staged: image=<ref>, digest=sha256:<hex>, staged_at=<timestamp>
 
 `rollback-queued` means bootc has already queued a rollback for the next
 boot. The stager does not stage or unlock an update when it sees this state,
-and removes `update-staged`. Reboot to apply the rollback; running
-`bootc rollback` again cancels it. `snosi-health` does not count this outcome
-as a failed update or use it to infer that the running image was rolled back.
+and removes `update-staged`. Reboot to apply the rollback unless bootc also
+reports an unlocked staged deployment (for example, from a manual upgrade),
+which applies instead. The MOTD and status CLI consult live bootc state before
+advising a reboot for the rollback. Running `bootc rollback` again cancels the
+queued rollback. `snosi-health` does not count this outcome as a failed update
+or use it to infer that the running image was rolled back.
 
 `snosi-update-status`, the motd hook and desktop notifier read these files.
 Readers take keys by name, so they ignore keys they do not know. 🟢

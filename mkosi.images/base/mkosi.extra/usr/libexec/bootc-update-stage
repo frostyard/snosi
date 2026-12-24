@@ -169,7 +169,7 @@ honor_queued_rollback() { # status
     if [[ $queued == true ]]; then
         rm -f "$RUN_DIR/update-staged"
         write_check rollback-queued
-        echo 'A rollback is queued. Reboot to apply it.'
+        echo 'A rollback is queued; stopping the update check.'
         exit 0
     fi
 }
@@ -356,6 +356,9 @@ fi
 # deployment locked. Both failure modes here have been observed to be SILENT
 # (exit 0), so do not trust the exit code alone.
 locked_status=$(cap bootc status --format json)
+# A concurrent `bootc rollback` can remove the just-staged deployment.
+# Honor that intent before interpreting a missing digest as a stage failure.
+honor_queued_rollback "$locked_status"
 staged_now=$(jq -r '.status.staged.image.imageDigest // empty' <<<"$locked_status")
 locked_now=$(jq -r '.status.staged.downloadOnly // false' <<<"$locked_status")
 if [[ "$staged_now" != "$pulled" ]]; then
@@ -366,7 +369,6 @@ if [[ "$locked_now" != true ]]; then
     echo "ERROR: bootc did not lock the staged deployment ('${staged_now:-none}' is not download-only); refusing to report success" >&2
     exit 1
 fi
-honor_queued_rollback "$locked_status"
 if ! unlock_staged "$pulled"; then
     exit 1
 fi

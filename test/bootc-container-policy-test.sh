@@ -502,8 +502,12 @@ image)
     esac
     ;;
 pull)
-    if [[ ${QUEUE_ROLLBACK_ON:-} == pull ]]; then
+    if [[ ${QUEUE_ROLLBACK_ON:-} == pull || ${QUEUE_ROLLBACK_ON:-} == pull-failed ]]; then
         touch "$FIXTURE_STATE/rollback-queued"
+    fi
+    if [[ ${QUEUE_ROLLBACK_ON:-} == pull-failed ]]; then
+        echo 'network is unreachable' >&2
+        exit 1
     fi
     printf '%s\n' "$PULLED_CONFIG_ID"
     ;;
@@ -659,19 +663,21 @@ run_updater_digest_fixture "updater verifies a newly staged manifest and reports
 
 # A queued rollback takes precedence over a newer digest, even when the
 # rollback was queued after the first status read, while Podman was pulling.
-run_stager_rollback_queued_fixture() { # timing transport staged-before
-    local at=$1 transport=$2 staged_before=$3 work before queued locked unlocked calls_ok=1
+run_stager_rollback_queued_fixture() { # timing transport staged-before [booted]
+    local at=$1 transport=$2 staged_before=$3 booted=${4:-$old} work before queued locked unlocked calls_ok=1
     local timing
     case $at in
         before) timing='before the run' ;;
         pull) timing='during the pull' ;;
+        pull-failed) timing='during a failed pull' ;;
         cp) timing='during package capture' ;;
     esac
     local description="stager preserves a rollback queued $timing ($transport${staged_before:+, previously locked})"
+    [[ $booted != "$manifest" ]] || description+=" (published digest already booted)"
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
-    before=$(staged_status "$old" "$staged_before" "$transport" true |
+    before=$(staged_status "$booted" "$staged_before" "$transport" true |
         jq --arg rollback "$replacement" '.status.rollback.image.imageDigest = $rollback')
     queued=$(jq '.status.rollbackQueued = true' <<<"$before")
     [[ $at != before ]] || before=$queued
@@ -700,6 +706,39 @@ run_stager_rollback_queued_fixture pull registry ''
 run_stager_rollback_queued_fixture pull containers-storage ''
 run_stager_rollback_queued_fixture pull containers-storage "$manifest"
 run_stager_rollback_queued_fixture cp registry ''
+
+run_stager_rollback_queued_fixture pull-failed registry ''
+run_stager_rollback_queued_fixture pull registry '' "$manifest"
+run_stager_rollback_queued_fixture cp containers-storage "$manifest"
+
+# Rollback can be queued after the lock-only stage command. If bootc has
+# removed the fresh stage, that is an intentional rollback, not a bad digest.
+# Even if the staged image is still present, the stager must not unlock it.
+run_stager_rollback_after_stage_fixture() { # staged-after-command
+    local remaining=$1 work before locked unlocked
+    local description="stager preserves a rollback that removes a just-staged deployment"
+    [[ -z $remaining ]] || description='stager does not unlock a retained stage after rollback is queued'
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" '' registry false)
+    locked=$(staged_status "$old" "$remaining" registry true | jq '.status.rollbackQueued = true')
+    unlocked=$(staged_status "$old" "$manifest" registry false)
+    printf 'digest=%s\n' "$replacement" >"$work/run/update-staged"
+
+    run_stager "$work" "$before" "$locked" "$unlocked"
+    if [[ $CASE_RC -eq 0 && ! -e $work/run/update-staged ]] &&
+            grep -Fqx 'outcome=rollback-queued' "$work/run/update-check" &&
+            ! grep -q '^error_class=' "$work/run/update-check" &&
+            grep -Eq '^switch .*--download-only' "$work/state/bootc-calls" &&
+            ! grep -Fq -- '--from-downloaded' "$work/state/bootc-calls"; then
+        pass "$description"
+    else
+        fail "$description (rc=$CASE_RC; calls: $(tr '\n' '|' <"$work/state/bootc-calls"); output: $(<"$work/output"))"
+    fi
+}
+run_stager_rollback_after_stage_fixture ''
+run_stager_rollback_after_stage_fixture "$manifest"
 
 # A tag that another root process replaces while bootc stages: the locked
 # deployment is the replacement, not the verified image. It must stay locked,

@@ -196,12 +196,45 @@ check "motd: current alone is unchanged" test "$(motd_count "$out" 'snosi v1 is 
 out=$(motd_run 0 'outcome=held-rollback\n')
 check "motd: held alone is unchanged" test "$(motd_count "$out" 'matches the rollback deployment')" = 1
 
-for staged in 0 1; do
-    out=$(motd_run "$staged" 'outcome=rollback-queued\n')
-    check "motd: queued rollback asks only for a reboot (staged=$staged)" \
+# A queued rollback can coexist with an unlocked stage created outside the
+# stager. In that case bootc finalizes the update, even without our semaphore.
+status_bin="$MOTD_DIR/bin"
+mkdir -p "$status_bin"
+cat >"$status_bin/bootc" <<'STUB'
+#!/bin/bash
+[[ ${BOOTC_STATUS:-} && $* == 'status --format json' ]] || exit 1
+printf '%s\n' "$BOOTC_STATUS"
+STUB
+chmod +x "$status_bin/bootc"
+# Redirect the state files and bypass only the root guard for the CLI fixture.
+sed -e "s#/run/snosi/#$MOTD_DIR/#g" -e 's/if \[\[ \$EUID -ne 0 \]\]; then/if false; then/' \
+    "$ROOT_DIR/mkosi.images/base/mkosi.extra/usr/bin/snosi-update-status" >"$MOTD_DIR/cli"
+queued='{"spec":{"image":{"image":"ghcr.io/frostyard/snow:latest"}},"status":{"rollbackQueued":true,"staged":null}}'
+with_stage=$(jq '.status.staged = {image:{imageDigest:"sha256:0123456789abcdef0123"},downloadOnly:false}' <<<"$queued")
+locked=$(jq '.status.staged.downloadOnly = true' <<<"$with_stage")
+for status in "$queued" "$locked"; do
+    out=$(PATH="$status_bin:$PATH" BOOTC_STATUS="$status" motd_run 0 'outcome=rollback-queued\n')
+    check "motd: queued rollback with no unlocked update asks for a reboot" \
         test "$(motd_count "$out" 'A rollback is queued. Reboot to apply it.')" = 1 \
         -a "$(grep -c . <<<"$out")" = 1
+    out=$(PATH="$status_bin:$PATH" BOOTC_STATUS="$status" bash "$MOTD_DIR/cli")
+    check "CLI: queued rollback with no unlocked update asks for a reboot" \
+        test "$(motd_count "$out" '^Rollback:.*queued .* reboot to apply it')" = 1 \
+        -a "$(motd_count "$out" '^Staged:')" = 0
 done
+out=$(PATH="$status_bin:$PATH" BOOTC_STATUS="$with_stage" motd_run 0 'outcome=rollback-queued\n')
+check "motd: an unlocked stage applies despite the queued rollback and no semaphore" \
+    test "$(motd_count "$out" 'A system update is staged (0123456789ab) and will apply at the next reboot')" = 1 \
+    -a "$(motd_count "$out" 'Reboot to apply it')" = 0
+out=$(PATH="$status_bin:$PATH" BOOTC_STATUS="$with_stage" bash "$MOTD_DIR/cli")
+check "CLI: show the unlocked stage as the next boot despite the queued rollback" \
+    test "$(motd_count "$out" '^Staged:.*sha256:0123456789ab .* reboot to apply')" = 1 \
+    -a "$(motd_count "$out" 'queued, but the staged update will apply instead')" = 1 \
+    -a "$(motd_count "$out" '^Rollback:.*reboot to apply it')" = 0
+out=$(PATH="$status_bin:$PATH" BOOTC_STATUS='' motd_run 0 'outcome=rollback-queued\n')
+check "motd: missing live status does not promise a rollback on reboot" \
+    test "$(motd_count "$out" 'At the last update check, a rollback was queued')" = 1 \
+    -a "$(motd_count "$out" 'Reboot to apply it')" = 0
 
 # --- 3. the collector on fixtures -----------------------------------------
 

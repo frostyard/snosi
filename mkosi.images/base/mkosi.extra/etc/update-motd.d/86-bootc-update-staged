@@ -15,7 +15,26 @@ if [ -s "$CHECK" ]; then
     outcome=$(sed -n 's/^outcome=//p' "$CHECK")
 fi
 if [ "$outcome" = rollback-queued ]; then
-    printf '\nA rollback is queued. Reboot to apply it.\n'
+    # A manual upgrade can stage an unlocked deployment after the check,
+    # without a semaphore. bootc will finalize that update, not the rollback.
+    next_boot=$(bootc status --format json 2>/dev/null | jq -er '
+        if (.status | type) != "object" then empty
+        elif (.status.staged.image.imageDigest // "") != "" and .status.staged.downloadOnly != true then
+            .status.staged.image.imageDigest
+        elif .status.rollbackQueued == true then "rollback"
+        else "none" end
+    ' 2>/dev/null) || next_boot=unknown
+    case "$next_boot" in
+        sha256:*)
+            printf '\nA system update is staged (%.12s) and will apply at the next reboot.\n' "${next_boot#sha256:}"
+            ;;
+        rollback) printf '\nA rollback is queued. Reboot to apply it.\n' ;;
+        none) : ;; # The queued rollback was canceled since the check.
+        *)
+            printf '\nAt the last update check, a rollback was queued.\n'
+            printf 'Run `sudo snosi-update-status` to see what will boot.\n'
+            ;;
+    esac
     exit 0
 fi
 
