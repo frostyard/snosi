@@ -4,7 +4,8 @@
 
 On-call triage for a failed, cancelled or stalled `secure-build` or `release`
 job in `.github/workflows/build-images.yml`. The pipeline is digest-first
-([ADR-0008](../docs/adr/0008-digest-first-release-latest-is-promotion.md)):
+([ADR-0008](../docs/adr/0008-digest-first-release-latest-is-promotion.md), amended by
+[ADR-0045](../docs/adr/0045-sign-sbom-before-promoting-latest.md)):
 **Push → Sign → Verify → Validate → Attach and sign SBOM → Attest → Re-verify →
 Promote**, then upload manifests and the Snow tag artifact.
 
@@ -52,10 +53,11 @@ needs the same checks as a failed one.
 4. `Verify pushed secure image` (labels, tag-to-digest agreement, `cosign
    verify`, policy-gated copy), `Validate policy-copied secure artifact`, and
    the 2 `... on pushed digest` checks: a gate failed closed.
-5. `Upload SBOM`, `Sign SBOM`, `Attest build provenance`, and `Re-verify key
-   signature after attestation`: a failure leaves the candidate at its
-   immutable tag; this run does not move `latest`. Check which attachments
-   already landed. A failed key re-verification can mean downstream verifiers
+5. `Install ORAS`, `Login to GHCR with ORAS`, `Upload SBOM`, `Sign SBOM`,
+   `Attest build provenance`, and `Re-verify key signature after attestation`:
+   a failure leaves the candidate at its immutable tag; this run does not move
+   `latest`. Check which attachments already landed.
+   A failed key re-verification can mean downstream verifiers
    such as Firn's preflight would reject the candidate. Keep the log and
    escalate (Step 5).
 
