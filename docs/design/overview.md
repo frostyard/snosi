@@ -221,8 +221,10 @@ The base's `bootc-update-stage.timer` pulls the followed OCI image using
 Podman under the strict update policy in
 `/usr/lib/snosi/containers/bootc-policy.json`, stages a checked digest without
 rebooting, and records `/run/snosi/update-check` and
-`/run/snosi/update-staged`. The motd, desktop notifier, and
-`snosi-update-status` consume that state. `--pkg-diff` reads an
+`/run/snosi/update-staged`. The motd and desktop notifier consume these
+records, which can lag manual deployment changes. `snosi-update-status`
+uses `update-check` as history and reads live bootc state for the next boot.
+`--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its
 `version=` parser as an API even though the sole shipped producer uses

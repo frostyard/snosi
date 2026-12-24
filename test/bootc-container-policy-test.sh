@@ -488,6 +488,10 @@ image)
         case "$format" in
         *'{{.Digest}}'*) printf '%s\n' "$PULLED_MANIFEST" ;;
         *'{{.Id}}'*)
+            # Queue after package capture, while checking the local tag.
+            if [[ ${QUEUE_ROLLBACK_ON:-} == tag-inspect && $ref == ghcr.io/frostyard/snow:latest ]]; then
+                touch "$FIXTURE_STATE/rollback-queued"
+            fi
             # Inspect by image ID: the verified image itself.
             if [[ $ref == "$PULLED_CONFIG_ID" ]]; then
                 printf '%s\n' "$PULLED_CONFIG_ID"
@@ -675,6 +679,7 @@ run_stager_rollback_queued_fixture() { # timing transport staged-before [booted]
         pull) timing='during the pull' ;;
         pull-failed) timing='during a failed pull' ;;
         cp) timing='during package capture' ;;
+        tag-inspect) timing='during the local tag check' ;;
     esac
     local description="stager preserves a rollback queued $timing ($transport${staged_before:+, previously locked})"
     [[ $booted != "$manifest" ]] || description+=" (published digest already booted)"
@@ -714,6 +719,7 @@ run_stager_rollback_queued_fixture cp registry ''
 run_stager_rollback_queued_fixture pull-failed registry ''
 run_stager_rollback_queued_fixture pull registry '' "$manifest"
 run_stager_rollback_queued_fixture cp containers-storage "$manifest"
+run_stager_rollback_queued_fixture tag-inspect registry ''
 
 # Rollback can be queued after the lock-only stage command. If bootc has
 # removed the fresh stage, that is an intentional rollback, not a bad digest.
