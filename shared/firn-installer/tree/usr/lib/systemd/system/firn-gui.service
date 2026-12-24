@@ -23,8 +23,8 @@
 #     wlroots' builtin seat takes DRM and input directly.
 #   WLR_NO_HARDWARE_CURSORS=1: virtio-vga/llvmpipe have no hardware cursor
 #     plane.
-# GDK_BACKEND=wayland keeps GTK off cage's lazy Xwayland; NO_AT_BRIDGE=1
-# skips the accessibility bus, since there is no session bus here.
+# GDK_BACKEND=wayland keeps GTK off cage's lazy Xwayland. The session
+# wrapper enables the accessibility bridge only for the speech entry.
 [Unit]
 Description=firn installer (graphical kiosk on tty1)
 Documentation=https://github.com/frostyard/firn/blob/main/docs/adr/0021-graphical-installer-separate-executable.md
@@ -56,4 +56,3 @@ Environment=XDG_RUNTIME_DIR=/run/firn-gui
 Environment=LIBSEAT_BACKEND=builtin
 Environment=WLR_NO_HARDWARE_CURSORS=1
 Environment=GDK_BACKEND=wayland
-Environment=NO_AT_BRIDGE=1

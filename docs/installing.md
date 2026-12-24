@@ -128,8 +128,8 @@ such as `/dev/sdb`, not a partition such as `/dev/sdb1`.
 
 ## Install with Firn
 
-The installer runs entirely from RAM and needs at least 4.5 GiB of memory to
-start. Its boot menu waits five seconds and then boots the default entry:
+The installer runs entirely from RAM. Allow at least 6 GiB of memory. Its
+boot menu waits five seconds and then boots the default entry:
 
 - **Install snosi (console)**, the default, runs Firn as a terminal wizard on
   the local display.
@@ -137,8 +137,14 @@ start. Its boot menu waits five seconds and then boots the default entry:
   display. It needs no GPU acceleration. On a machine with no usable display
   it falls back to the terminal wizard, and quitting it returns to the
   terminal wizard.
+- **Install snosi (graphical with speech)** starts Orca with offline speech.
+  Connect headphones or speakers and tap **S** repeatedly as the firmware
+  starts the installer media to catch the five-second boot menu. Wait for
+  the installer to speak, then use **Tab** and **Shift+Tab** to move between
+  controls. There is no speech in the boot menu itself; if you miss it,
+  reboot and try again. See [Start with speech](../shared/firn-installer/README.md#start-with-speech).
 
-Under both entries the terminal wizard also runs on the serial console
+Under all entries the terminal wizard also runs on the serial console
 (`ttyS0`), so a headless machine can always be installed over serial. Run
 only one installation at a time. Both frontends apply the bootc storage and
 trust pipeline.

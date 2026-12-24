@@ -93,8 +93,8 @@ if [[ $gui_pinned -ne 1 || $gui_any -ne 1 ]]; then
     exit 1
 fi
 
-# GRUB offers both frontends; console is the default. Each entry selects its
-# target with systemd.unit= and otherwise boots the same command line.
+# GRUB offers both frontends plus opt-in speech; console stays the default.
+# The two graphical entries differ only in the explicit speech argument.
 grub=$(sed -n "/^cat >\"\$WORK\/grub.cfg\" <<'EOF'\$/,/^EOF\$/p" \
     "$root/shared/firn-installer/tools/build-iso.sh")
 entry_args() { # entry title -> its linux line, minus the target selector
@@ -103,20 +103,30 @@ entry_args() { # entry title -> its linux line, minus the target selector
 }
 graphical=$(entry_args 'Install snosi (graphical)')
 console=$(entry_args 'Install snosi (console)')
-if [[ $(grep -c '^menuentry ' <<<"$grub") -ne 2 ||
+speech=$(entry_args 'Install snosi (graphical with speech)')
+if [[ $(grep -c '^menuentry ' <<<"$grub") -ne 3 ||
     $graphical != *' systemd.unit=firn-graphical.target' ||
     $console != *' systemd.unit=firn-console.target' ||
-    ${graphical% systemd.unit=*} != "${console% systemd.unit=*}" ]]; then
-    echo 'Firn ISO grub.cfg must have exactly the graphical and console entries, differing only in systemd.unit=' >&2
+    ${graphical% systemd.unit=*} != "${console% systemd.unit=*}" ||
+    $speech != "$graphical firn.speech=1" ]]; then
+    echo 'Firn ISO grub.cfg must preserve both frontends and add opt-in graphical speech' >&2
     exit 1
 fi
+for entry in '"Install snosi (graphical)" --id=graphical --hotkey=g' \
+    '"Install snosi (console)" --id=console --hotkey=t' \
+    '"Install snosi (graphical with speech)" --id=speech --hotkey=s'; do
+    grep -Fqx "menuentry $entry {" <<<"$grub" || {
+        echo "Firn ISO grub.cfg is missing boot entry $entry" >&2
+        exit 1
+    }
+done
 if ! grep -qx 'set default=console' <<<"$grub" ||
     ! grep -qxE 'set timeout=[1-9][0-9]*' <<<"$grub"; then
     echo 'Firn ISO grub.cfg must show a timed menu that defaults to the console entry' >&2
     exit 1
 fi
 
-# Both entries print the same loading message before GRUB reads the large
+# All entries print the same loading message before GRUB reads the large
 # initramfs, so a user sees progress on the display and on serial (snosi#1097).
 entry_echo() { # entry title -> its echo lines, before its linux line
     awk -v t="menuentry \"$1\"" 'index($0, t) == 1 {e = 1; next}
@@ -124,7 +134,9 @@ entry_echo() { # entry title -> its echo lines, before its linux line
 }
 graphical_echo=$(entry_echo 'Install snosi (graphical)')
 console_echo=$(entry_echo 'Install snosi (console)')
+speech_echo=$(entry_echo 'Install snosi (graphical with speech)')
 if [[ -z "$graphical_echo" || "$graphical_echo" != "$console_echo" ||
+    "$graphical_echo" != "$speech_echo" ||
     $graphical_echo != *'Loading the snosi installer'* ]]; then
     echo 'Firn ISO grub.cfg entries must print the same loading message before linux (snosi#1097)' >&2
     exit 1
@@ -179,6 +191,30 @@ grep -Fqx 'exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk' \
     echo 'Firn ISO graphical session must run firn-gui --kiosk under cage' >&2
     exit 1
 }
+
+# The graphical speech path needs the live packages, a private session bus
+# and Orca started where Cage has set WAYLAND_DISPLAY. Ordinary boots leave
+# the bridge off; keep it out of the service-wide environment.
+session="$root/shared/firn-installer/tree/usr/lib/firn"
+speech_unit="$root/shared/firn-installer/tree/etc/systemd/system/speech-dispatcherd.service"
+if [[ $(readlink "$speech_unit") != /dev/null ]]; then
+    echo 'Firn ISO must keep the system Speech Dispatcher masked' >&2
+    exit 1
+fi
+for pkg in dbus-daemon at-spi2-core libglib2.0-bin orca speech-dispatcher speech-dispatcher-espeak-ng pipewire wireplumber alsa-ucm-conf; do
+    grep -qE "^(Packages=|[[:space:]]+)$pkg$" "$conf" || {
+        echo "Firn ISO speech needs $pkg" >&2
+        exit 1
+    }
+done
+if grep -q 'Environment=NO_AT_BRIDGE' "$gui_unit" ||
+    ! grep -qx 'export NO_AT_BRIDGE=1' "$session/firn-gui-session" ||
+    ! grep -Fqx '    exec /usr/bin/dbus-run-session -- /usr/bin/cage -d -s -- /usr/lib/firn/firn-gui-speech' "$session/firn-gui-session" ||
+    ! grep -Fqx '/usr/bin/orca --enable speech &' "$session/firn-gui-speech" ||
+    ! grep -Fqx 'exec /usr/bin/firn-gui --kiosk' "$session/firn-gui-speech"; then
+    echo 'Firn ISO speech must start Orca and Firn in the same Cage session, opt-in only' >&2
+    exit 1
+fi
 
 # Keep the living test contract aligned with the pinned kiosk integration.
 for claim in 'Packages=frostyard-firn=0.13.3' \

@@ -161,16 +161,18 @@ initrd="$WORK/initrd.img"
 echo "  initrd: $(du -h "$initrd" | cut -f1)"
 
 # ---------------------------------------------------------------------------
-# 3. grub.cfg -- a two-entry menu (docs/adr/0022-installer-graphical-and-
+# 3. grub.cfg -- a three-entry menu (docs/adr/0022-installer-graphical-and-
 #    console-boot-entries.md). Each entry boots the same kernel and initramfs
 #    and picks the installer frontend for tty1 with systemd's own
 #    systemd.unit= flag:
 #      "Install snosi (graphical)" -> firn-graphical.target: firn-gui in the
 #        cage kiosk, falling back to the TUI when there is no display.
+#      "Install snosi (graphical with speech)" -> the same target, with
+#        firn.speech=1 to enable the reader before the first prompt.
 #      "Install snosi (console)"   -> firn-console.target: the firn TUI kiosk.
 #    The serial TUI kiosk runs under both. Console is the default, so a boot
 #    nobody touches behaves as before; the 5-second visible menu lets a user
-#    pick graphical. The hotkeys (g, t) boot an entry in one keypress, which
+#    pick graphical. The hotkeys (g, s, t) boot an entry in one keypress, which
 #    test/firn-installer-ui-boot-test.sh uses through the QEMU monitor.
 #
 #    LOADING MESSAGE (snosi#1097): each entry prints a loading message with
@@ -229,6 +231,15 @@ menuentry "Install snosi (console)" --id=console --hotkey=t {
     echo 'This can take several minutes from a USB stick or DVD. Please wait.'
     echo 'The screen can then stay blank for a short time while the installer starts.'
     linux /firn-installer/vmlinuz console=tty0 console=ttyS0,115200n8 ro quiet loglevel=3 audit=0 systemd.show_status=false vt.global_cursor_default=0 systemd.unit=firn-console.target
+    initrd /firn-installer/initrd.img
+}
+
+menuentry "Install snosi (graphical with speech)" --id=speech --hotkey=s {
+    search --no-floppy --set=root --file /firn-installer/vmlinuz
+    echo 'Loading the snosi installer into memory.'
+    echo 'This can take several minutes from a USB stick or DVD. Please wait.'
+    echo 'The screen can then stay blank for a short time while the installer starts.'
+    linux /firn-installer/vmlinuz console=tty0 console=ttyS0,115200n8 ro quiet loglevel=3 audit=0 systemd.show_status=false vt.global_cursor_default=0 systemd.unit=firn-graphical.target firn.speech=1
     initrd /firn-installer/initrd.img
 }
 EOF

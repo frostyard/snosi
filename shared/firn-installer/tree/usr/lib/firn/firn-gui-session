@@ -37,4 +37,14 @@ done
 # none, so GTK drops its titlebar where it honours the request.
 # -s: allow VT switching, as on the TUI kiosk's console.
 # --kiosk: request fullscreen and remove the window controls in firn-gui.
+if grep -Eq '(^|[[:space:]])firn\.speech=1([[:space:]]|$)' /proc/cmdline; then
+    # Cage sets WAYLAND_DISPLAY for its child. Start Orca from that child,
+    # not from the unit (before the display exists). The private session bus
+    # ends with Cage; systemd cleans up all remaining processes in the unit.
+    unset NO_AT_BRIDGE
+    export XDG_SESSION_TYPE=wayland
+    exec /usr/bin/dbus-run-session -- /usr/bin/cage -d -s -- /usr/lib/firn/firn-gui-speech
+fi
+
+export NO_AT_BRIDGE=1
 exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk

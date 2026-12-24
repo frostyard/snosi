@@ -6,6 +6,7 @@ installer ISO for all four snosi bootc products, with
 package payload for firn's bootc installer steps. A GRUB menu picks the tty1
 frontend: firn's TUI (the default) or firn-gui in the cage compositor; the
 TUI always runs on ttyS0 too (see [Boot menu](#boot-menu-graphical-or-console)
+and [Start with speech](#start-with-speech)
 and [ADR-0022](../../docs/adr/0022-installer-graphical-and-console-boot-entries.md)). `mokutil` (Secure Boot
 mok-stage) and `flatpak` (flatpaks step and offline seed) stay in the payload
 because Firn's bootc steps declare them.
@@ -60,10 +61,10 @@ All are enabled with static wants links, never `[Install]`:
 
 | Link | Starts | Under |
 |---|---|---|
-| `multi-user.target.wants/firn-kiosk-serial@ttyS0.service` | TUI on ttyS0 (the ISO's `console=ttyS0`) | both entries |
-| `multi-user.target.wants/firn-flatpak-seed.service` | the offline seed mount | both entries |
+| `multi-user.target.wants/firn-kiosk-serial@ttyS0.service` | TUI on ttyS0 (the ISO's `console=ttyS0`) | all entries |
+| `multi-user.target.wants/firn-flatpak-seed.service` | the offline seed mount | all entries |
 | `firn-console.target.wants/firn-kiosk.service` | TUI on tty1 | console entry, `default.target` |
-| `firn-graphical.target.wants/firn-gui.service` | firn-gui in cage on tty1 | graphical entry |
+| `firn-graphical.target.wants/firn-gui.service` | firn-gui in cage on tty1 | both graphical entries |
 
 ## Boot menu: graphical or console
 
@@ -75,8 +76,9 @@ the display and, through firmware console redirection, on serial:
 |---|---|---|
 | Install snosi (graphical) | `g` | `systemd.unit=firn-graphical.target` |
 | Install snosi (console), the default | `t` | `systemd.unit=firn-console.target` |
+| Install snosi (graphical with speech) | `s` | `systemd.unit=firn-graphical.target firn.speech=1` |
 
-Both entries print a loading message before GRUB reads the kernel and the
+All entries print a loading message before GRUB reads the kernel and the
 large initramfs, which can take several minutes from a USB stick or DVD. The
 signed GRUB has no progress module, so there is no progress bar (snosi#1097).
 
@@ -89,7 +91,7 @@ pkexec, and it draws on the CPU where there is no GPU acceleration.
 The session runs `cage -d -s -- /usr/bin/firn-gui --kiosk`; kiosk mode
 requests fullscreen and removes the window controls.
 
-The graphics stack costs RAM on every boot, because both entries share one
+The graphics stack costs RAM on every boot, because all entries share one
 initramfs. Measured against the TUI-only ISO: 121 more packages, +292 MiB of
 rootfs (191 MiB of it Mesa and LLVM, which cage's wlroots and Xwayland pull
 through `libgbm1`), +90 MiB of initramfs and +103 MiB of ISO (783 MiB). The
@@ -98,9 +100,35 @@ held until it is unpacked, so the minimum RAM to boot rose from 3584–3840 MiB
 to 4352–4480 MiB (QEMU probes). `xfsprogs`, added so XFS installs work
 (#1158), brings `libicu76` and a minimal Python 3.13: 14 more packages and
 +72 MiB of rootfs, raising the minimum to 4480–4608 MiB. The documented
-4.5 GiB minimum still holds, with no margin left. A 4 GiB machine no longer
-boots the ISO.
-`test/firn-installer-ui-boot-test.sh` boots each entry in QEMU with 6 GiB.
+4.5 GiB figure predates the speech stack, which adds packages to the same
+initramfs. A 4 GiB machine no longer boots the ISO. Use at least 6 GiB for
+smoke tests; `test/firn-installer-ui-boot-test.sh` uses 6 GiB for the console
+and ordinary graphical entries.
+
+### Start with speech
+
+1. Connect wired headphones or speakers, or use the computer's built-in
+   speakers. Boot from the installer USB or DVD.
+2. As soon as the firmware starts the installer media, tap **S** repeatedly
+   for a few seconds. **S** selects **Install snosi (graphical with speech)**
+   in the five-second GRUB menu. There's no speech in GRUB itself. If you
+   miss the window, reboot from the media and try again. The default is
+   still the console installer, which does not speak.
+3. Wait for Orca and the installer to start. Loading from USB or DVD can
+   take several minutes. Press **Tab** or **Shift+Tab** to move between
+   controls. On a keyboard with a numeric keypad, press its **+** key
+   twice quickly to read the visible Welcome screen in Orca's default
+   desktop layout. Press **Enter** on Welcome to get started.
+
+Orca uses an offline eSpeak NG voice: no login, shell or network is needed
+for speech. Fetching installation images is separate and still needs a
+network.
+
+Speech Dispatcher runs in the live graphical session, not as the Debian
+system daemon (masked only on the ISO). Speech uses the default audio
+output; prefer a single
+connected output for testing. The graphical entry selected by **G** does
+not start Orca. The console and no-display fallback do not provide speech.
 
 ## SSH host keys
 

@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Cage's client in speech mode. Everything stays in firn-gui.service's cgroup.
+set -eu
+
+/usr/bin/pipewire &
+/usr/bin/wireplumber &
+
+# Let the card and default route appear before Orca asks for speech. Do not
+# block the installer indefinitely on a machine with no usable audio device.
+i=0
+while ! /usr/bin/wpctl get-volume @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1; do
+    if [ "$i" -ge 20 ]; then
+        echo 'firn-gui-speech: no default audio output after 5s; continuing' >&2
+        break
+    fi
+    i=$((i + 1))
+    sleep 0.25
+done
+
+# Activate the bridge before GTK starts, so Orca can read the opening screen
+# even if it initializes after Firn. Orca reads the active window on startup.
+/usr/bin/gdbus call --session --timeout 3 --dest org.a11y.Bus \
+    --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set \
+    org.a11y.Status ScreenReaderEnabled '<true>' >/dev/null ||
+    echo 'firn-gui-speech: could not enable AT-SPI' >&2
+/usr/bin/orca --enable speech &
+exec /usr/bin/firn-gui --kiosk

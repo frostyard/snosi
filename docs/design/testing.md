@@ -171,9 +171,12 @@ Firn offers (ext4, btrfs, xfs and the FAT ESP; the postinst also checks each
 `mkfs` binary), that it removes the build's SSH host keys and generates them
 at boot, and the boot-entry contract of
 [ADR-0022](../adr/0022-installer-graphical-and-console-boot-entries.md):
-two GRUB entries that differ only in `systemd.unit=`, console as the timed
-default, each tty1 frontend wanted only by its target, and a
-condition-free `firn-gui.service` whose every exit hands tty1 to the TUI.
+console as the timed default, each tty1 frontend wanted only by its target,
+and a condition-free `firn-gui.service` whose every exit hands tty1 to the
+TUI. The `s` entry opts into speech with `firn.speech=1`; the guard checks
+that it reuses the graphical target, has the live speech packages and
+starts Orca and Firn inside one private D-Bus and Cage session. It does not
+check whether the first screen is spoken or whether audio is audible.
 The removed native install live mode is not a bootc proof.
 `test/firn-gui-scope-test.sh` keeps `frostyard-firn-gui`, Firn's
 disk-erasing graphical installer, on the ISO: outside `shared/firn-installer/`
