@@ -285,10 +285,10 @@ the installer ISO's `/usr/bin/cosign` wrapper adds the flag to Firn's `verify`
 the network). Cosign deprecates the flag: do not move past the
 v3 series until signing, the bootc policy and Firn work without it.
 Each Cosign step fails on a digest that is not `sha256:` and 64 hex digits.
-Cosign moves by hand, the ISO checksum and every workflow pin together;
-`check-dependencies.yml` does not update it. Workflow wiring (which digest
-reaches a step, whether a step runs) is not tested offline: the first publish
-shows it.
+`check-dependencies.yml` proposes stable v3 bumps only with `WORKFLOW_PAT`;
+the ISO checksum and all four workflow pins move together. Publish workflow
+wiring (which digest reaches a step, whether a step runs) is not tested offline:
+the first publish shows it.
 
 On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
 under the strict update policy in `/usr`

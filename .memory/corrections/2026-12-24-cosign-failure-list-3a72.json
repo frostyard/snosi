@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": ".github/workflows/check-dependencies.yml",
+  "correction": "When a dependency is added to the image updater, add it to the failure fixture's exact key list and totals. Run the validate.yml fixtures as well as make ci.",
+  "evidence": "Review of bc3fc463: the Cosign check raised the expected number of unreadable image dependencies from six to seven; make ci alone did not run this fixture.",
+  "promoted_to": "test/workflow-failure-masking-test.sh"
+}
