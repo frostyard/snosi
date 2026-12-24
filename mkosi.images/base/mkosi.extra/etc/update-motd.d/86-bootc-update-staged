@@ -10,37 +10,43 @@
 SEM=/run/snosi/update-staged
 CHECK=/run/snosi/update-check
 
-staged=0
-if [ -s "$SEM" ]; then
-    staged=1
-    digest=$(sed -n 's/^digest=sha256:\(.\{12\}\).*/\1/p' "$SEM")
-    printf '\nA system update is staged (%s) and will apply at the next reboot.\n' "${digest:-unknown}"
+# PAM runs this on login. Report recorded history only: bootc status can be
+# slow and a manual rollback or upgrade can change what will actually boot.
+show_status_command() {
+    printf 'Run `sudo snosi-update-status` to see what will boot.\n'
+}
+
+outcome=
+if [ -s "$CHECK" ]; then
+    outcome=$(sed -n 's/^outcome=//p' "$CHECK")
+fi
+if [ "$outcome" = rollback-queued ]; then
+    printf '\nAt the last update check, a rollback was queued.\n'
+    show_status_command
+    exit 0
 fi
 
-# No check recorded yet this boot (timer has not fired): stay silent.
-[ -s "$CHECK" ] || exit 0
-
-outcome=$(sed -n 's/^outcome=//p' "$CHECK")
-checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
-running=$(sed -n 's/^running_version=//p' "$CHECK")
-
-# bootc-update-stage keeps an earlier staged deployment across a later failed
-# check, so with a pending reboot only a failure adds anything: current and
-# held would contradict the pending reboot.
-if [ "$staged" = 1 ] && [ "$outcome" != failed ]; then
-    exit 0
+if [ -s "$SEM" ]; then
+    digest=$(sed -n 's/^digest=sha256:\(.\{12\}\).*/\1/p' "$SEM")
+    printf '\nAn earlier OS update check staged an update (%s).\n' "${digest:-unknown}"
+    show_status_command
+    [ "$outcome" = failed ] || exit 0
 fi
 
 case "$outcome" in
 current)
+    checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
+    running=$(sed -n 's/^running_version=//p' "$CHECK")
     printf '\nsnosi %s is up to date (checked %s).\n' "${running:-unknown}" "${checked_at:-unknown}"
     ;;
 failed)
+    checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
     printf '\nWARNING: the last OS update check FAILED (%s).\n' "${checked_at:-unknown}"
     printf 'See: journalctl -u bootc-update-stage.service\n'
     ;;
 held-rollback)
-    printf '\nAn OS update is available but matches the rollback deployment;\n'
-    printf 'not applied automatically. Use `bootc rollback` if intended.\n'
+    printf '\nThe last OS update check found an image that matches the rollback deployment;\n'
+    printf 'it was not staged.\n'
+    show_status_command
     ;;
 esac

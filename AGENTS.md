@@ -280,10 +280,12 @@ command line (ADR-0033).
 On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
 under the strict update policy in `/usr`
 (`/usr/lib/snosi/containers/bootc-policy.json`), which root dotfiles and `/etc`
-drift cannot weaken, and stages without forcing a reboot. It checks the
-staged digest and writes `/run/snosi/update-check` and
-`/run/snosi/update-staged`; the motd, desktop notifier and
-`snosi-update-status` read this state. Base also ships the root command
+drift cannot weaken, and stages without forcing a reboot. It leaves a queued
+rollback alone and records `rollback-queued` instead of staging or unlocking
+an update. It checks the staged digest and writes `/run/snosi/update-check`
+and `/run/snosi/update-staged`. The motd and desktop notifier consume these
+records; `snosi-update-status` reads the check result and live bootc state.
+Base also ships the root command
 `/usr/bin/snosi-stream`, which moves a machine between the 2 streams of its
 own product (`ghcr.io/frostyard/<product>:latest` for trixie, `:forky` for
 forky)

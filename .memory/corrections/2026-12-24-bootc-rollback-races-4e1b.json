@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "bootc update staging",
+  "correction": "A queued rollback can coexist with an unlocked staged update, which bootc finalizes on reboot; use live staging state when announcing the next boot. A rollback can also remove a just-staged deployment, so check rollbackQueued before interpreting a missing staged digest as a failure.",
+  "evidence": "Snow bootc 1.17.5 reboot with an unlocked stage and rollbackQueued=true; review of 9efbb511; fixtures in test/bootc-container-policy-test.sh and test/snosi-health-test.sh.",
+  "promoted_to": "docs/integration-contracts.md"
+}

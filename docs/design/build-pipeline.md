@@ -320,10 +320,14 @@ deployment with `bootc upgrade --from-downloaded`, which performs no new fetch.
 A deployment staged from a tag that moved stays locked, so it never applies. No
 reboot is forced. It writes
 `/run/snosi/update-check` on each run and `/run/snosi/update-staged` on a
-successful stage. Outcomes include `current`, `staged`, `held-rollback` and
-`failed`. The motd hook, desktop notification and `snosi-update-status`
-consume this state; the desktop helper is ack-gated per digest and requires
-`libnotify-bin` on graphical products. `snosi-update-status --check` compares
+successful stage. When bootc reports a queued rollback, the stager records
+`rollback-queued`, removes the staged-update notice and leaves the rollback
+for the next reboot. The other outcomes are `current`, `staged`,
+`held-rollback` and `failed`. The motd and desktop notifier use recorded
+state, which can lag manual deployment changes. The desktop helper is
+ack-gated per digest and requires `libnotify-bin` on graphical products.
+`snosi-update-status` uses the recorded check as history and live bootc
+state for the next boot. `snosi-update-status --check` compares
 the followed registry image's version label; `--pkg-diff` compares the
 running inventory with the *local* staged inventory, without reading the
 network or a mutable dpkg database.

@@ -168,10 +168,22 @@ motd_run() { # staged(0|1) check-body(or empty)
     sh "$MOTD_DIR/hook"
 }
 motd_count() { grep -c -- "$2" <<<"$1" || true; }
+status_bin="$MOTD_DIR/bin"
+mkdir -p "$status_bin"
+cat >"$status_bin/bootc" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$BOOTC_CALLS"
+[[ ${BOOTC_STATUS:-} && $* == 'status --format json' ]] || exit 1
+printf '%s\n' "$BOOTC_STATUS"
+STUB
+chmod +x "$status_bin/bootc"
+
 FAILED='outcome=failed\nchecked_at=2026-01-02T03:04:05Z\nerror_class=network\n'
+recorded_stage='An earlier OS update check staged an update (0123456789ab)'
+status_advice='Run `sudo snosi-update-status` to see what will boot'
 out=$(motd_run 1 "$FAILED")
 check "motd: staged plus failed shows both once" \
-    test "$(motd_count "$out" 'is staged (0123456789ab)')" = 1 \
+    test "$(motd_count "$out" "$recorded_stage")" = 1 \
     -a "$(motd_count "$out" 'check FAILED (2026-01-02T03:04:05Z)')" = 1 \
     -a "$(motd_count "$out" 'journalctl -u bootc-update-stage.service')" = 1
 out=$(motd_run 0 "$FAILED")
@@ -179,22 +191,75 @@ check "motd: failed alone shows only the failure" \
     test "$(motd_count "$out" 'FAILED (2026-01-02T03:04:05Z)')" = 1 -a "$(motd_count "$out" 'staged')" = 0
 out=$(motd_run 1 'outcome=failed\nerror_class=x\n')
 check "motd: staged plus failed without checked_at falls back to unknown" \
-    test "$(motd_count "$out" 'FAILED (unknown)')" = 1 -a "$(motd_count "$out" 'is staged')" = 1
+    test "$(motd_count "$out" 'FAILED (unknown)')" = 1 -a "$(motd_count "$out" "$recorded_stage")" = 1
 out=$(motd_run 1 "")
-check "motd: staged alone shows only the pending reboot" \
-    test "$(motd_count "$out" 'is staged (0123456789ab)')" = 1 -a "$(grep -c . <<<"$out")" = 1
+check "motd: a recorded stage alone does not promise the next boot" \
+    test "$(motd_count "$out" "$recorded_stage")" = 1 \
+    -a "$(motd_count "$out" "$status_advice")" = 1 \
+    -a "$(motd_count "$out" 'will apply')" = 0
 out=$(motd_run 0 "")
 check "motd: no state prints nothing" test -z "$out"
-for o in current held-rollback; do
-    body="outcome=$o\nchecked_at=T\nrunning_version=v1\n"
-    out=$(motd_run 1 "$body")
-    check "motd: staged plus $o prints only the pending reboot" \
-        test "$(motd_count "$out" 'is staged')" = 1 -a "$(grep -c . <<<"$out")" = 1
-done
 out=$(motd_run 0 'outcome=current\nchecked_at=T\nrunning_version=v1\n')
 check "motd: current alone is unchanged" test "$(motd_count "$out" 'snosi v1 is up to date (checked T)')" = 1
-out=$(motd_run 0 'outcome=held-rollback\n')
-check "motd: held alone is unchanged" test "$(motd_count "$out" 'matches the rollback deployment')" = 1
+
+# The MOTD stays cheap and reports only history, which may be stale after a
+# manual rollback or cancellation. It must not advise either next boot.
+queued='{"spec":{"image":{"image":"ghcr.io/frostyard/snow:latest"}},"status":{"rollbackQueued":true,"staged":null}}'
+not_queued=$(jq '.status.rollbackQueued = false' <<<"$queued")
+calls="$MOTD_DIR/bootc-calls"
+out=$(PATH="$status_bin:$PATH" BOOTC_CALLS="$calls" BOOTC_STATUS="$queued" motd_run 1 'outcome=staged\n')
+check "motd: earlier staged check cannot promise an update on reboot" \
+    test "$(motd_count "$out" "$recorded_stage")" = 1 \
+    -a "$(motd_count "$out" "$status_advice")" = 1 \
+    -a "$(motd_count "$out" 'will apply')" = 0
+out=$(PATH="$status_bin:$PATH" BOOTC_CALLS="$calls" BOOTC_STATUS="$queued" motd_run 0 'outcome=held-rollback\n')
+check "motd: a held check does not give rollback cancellation advice" \
+    test "$(motd_count "$out" 'matches the rollback deployment')" = 1 \
+    -a "$(motd_count "$out" "$status_advice")" = 1 \
+    -a "$(motd_count "$out" 'bootc rollback')" = 0
+out=$(PATH="$status_bin:$PATH" BOOTC_CALLS="$calls" BOOTC_STATUS="$not_queued" motd_run 0 'outcome=rollback-queued\n')
+check "motd: a since-canceled rollback is only reported as history" \
+    test "$(motd_count "$out" 'At the last update check, a rollback was queued')" = 1 \
+    -a "$(motd_count "$out" "$status_advice")" = 1 \
+    -a "$(motd_count "$out" 'A rollback is queued\|Reboot to apply it')" = 0
+check "motd: no live bootc call on login" test ! -e "$calls"
+
+# Redirect the state files and bypass only the root guard for the CLI fixture.
+sed -e "s#/run/snosi/#$MOTD_DIR/#g" -e 's/if \[\[ \$EUID -ne 0 \]\]; then/if false; then/' \
+    "$ROOT_DIR/mkosi.images/base/mkosi.extra/usr/bin/snosi-update-status" >"$MOTD_DIR/cli"
+cli_run() {
+    PATH="$status_bin:$PATH" BOOTC_CALLS="$calls" BOOTC_STATUS="$1" bash "$MOTD_DIR/cli"
+}
+with_stage=$(jq '.status.staged = {image:{imageDigest:"sha256:0123456789abcdef0123"},downloadOnly:false}' <<<"$queued")
+locked=$(jq '.status.staged.downloadOnly = true' <<<"$with_stage")
+for status in "$queued" "$locked"; do
+    out=$(cli_run "$status")
+    check "CLI: queued rollback with no unlocked update asks for a reboot" \
+        test "$(motd_count "$out" '^Rollback:.*queued .* reboot to apply it')" = 1 \
+        -a "$(motd_count "$out" '^Staged:')" = 0
+done
+out=$(cli_run "$with_stage")
+check "CLI: show the unlocked stage as the next boot despite the queued rollback" \
+    test "$(motd_count "$out" '^Staged:.*sha256:0123456789ab .* reboot to apply')" = 1 \
+    -a "$(motd_count "$out" 'queued, but the staged update will apply instead')" = 1 \
+    -a "$(motd_count "$out" '^Rollback:.*reboot to apply it')" = 0
+out=$(cli_run "$not_queued")
+check "CLI: preserve the historical rollback outcome without claiming it is still queued" \
+    test "$(motd_count "$out" '^Last check: a rollback was queued')" = 1 \
+    -a "$(motd_count "$out" '^Rollback:')" = 0
+printf 'outcome=held-rollback\n' >"$MOTD_DIR/update-check"
+out=$(cli_run "$queued")
+check "CLI: held check plus a live queued rollback never advises toggling it" \
+    test "$(motd_count "$out" '^Rollback:.*queued .* reboot to apply it')" = 1 \
+    -a "$(motd_count "$out" 'use .*bootc rollback')" = 0
+out=$(cli_run "$not_queued")
+check "CLI: held check with no live rollback keeps the original advice" \
+    test "$(motd_count "$out" 'use .*bootc rollback')" = 1
+printf 'outcome=staged\n' >"$MOTD_DIR/update-check"
+printf 'digest=sha256:0123456789abcdef0123\n' >"$MOTD_DIR/update-staged"
+out=$(cli_run "$not_queued")
+check "CLI: a stale semaphore alone does not get a reboot-to-apply line" \
+    test "$(motd_count "$out" '^Staged:')" = 0
 
 # --- 3. the collector on fixtures -----------------------------------------
 
@@ -707,6 +772,13 @@ cp "$FIXTURES/base/bootc-status.json" "$FIX/bootc-status.json"
 collect
 check "S3: held-rollback with a newer rollback deployment is manual_rollback" \
     detail_is '.kind == "booted_older_image"' '{"newer_version":"20261104000000","how":"manual_rollback"}'
+
+printf 'outcome=rollback-queued\n' >"$HROOT/run/snosi/update-check"
+collect
+check "S2: rollback-queued is not a failed update" \
+    test "$(count_of '.kind == "update_stage_failed"')" -eq 0
+check "S3: rollback-queued does not attribute the running image to a manual rollback" \
+    detail_is '.kind == "booted_older_image"' '{"newer_version":"20261104000000","how":"unknown"}'
 
 # An update-check without error_class (an older stager): recorded, not reportable.
 printf 'outcome=failed\nchecked_at=%s\nimage=x\nrunning_version=1\nremote_version=20261104000000\n' "$(date -u -d '-40 minutes' --iso-8601=seconds)" \

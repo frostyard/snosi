@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "bootc update staging and status",
+  "correction": "An unlock can race with a rollback that removes the stage. Read rollbackQueued with every staged digest. Login-time bootc status takes long enough to keep the MOTD historical; use snosi-update-status for current boot intent.",
+  "evidence": "Review of 03548186; test/bootc-container-policy-test.sh unlock fixtures; SSH PAM login timing on Snow bootc 1.17.5.",
+  "promoted_to": "docs/integration-contracts.md"
+}

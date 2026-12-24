@@ -6,7 +6,6 @@
 set -euo pipefail
 
 CHECK=/run/snosi/update-check
-SEM=/run/snosi/update-staged
 STAGED_PACKAGES_LIB="${SNOSI_STAGED_PACKAGES_LIB:-/usr/lib/snosi/staged-packages.sh}"
 FROSTYARD_SHARE=/usr/share/frostyard
 
@@ -70,11 +69,14 @@ print_pkg_diff() { # old_file new_file
 }
 
 bootc_status() {
-    local status image staged_digest outcome checked_at remote_version staged_at digest published
+    local status image staged_digest checked_at remote_version published
+    local outcome rollback_queued staged_locked
 
     status=$(bootc status --format json)
     image=$(jq -r '.spec.image.image // empty' <<<"$status")
     staged_digest=$(jq -r '.status.staged.image.imageDigest // empty' <<<"$status")
+    rollback_queued=$(jq -r '.status.rollbackQueued // false' <<<"$status")
+    staged_locked=$(jq -r '.status.staged.downloadOnly // false' <<<"$status")
 
     echo "Running:    snosi ${running_version:-unknown}"
     if [[ -z "$image" ]]; then
@@ -94,9 +96,14 @@ bootc_status() {
         staged)
             echo "Last check: update to ${remote_version:-unknown} staged ($checked_at)"
             ;;
+        rollback-queued)
+            echo "Last check: a rollback was queued ($checked_at)"
+            ;;
         held-rollback)
             echo "Last check: published image equals the rollback deployment ($checked_at)"
-            echo "            Not applied automatically; use \`bootc rollback\` if intended."
+            if [[ $rollback_queued != true ]]; then
+                echo "            Not applied automatically; use \`bootc rollback\` if intended."
+            fi
             ;;
         failed)
             echo "Last check: FAILED ($checked_at)"
@@ -110,14 +117,15 @@ bootc_status() {
         echo "Last check: none recorded this boot (bootc-update-stage.timer runs hourly)"
     fi
 
-    if [[ -s "$SEM" ]]; then
-        staged_at=$(key staged_at "$SEM")
-        digest=$(key digest "$SEM")
-        echo "Staged:     ${digest:0:19} at $staged_at — reboot to apply"
-    elif [[ -n "$staged_digest" ]]; then
-        # Staged outside the checker (manual bootc upgrade) before the next
-        # timer run re-asserts the semaphore.
+    # Bootc finalizes an unlocked stage before reboot, even if a rollback
+    # is queued. A recorded check or semaphore cannot prove what boots next.
+    if [[ -n $staged_digest && $staged_locked != true ]]; then
+        if [[ $rollback_queued == true ]]; then
+            echo "Rollback:   queued, but the staged update will apply instead."
+        fi
         echo "Staged:     ${staged_digest:0:19} — reboot to apply"
+    elif [[ $rollback_queued == true ]]; then
+        echo "Rollback:   queued — reboot to apply it."
     fi
 
     if [[ $LIVE -eq 1 ]]; then
