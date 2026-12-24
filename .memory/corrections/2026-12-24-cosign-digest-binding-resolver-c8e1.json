@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "test/cosign-format-test.py",
+  "correction": "A test that supplies any step input itself hides a broken binding there. Resolve every digest input of every step from its env or with binding to the producing run, in one resolver, and fail on one that cannot be resolved.",
+  "evidence": "Review of 71946988: both Upload SBOM bindings changed to a nonexistent output left make ci and the publication guard green.",
+  "promoted_to": "test/cosign-format-test.py"
+}

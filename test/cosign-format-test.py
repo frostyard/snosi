@@ -14,9 +14,11 @@ medium, so this runs them here:
   against an address where nothing listens, so it must accept the arguments and
   fail; and with a recorder, to compare every argument and the exit status.
 
-The digest a step signs or verifies is what its producing step, run here with
-stubbed tools, writes to GITHUB_OUTPUT. It also checks that all places name
-the same Cosign version.
+No step is handed a digest by this test: every digest input in these workflows
+(signing, attesting, SBOM upload, verifying and the rest) is resolved from its
+binding to a step or job output, or GITHUB_ENV, by running the producing step
+with stubbed tools (see Bindings). It also checks that all places name the same
+Cosign version.
 
 It downloads the release (network needed) and runs it on x86_64 Linux. No real
 key, registry or transparency log is used.
@@ -52,8 +54,6 @@ STEPS = {
     (FORKY, "Verify the signature of the source digest"): [*VERIFY, f"{IMAGE}@{DIGEST}"],
     (INSTALL, "Verify image signature"): [*VERIFY, f"{IMAGE}@{DIGEST}"],
 }
-# These verify through verify-published-image.sh, with the digest of the push.
-PUBLISHED = [(BUILD, "Verify pushed secure image"), (FORKY, "Verify pushed secure image")]
 # How many lines of each file name a Cosign call, so that a new one is added here.
 MENTIONS = {
     BUILD: 3,
@@ -65,6 +65,8 @@ WRAPPER = "shared/firn-installer/scripts/build/cosign-wrapper.sh"
 CHROOT = "shared/firn-installer/scripts/build/cosign.chroot"
 MKOSI = "shared/firn-installer/mkosi.conf"
 BINARY = "/usr/libexec/snosi/cosign"
+# The digest input that an action cannot do without.
+ACTION_INPUTS = {"actions/attest-build-provenance": "subject-digest"}
 CALL = re.compile(r"(?<![\w./-])cosign\s+(sign|verify|attest|verify-attestation)(?![\w-])")
 # Records each argument on its own and exits with the status it is given.
 RECORDER = '#!/bin/sh\nprintf \'%s\\0\' "$#" "$@" >>"$STUB_LOG"\nexit "$STUB_STATUS"\n'
@@ -117,18 +119,139 @@ def step_script(text, name):
     return block and re.sub(r"(?m)^          ", "", block.group(1))
 
 
-def producer(text, consumer, expression):
-    """(run block, output name) of the step that `expression` names, in the job
-    of the step `consumer`."""
-    named = re.fullmatch(r"steps\.([\w-]+)\.outputs\.([\w-]+)", expression)
-    for job in re.split(r"(?m)^  (?=[\w-]+:$)", text):
-        if not named or f"      - name: {consumer}\n" not in job:
-            continue
-        for step in re.split(r"(?m)^(?=      - )", job):
-            name = re.match(r"      - name: (.*)\n", step)
-            if name and re.search(rf"(?m)^        id: {named.group(1)}$", step):
-                return step_script(job, name.group(1)), named.group(2)
-    return None, ""
+def jobs_of(text):
+    """{job name: its text} of a workflow."""
+    parts = re.split(r"(?m)^  ([\w-]+):[ \t]*\n", text.split("\njobs:\n", 1)[1])
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+def mapping(block, key, indent):
+    """The `key:` mapping at `indent` spaces, as {name: raw value}."""
+    match = re.search(rf"(?m)^ {{{indent}}}{key}:\n((?:(?: {{{indent + 1},}}.*)?\n)+)", block)
+    entries = rf"(?m)^ {{{indent + 2}}}([\w-]+): *(.*)$"
+    return dict(re.findall(entries, match.group(1))) if match else {}
+
+
+def steps_of(job):
+    steps = []
+    for chunk in re.split(r"(?m)^(?=      - )", job)[1:]:
+        chunk = "        " + chunk[8:]
+
+        def field(key):
+            found = re.search(rf"(?m)^        {key}: *(.*)$", chunk)
+            return found.group(1) if found else ""
+
+        run = field("run")
+        if run.startswith(("|", ">")):
+            block = re.search(r"(?m)^        run: .*\n((?:(?:          .*)?\n)+)", chunk)
+            run = re.sub(r"(?m)^          ", "", block.group(1))
+        steps.append({"name": field("name") or field("uses"), "id": field("id"),
+                      "uses": field("uses").split("@")[0], "run": run,
+                      "env": mapping(chunk, "env", 8), "with": mapping(chunk, "with", 8),
+                      "skippable": bool(field("if") or field("continue-on-error"))})
+    return steps
+
+
+class Bindings:
+    """Where each digest that a workflow step takes comes from. A value is what
+    the producing step writes when it runs here; None means it cannot be
+    resolved."""
+
+    def __init__(self, sandbox, text):
+        self.sandbox = sandbox
+        self.jobs = {name: (mapping(job, "env", 4), mapping(job, "outputs", 4), steps_of(job))
+                     for name, job in jobs_of(text).items()}
+        # A step that a digest is read from: its outputs count, whatever the name.
+        self.producers = set(re.findall(r"(?i)\bsteps\.([\w-]+)\.outputs\.\w*digest", text))
+        self.ran = {}
+
+    def is_digest(self, job, at, name, raw):
+        """Whether the binding `name: raw` of step `at` carries a digest."""
+        read = set(re.findall(r"\bsteps\.([\w-]+)\.", raw))
+        unknown = read - {step["id"] for step in self.jobs[job][2][:at]}
+        return "digest" in f"{name} {raw}".lower() or bool(read & self.producers or unknown)
+
+    def expression(self, job, at, expression):
+        """The value of an Actions expression read by step number `at` of `job`."""
+        step = re.fullmatch(r"steps\.([\w-]+)\.outputs\.([\w-]+)", expression)
+        if step:
+            for index, other in enumerate(self.jobs[job][2][:at]):
+                if other["id"] == step.group(1):
+                    return self.written(job, index)[0].get(step.group(2))
+        need = re.fullmatch(r"needs\.([\w-]+)\.outputs\.([\w-]+)", expression)
+        if need and need.group(1) in self.jobs:
+            _, outputs, steps = self.jobs[need.group(1)]
+            return self.binding(need.group(1), len(steps), outputs.get(need.group(2), ""))
+        return None
+
+    def binding(self, job, at, raw):
+        found = re.fullmatch(r"\$\{\{ *(.*?) *\}\}", raw)
+        return self.expression(job, at, found.group(1)) if found else None
+
+    def variables(self, job, at):
+        """The digest variables that step takes from outside its own script."""
+        job_env, _, steps = self.jobs[job]
+        step = steps[at]
+        code = "\n".join(l for l in step["run"].splitlines() if not l.lstrip().startswith("#"))
+        names = {k for k, v in step["env"].items() if self.is_digest(job, at, k, v)}
+        for name in re.findall(r"\$\{?#?(\w*(?i:digest)\w*)", code):
+            if not re.search(rf"(?m)(?:^|[;&|(]|\b(?:local|export|declare|readonly) )[ \t]*{name}=", code):
+                names.add(name)
+        values = {}
+        for name in names:
+            raw = step["env"].get(name, job_env.get(name))
+            if raw is not None:
+                values[name] = self.binding(job, at, raw)
+                continue
+            values[name] = None
+            for index in reversed(range(at)):
+                if "GITHUB_ENV" in steps[index]["run"] and name in self.written(job, index)[1]:
+                    values[name] = self.written(job, index)[1][name]
+                    break
+        return values
+
+    def inputs(self, job, at):
+        """{input: value} for every digest input of the step."""
+        step = self.jobs[job][2][at]
+        values = self.variables(job, at)
+        for name, raw in step["with"].items():
+            if self.is_digest(job, at, name, raw):
+                values[name] = self.binding(job, at, raw)
+        for expression in re.findall(r"\$\{\{ *(.*?) *\}\}", step["run"]):
+            if self.is_digest(job, at, "", expression):
+                values[expression] = self.expression(job, at, expression)
+        required = ACTION_INPUTS.get(step["uses"])
+        if required:
+            values.setdefault(required, None)
+        return values
+
+    def written(self, job, at):
+        """(outputs, environment) that a step writes, run with stubbed tools."""
+        if (job, at) not in self.ran:
+            step, self.ran[job, at] = self.jobs[job][2][at], ({}, {})
+            if step["run"] and not step["skippable"]:
+                def fill(found):
+                    if not self.is_digest(job, at, "", found.group(1)):
+                        return "x"
+                    return self.expression(job, at, found.group(1)) or ""
+
+                script = re.sub(r"\$\{\{ *(.*?) *\}\}", fill, step["run"])
+                taken = {k: v or "" for k, v in self.variables(job, at).items()}
+                self.ran[job, at] = self.sandbox.produce(script, taken)
+        return self.ran[job, at]
+
+
+def check_bindings(sandbox, name, text):
+    """(errors, {step: its digest variables}) for every step of a workflow."""
+    errors, variables, bindings = [], {}, Bindings(sandbox, text)
+    for job, (_, _, steps) in bindings.jobs.items():
+        for at, step in enumerate(steps):
+            for label, value in bindings.inputs(job, at).items():
+                if value != (SBOM if "sbom" in label.lower() else DIGEST):
+                    errors.append(f"{name}: step '{step['name']}': cannot resolve {label} "
+                                  f"to its digest (got {value!r})")
+            variables[step["name"]] = {k: v or "" for k, v in bindings.variables(job, at).items()}
+    return errors, variables
 
 
 class Sandbox:
@@ -148,8 +271,10 @@ class Sandbox:
                    f"echo {DIGEST} ;; *) cat >/dev/null ;; esac\n")
         referrers = json.dumps({"referrers": [
             {"artifactType": "application/vnd.syft+json", "digest": SBOM}]})
+        # Like oras, it answers only for the image that was pushed.
         executable(self.stubs / "tools/oras",
-                   f"#!/bin/sh\n[ \"$1\" != discover ] || echo '{referrers}'\n")
+                   f"#!/bin/sh\ncase \" $* \" in *\" {IMAGE}@{DIGEST} \"*) ;; *) exit 1 ;; esac\n"
+                   f"[ \"$1\" != discover ] || echo '{referrers}'\n")
         # A dead proxy: nothing here may reach a sigstore service or registry.
         self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.dir), "COSIGN_PASSWORD": "",
                     "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9",
@@ -234,30 +359,23 @@ class Sandbox:
                                env, ["version"])
         return errors
 
-    def digests(self, text, step):
-        """The digest variables of `step`: what each producing step writes."""
-        match = re.search(rf"(?m)^      - name: {re.escape(step)}\n((?:(?:        .*)?\n)+)", text)
-        values = {}
-        for key, expression in re.findall(
-                r"(?m)^          (DIGEST|SBOM_DIGEST): \$\{\{ *(.*?) *\}\}$", match.group(1)):
-            script, output = producer(text, step, expression)
-            values[key] = "" if script is None else self.written(script, output)
-        return values
-
-    def written(self, script, output):
-        """Run a producing step with stubbed tools; the value it gives `output`."""
-        outputs = self.dir / "github-output"
-        outputs.write_text("")
-        env = {**self.env, "IMAGE": IMAGE, "DIGEST": DIGEST, "SOURCE_TAG": "tag",
-               "PROFILE": "img", "SBOM": str(self.dir / "sbom.json"), "GH_TOKEN": "x",
-               "GHCR_USER": "x", "TMPDIR": str(self.dir), "RUNNER_TEMP": str(self.dir),
+    def produce(self, script, taken):
+        """Run a producing step; what it writes to GITHUB_OUTPUT and GITHUB_ENV."""
+        outputs, environment = self.dir / "github-output", self.dir / "github-env"
+        for path in (outputs, environment):
+            path.write_text("")
+        env = {**self.env, "IMAGE": IMAGE, "TAG": "tag", "SOURCE_TAG": "tag", "PROFILE": "img",
+               "SBOM": str(self.dir / "sbom.json"), "GH_TOKEN": "x", "GHCR_USER": "x",
+               "TMPDIR": str(self.dir), "RUNNER_TEMP": str(self.dir),
                "SNOSI_BOOTC_SECURE_SUITE": "forky", "GITHUB_OUTPUT": str(outputs),
-               "GITHUB_STEP_SUMMARY": os.devnull,
-               "PATH": f"{self.stubs / 'tools'}:/usr/bin:/bin"}
+               "GITHUB_ENV": str(environment), "GITHUB_STEP_SUMMARY": os.devnull,
+               "STUB_LOG": str(self.dir / "produced-calls"), "STUB_STATUS": "0",
+               "PATH": f"{self.stubs / 'tools'}:{self.stubs / 'recorder'}:/usr/bin:/bin", **taken}
         # sudo is stubbed, so the push script the step names never runs.
-        done = run(["bash", "-e", "-c", re.sub(r"\$\{\{.*?\}\}", "x", script)], self.dir, env)
-        values = re.findall(rf"(?m)^{re.escape(output)}=(.*)$", outputs.read_text())
-        return values[-1] if not done.returncode and values else ""
+        if run(["bash", "-e", "-c", script], self.dir, env).returncode:
+            return {}, {}
+        return tuple(dict(re.findall(r"(?m)^([\w-]+)=(.*)$", path.read_text()))
+                     for path in (outputs, environment))
 
     def check_step(self, label, script, digests, want, real):
         script = re.sub(r"\$\{\{.*?\}\}", "", script)
@@ -310,19 +428,18 @@ def check_text(files):
 
 
 def check(sandbox, files, real=False):
-    errors = check_text(files)
+    errors, variables = check_text(files), {}
+    for name in (BUILD, FORKY, INSTALL):
+        found, variables[name] = check_bindings(sandbox, name, files[name])
+        errors += found
     for (name, step), want in STEPS.items():
         script = step_script(files[name], step)
         if script is None:
             errors.append(f"{name}: step '{step}' is missing, conditional or has no run block")
             continue
-        label, digests = f"{name}: step '{step}'", sandbox.digests(files[name], step)
+        label, digests = f"{name}: step '{step}'", variables[name].get(step, {})
         errors += sandbox.check_step(label, script, digests, want, real)
         errors += sandbox.check_bad_digest(label, script, digests)
-    for name, step in PUBLISHED:
-        got = sandbox.digests(files[name], step)
-        if got != {"DIGEST": DIGEST}:
-            errors.append(f"{name}: step '{step}': the push step does not give it the digest: {got}")
     return errors
 
 
@@ -358,15 +475,30 @@ def self_test(sandbox, files):
         for how, changed in mutants:
             if not check(sandbox, {**files, name: changed}):
                 errors.append(f"self-test: {name} {how} passed")
-    push, sbom = 'echo "digest=$DIGEST" >>', 'echo "sbom_digest=${sbom_digest}" >>'
-    lost = [(name, old, new) for name in (BUILD, FORKY) for old, new in (
-        (push, push.replace("digest=", "digset=")),
-        (sbom, "false && " + sbom),
-        ("steps.push.outputs.digest", "steps.push.outputs.digset"))]
-    lost.append((FORKY, 'echo "digest=$digest" >>', 'echo "digset=$digest" >>'))
-    for name, old, new in lost:
-        if old not in files[name] or not check(sandbox, {**files, name: files[name].replace(old, new)}):
-            errors.append(f"self-test: {name} with '{new}' passed")
+    broken = []
+    for name in (BUILD, FORKY):
+        full = files[name]
+        # Each env or with line, and each inline expression: renamed, and removed.
+        for match in re.finditer(r"(?m)^ +(?:\w*DIGEST|subject-digest): \$\{\{.*\n|"
+                                 r"\$\{\{ *steps\.[\w-]+\.outputs\.\w*digest *\}\}", full):
+            found = match.group(0)
+            renamed = re.sub(r"digest( *\}\})", r"digset\1", found)
+            for new in (renamed, "") if found.endswith("\n") else (renamed,):
+                broken.append((name, f"{found.strip()} -> {new.strip()}",
+                               full[:match.start()] + new + full[match.end():]))
+        # The producing steps: output renamed, never written, or another step id.
+        for old, new in (('echo "digest=$DIGEST" >>', 'echo "digset=$DIGEST" >>'),
+                         ('echo "sbom_digest=', 'false && echo "sbom_digest='),
+                         ("        id: push\n", "        id: pushed\n")):
+            broken.append((name, new.strip(), full.replace(old, new)))
+    for old, new in (('echo "digest=$digest" >>', 'echo "digset=$digest" >>'),
+                     ("DIGEST: ${{ steps.resolve.", "DIGEST: ${{ steps.resolved.")):
+        broken.append((FORKY, new, files[FORKY].replace(old, new)))
+    broken.append((INSTALL, "DIGEST not exported",
+                   files[INSTALL].replace('echo "DIGEST=', 'echo "OTHER=')))
+    for name, how, changed in broken:
+        if changed == files[name] or not check_bindings(sandbox, name, changed)[0]:
+            errors.append(f"self-test: {name} with {how} passed")
     return errors
 
 
