@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "mkosi.images/github-copilot/mkosi.conf",
+  "correction": "A sysext payload change at the same upstream package version needs a new SYSEXT_REVISION if the previous identity is already published. The publisher skips identities listed in the suite manifest even when their local payload changed.",
+  "evidence": "Cross-review of 94e7a1ca checked that +r1 was already listed for both suites and that .github/workflows/build.yml:274-283 skips listed versions. The Copilot fixture rejects reusing revision 1.",
+  "promoted_to": ""
+}

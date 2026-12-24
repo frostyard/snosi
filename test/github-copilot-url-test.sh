@@ -3,7 +3,13 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+config=$repo/mkosi.images/github-copilot/mkosi.conf
 extension=$repo/mkosi.images/github-copilot/mkosi.extra
+# The publisher skips the already-published +r1 on both suites.
+grep -qx 'Environment=SYSEXT_REVISION=2' "$config" || {
+    echo 'Expected SYSEXT_REVISION=2 to publish the association at the same package version.' >&2
+    exit 1
+}
 command -v gio >/dev/null || { echo 'Install libglib2.0-bin to run this test.' >&2; exit 1; }
 
 work=$(mktemp -d)
