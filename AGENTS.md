@@ -67,6 +67,12 @@ from APT, so a revert needs a republication first, ADR-0031).
 `shared/composition/first-login.finalize` and
 `test/first-login-trigger-test.sh` enforce this; base's
 `/etc/profile.d/snosi-brew.sh` must stay guarded and skip root.
+The starter list offers `org.mozilla.thunderbird_esr` instead of the retired
+`org.mozilla.Thunderbird` ID. Snow and Snowfield still select the newest APT
+candidate for `frostyard-chairlift`; `first-login.finalize` rejects a package
+older than 0.19.0, the first release that recognizes both Thunderbird IDs.
+The first-login trigger test checks the shipped list and package floor, not
+ChairLift's installed-app detection.
 Snow and Snowfield ship the Snow GTK theme
 (`shared/snow/tree/usr/share/themes/Snow/`, ADR-0034), whose colours are
 only core's design tokens (sha256-pinned copy

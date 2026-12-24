@@ -182,6 +182,12 @@ markers. `shared/snow/tree/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.de
 runs `/usr/bin/chairlift-first-run` (from `frostyard-chairlift`), which exits
 at once when the user finished the first run or SNOW First Setup before it.
 The app picker reads `shared/snow/tree/usr/share/snow/first-run/apps.json`.
+The list offers `org.mozilla.thunderbird_esr`, not the retired
+`org.mozilla.Thunderbird` ID. Changing the list does not migrate existing
+installs; ChairLift owns installed-app detection. Snow and Snowfield select
+the newest `frostyard-chairlift` APT candidate. The first-login finalizer
+checks the assembled image's dpkg database and rejects releases older than
+0.19.0, which lack detection for an installed copy under the retired ID.
 Sundog and Floe have no first-login app. `shared/composition/first-login.finalize`
 fails a build with zero or two first-login entries on Snow or Snowfield, any
 on Sundog or Floe, a different `Exec`, or no executable
