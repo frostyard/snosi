@@ -10,9 +10,8 @@
 # manifest-last order with Cache-Control: no-store on both.
 #
 # Before overwriting an existing signed index pair, the outgoing pair is
-# archived under a per-version history sub-path so withdraw.sh can restore
-# it later (docs/native-ab-contracts.md's retention policy, plan "R2
-# Retention And Cost Control").
+# archived under a per-version history sub-path (docs/native-ab-contracts.md's
+# retention policy, plan "R2 Retention And Cost Control").
 #
 # Signing key (never hardcoded -- docs/native-ab-contracts.md §7 "OpenPGP
 # update key": private key belongs only in the protected promotion
@@ -151,7 +150,7 @@ fi
 for command in jq curl sha256sum gpg gpgv; do
     command -v "$command" >/dev/null || { echo "Error: required command not found: $command" >&2; exit 1; }
 done
-# Both index checks need a usable pubring, as does withdraw.sh.
+# Both index checks need a usable pubring.
 [[ -s "$PUBRING" ]] || { echo "Error: pubring not found or empty: $PUBRING" >&2; exit 1; }
 [[ -d "$PREPARED_DIR" ]] || { echo "Error: prepared-dir not found: $PREPARED_DIR" >&2; exit 1; }
 PREPARED_DIR="$(cd "$PREPARED_DIR" && pwd)"
@@ -237,18 +236,16 @@ for name in "${object_names[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
-# Archive the OUTGOING signed index pair (if any) before it is overwritten,
-# so withdraw.sh has something matched to restore. Named by the version it
-# was serving, read from its own manifest.json entry so this is robust to
-# manual edits (no arbitrary counter).
+# Archive the OUTGOING signed index pair (if any) before it is overwritten.
+# The history path uses the version parsed from the outgoing index's object
+# names, not an arbitrary counter.
 #
 # Only archives a pair that gpgv itself accepts against $PUBRING. An outgoing
 # index that does NOT verify (e.g. a previous promotion was interrupted, or
 # something upstream left signature and manifest disagreeing) must never
 # silently clobber a GOOD pair already sitting in .history/<version>/ from an
-# earlier, valid promotion -- withdraw.sh's own refusal only protects the
-# LIVE restore path, not this archive step, so this check has to happen here
-# too. Skips archiving (with a warning) rather than aborting the promotion:
+# earlier, valid promotion. Skips archiving (with a warning) rather than
+# aborting the promotion:
 # the NEW version being promoted right now is not at fault for an already-
 # broken outgoing index, and refusing to publish it over that would only
 # compound the incident.
