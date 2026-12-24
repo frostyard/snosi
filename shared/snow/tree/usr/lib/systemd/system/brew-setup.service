@@ -9,12 +9,22 @@ ConditionKernelCommandLine=!snow-linux.live=1
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/mkdir -p /tmp/homebrew
+PrivateTmp=yes
 ExecStart=/usr/bin/mkdir -p /var/home/linuxbrew
-ExecStart=/usr/bin/tar --zstd -xvf /usr/share/homebrew.tar.zst -C /tmp/homebrew
-ExecStart=/usr/bin/cp -R -n /tmp/homebrew/home/linuxbrew/.linuxbrew /var/home/linuxbrew
-ExecStart=/usr/bin/chown -R 1000:1000 /var/home/linuxbrew
-ExecStart=/usr/bin/rm -rf /tmp/homebrew
+# Stage on /var/home, outside the user-writable linuxbrew directory.
+ExecStart=/usr/bin/rm -rf /var/home/.snosi-brew-setup
+ExecStart=/usr/bin/mkdir -m 0700 /var/home/.snosi-brew-setup
+ExecStart=/usr/bin/mkdir -p /tmp/homebrew
+ExecStart=/usr/bin/tar --zstd -xf /usr/share/homebrew.tar.zst -C /tmp/homebrew
+ExecStart=/usr/bin/cp -R /tmp/homebrew/home/linuxbrew/.linuxbrew /var/home/.snosi-brew-setup
+ExecStart=/usr/bin/chown -hR 1000:1000 /var/home/.snosi-brew-setup/.linuxbrew
+# Persist the complete tree before publishing it. Never fall back to a copy
+# or overwrite a prefix created after systemd checked the conditions.
+ExecStart=/usr/bin/sync -f /var/home/.snosi-brew-setup
+ExecStart=/usr/bin/mv -nT --no-copy /var/home/.snosi-brew-setup/.linuxbrew /var/home/linuxbrew/.linuxbrew
+ExecStart=/usr/bin/test ! -e /var/home/.snosi-brew-setup/.linuxbrew
+ExecStart=/usr/bin/rmdir /var/home/.snosi-brew-setup
+ExecStart=/usr/bin/sync -f /var/home
 ExecStart=/usr/bin/touch /etc/.linuxbrew
 
 [Install]
