@@ -191,6 +191,13 @@ if ! grep -Fxq "OnFailure=$message_unit" "$units/firn-kiosk.service" ||
     echo 'Firn ISO must leave a visible error on tty1 when the TUI fails' >&2
     exit 1
 fi
+failure='The console installer failed to start or crashed.'
+recovery='Use the serial installer on ttyS0, or reboot to retry.'
+if ! grep -Fxq "ExecStart=/usr/bin/printf '%%s\n' '$failure' '$recovery'" \
+    < <(sed -n '/^\[Service\]$/,/^\[/p' "$units/$message_unit"); then
+    echo "$message_unit must print the failure and recovery instructions" >&2
+    exit 1
+fi
 
 # firn-gui.service hands tty1 to the TUI on every exit path. It must carry no
 # Condition*: Conflicts= stops getty before Conditions are evaluated.

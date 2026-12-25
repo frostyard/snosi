@@ -9,7 +9,7 @@ After=getty@tty1.service firn-gui.service firn-kiosk.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=-/usr/bin/chvt 1
-ExecStart=/usr/bin/printf '%%s\n' 'The console installer failed to start or crashed.' 'Use the serial installer on ttyS0, or reboot and choose the console entry.'
+ExecStart=/usr/bin/printf '%%s\n' 'The console installer failed to start or crashed.' 'Use the serial installer on ttyS0, or reboot to retry.'
 TTYPath=/dev/tty1
 TTYReset=yes
 # Do not disallocate the VT: that would erase the message.

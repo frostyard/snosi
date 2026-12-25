@@ -5,9 +5,9 @@
 # snosi ISO's decision (ADR-0010), typically derived from the kernel's
 # console= set the way serial-getty@ is.
 #
-# Same getty-replacement and crash-loop-escape rationale as
-# firn-kiosk.service (see its comments for the Conflicts-vs-Conditions
-# lesson), aimed at serial-getty@%i instead of getty@tty1.
+# Like firn-kiosk.service, this unconditional kiosk uses Conflicts= to
+# replace its getty. Unlike tty1, OnFailure= starts serial-getty@%i for
+# login rather than displaying a diagnostic.
 [Unit]
 Description=firn installer (TUI kiosk on /dev/%I)
 Conflicts=serial-getty@%i.service
