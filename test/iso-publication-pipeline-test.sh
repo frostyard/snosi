@@ -214,6 +214,21 @@ cp "$work/sig.bak" "$index_dir/SHA256SUMS.gpg"
 "$publish/publish-candidate.sh" "$work/two" "$dest" >/dev/null
 check 'second ISO candidate verifies' \
     timeout 120 "$publish/verify-remote.sh" "$work/two" "$base"
+
+# The shipped import keyring does not trust the fixture signer. A new
+# signature from that signer must not replace either member of the live pair.
+cp "$index_dir/SHA256SUMS" "$work/first-sums"
+cp "$index_dir/SHA256SUMS.gpg" "$work/first-sig"
+reject 'promotion rejects a new index signed by an untrusted key' \
+    timeout 120 "$publish/promote.sh" --signing-key "$secret" --passphrase-file "$passphrase_file" \
+    "$work/two" "$base" "$dest"
+check 'promotion stopped at new-index signature verification' \
+    grep -q 'Error: new index signature verification failed' "$work/rejected.log"
+check 'failed promotion leaves the live manifest unchanged' \
+    cmp "$work/first-sums" "$index_dir/SHA256SUMS"
+check 'failed promotion leaves the live signature unchanged' \
+    cmp "$work/first-sig" "$index_dir/SHA256SUMS.gpg"
+
 timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/two" "$base" "$dest" >/dev/null
 check 'second promotion archives the outgoing signed ISO index' \
     test -f "$index_dir/.history/$v1/SHA256SUMS.gpg"
