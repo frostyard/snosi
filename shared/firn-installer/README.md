@@ -66,6 +66,13 @@ All are enabled with static wants links, never `[Install]`:
 | `firn-console.target.wants/firn-kiosk.service` | TUI on tty1 | console entry, `default.target` |
 | `firn-graphical.target.wants/firn-gui.service` | firn-gui in cage on tty1 | both graphical entries |
 
+Both tty1 kiosks use `RestartMode=direct`: a retry must not start the
+next tty1 service. Otherwise each GUI crash starts the TUI and each GUI
+restart stops it, so the TUI can hit its own start limit exactly when it
+is needed. If the TUI itself exhausts its retries, tty1 displays recovery
+instructions instead of a bare login prompt. Neither handoff changes the
+serial installer on ttyS0.
+
 ## Boot menu: graphical or console
 
 `tools/build-iso.sh` writes one `grub.cfg`, used by both the optical
@@ -85,9 +92,9 @@ signed GRUB has no progress module, so there is no progress bar (snosi#1097).
 `firn-gui-session` waits up to 10 s for a DRM device. Without one (a
 serial-only server, a VM without a display, a GPU no kernel driver
 supports) it exits 77 and `firn-gui.service` hands tty1 to the TUI at once.
-Three crashes in 60 s and a clean exit (Quit or Close) do the same, so tty1
-always ends with an installer. firn-gui runs as root under cage, so it skips
-pkexec, and it draws on the CPU where there is no GPU acceleration.
+A clean exit (Quit or Close) or three crashes within the 60-second start
+window also hand tty1 to the TUI. firn-gui runs as root under cage, so it
+skips pkexec, and it draws on the CPU where there is no GPU acceleration.
 The session runs `cage -d -s -- /usr/bin/firn-gui --kiosk`; kiosk mode
 requests fullscreen and removes the window controls.
 

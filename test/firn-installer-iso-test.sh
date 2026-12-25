@@ -170,6 +170,28 @@ grep -Fqx 'ln -sf /usr/lib/systemd/system/firn-console.target /etc/systemd/syste
     exit 1
 }
 
+# Retriable failures must not start the next tty1 owner. With systemd's
+# default RestartMode, starting and stopping the TUI on each GUI crash can
+# exhaust the TUI's own start limit before the final handoff.
+for unit in firn-gui.service firn-kiosk.service; do
+    if ! grep -Fxq 'RestartMode=direct' < <(sed -n '/^\[Service\]$/,/^\[/p' "$units/$unit"); then
+        echo "$unit must defer OnFailure until its retries are exhausted" >&2
+        exit 1
+    fi
+done
+
+# A terminal TUI failure must leave a visible diagnostic, not a login prompt.
+message_unit=firn-kiosk-unavailable.service
+if ! grep -Fxq "OnFailure=$message_unit" "$units/firn-kiosk.service" ||
+    grep -Fq 'OnFailure=getty@tty1.service' "$units/firn-kiosk.service" ||
+    ! grep -Fxq 'TTYPath=/dev/tty1' "$units/$message_unit" ||
+    ! grep -Fxq 'StandardOutput=tty' "$units/$message_unit" ||
+    ! grep -Fxq 'ExecStartPre=-/usr/bin/chvt 1' "$units/$message_unit" ||
+    ! grep -Fxq 'TTYVTDisallocate=no' "$units/$message_unit"; then
+    echo 'Firn ISO must leave a visible error on tty1 when the TUI fails' >&2
+    exit 1
+fi
+
 # firn-gui.service hands tty1 to the TUI on every exit path. It must carry no
 # Condition*: Conflicts= stops getty before Conditions are evaluated.
 gui_unit="$units/firn-gui.service"
