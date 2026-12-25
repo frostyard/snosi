@@ -21,10 +21,22 @@ class SessionTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name)
         for program in ("cage", "dbus-run-session", "ls", "udevadm", "pipewire",
-                        "pw-cli", "wireplumber", "wpctl", "gdbus", "orca", "firn-gui"):
+                        "pw-cli", "wireplumber", "wpctl", "gdbus", "orca",
+                        "speech-dispatcher", "firn-gui"):
             self.install(program, textwrap.dedent(FAKE))
+        (self.path / "runtime").mkdir()
         self.env = {**os.environ, "PATH": str(self.path) + ":/usr/bin:/bin",
-                    "STATE": str(self.path), "NO_AT_BRIDGE": "1"}
+                    "STATE": str(self.path), "XDG_RUNTIME_DIR": str(self.path / "runtime"),
+                    "NO_AT_BRIDGE": "1"}
+        self.addCleanup(self.stop_fake_dispatcher)
+
+    def stop_fake_dispatcher(self):
+        pidfile = self.path / "dispatcher.pid"
+        if pidfile.exists():
+            try:
+                os.killpg(int(pidfile.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
     def install(self, name, text):
         p = self.path / name
@@ -77,6 +89,15 @@ class SessionTest(unittest.TestCase):
         self.assertTrue((self.path / "default-sink").exists())
         self.assertTrue((self.path / "firn-saw-route").exists())
 
+    def test_quit_reaps_dispatcher_even_when_it_ignores_term(self):
+        self.env["STUBBORN_DISPATCHER"] = "1"
+        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.assertTrue((self.path / "firn-saw-dispatcher").exists(),
+                        "Orca's speech socket was not ready before Firn opened")
+        pid = int((self.path / "dispatcher.pid").read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
     def test_only_firn_keeps_cage_exit_pipe(self):
         # Use an arbitrary inherited descriptor, not a Cage version's fd
         # number. Like Cage, wait for EOF while the helpers are still alive.
@@ -99,6 +120,8 @@ FAKE = """\
 #!/usr/bin/python3
 import os
 from pathlib import Path
+import signal
+import socket
 import sys
 import time
 
@@ -124,7 +147,20 @@ elif name == "wpctl":
     sys.exit(not (state / "default-sink").exists())
 elif name == "orca":
     time.sleep(30)
+elif name == "speech-dispatcher":
+    assert sys.argv[1:] == ["--run-single", "--timeout", "0"]
+    (state / "dispatcher.pid").write_text(str(os.getpid()))
+    if os.environ.get("STUBBORN_DISPATCHER"):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    directory = Path(os.environ["XDG_RUNTIME_DIR"]) / "speech-dispatcher"
+    directory.mkdir(exist_ok=True)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(directory / "speechd.sock"))
+        server.listen()
+        time.sleep(30)
 elif name == "firn-gui":
+    if (state / "runtime" / "speech-dispatcher" / "speechd.sock").is_socket():
+        (state / "firn-saw-dispatcher").touch()
     if "NOTIFY_FD" in os.environ:
         os.fstat(int(os.environ["NOTIFY_FD"]))
         (state / "firn-has-pipe").touch()

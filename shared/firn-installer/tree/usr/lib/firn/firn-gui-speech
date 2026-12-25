@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Cage's client in speech mode. systemd owns the process group of helpers.
 import os
+import signal
+import socket
 import subprocess
 import sys
 import time
@@ -11,10 +13,10 @@ def command(program, *args):
     return (f"/usr/bin/{program}", *args)
 
 
-def start(*args):
-    # Only Firn may retain Cage's inherited client-exit notification pipe.
-    # Otherwise Cage (and the systemd fallback) outlives an exited Firn.
-    return subprocess.Popen(command(*args), close_fds=True)
+def start(*args, **kwargs):
+    # Only the primary client and its Firn child keep Cage's inherited
+    # client-exit notification pipe. The audio and reader helpers must not.
+    return subprocess.Popen(command(*args), close_fds=True, **kwargs)
 
 
 def wait_ready(process, *args):
@@ -32,6 +34,37 @@ def wait_ready(process, *args):
             pass
         time.sleep(min(0.25, max(0, deadline - time.monotonic())))
     return False
+
+
+def dispatcher_ready(process):
+    address = os.path.join(os.environ["XDG_RUNTIME_DIR"], "speech-dispatcher", "speechd.sock")
+    deadline = time.monotonic() + 5
+    while process.poll() is None and time.monotonic() < deadline:
+        try:
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.settimeout(0.25)
+                probe.connect(address)
+            return True
+        except OSError:
+            time.sleep(0.1)
+    return False
+
+
+def stop_dispatcher(process):
+    # Debian's dispatcher can hang on SIGTERM once PipeWire is gone. Stop
+    # it and its synthesizers before returning the client status to Cage,
+    # with a short bound to keep systemd's normal clean-exit path intact.
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=0.5)
+    except ProcessLookupError:
+        pass
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
 
 
 def warn(message):
@@ -56,5 +89,14 @@ try:
 except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
     warn("could not enable AT-SPI")
 
-start("orca", "--enable", "speech")
-os.execv("/usr/bin/firn-gui", command("firn-gui", "--kiosk"))
+# Own the daemon instead of allowing Orca to autospawn it. It needs a
+# separate process group so any stuck synthesizer can be stopped with it.
+dispatcher = start("speech-dispatcher", "--run-single", "--timeout", "0", start_new_session=True)
+try:
+    if not dispatcher_ready(dispatcher):
+        warn("Speech Dispatcher not ready")
+    start("orca", "--enable", "speech")
+    status = subprocess.run(command("firn-gui", "--kiosk"), close_fds=False).returncode
+finally:
+    stop_dispatcher(dispatcher)
+sys.exit(status if status >= 0 else 128 - status)

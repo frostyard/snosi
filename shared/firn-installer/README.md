@@ -125,8 +125,8 @@ Orca uses an offline eSpeak NG voice: no login, shell or network is needed
 for speech. Fetching installation images is separate and still needs a
 network.
 
-Speech Dispatcher runs in the live graphical session, not as the Debian
-system daemon (masked only on the ISO). Speech uses the default audio
+The live graphical session starts and stops its own Speech Dispatcher;
+the Debian system daemon is masked only on the ISO. Speech uses the default audio
 output; prefer a single connected output for testing. The ISO includes
 Intel SOF firmware for supported built-in audio; if built-in audio stays
 silent, try wired USB audio. The graphical entry selected by **G** does

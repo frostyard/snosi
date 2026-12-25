@@ -211,6 +211,10 @@ if grep -q 'Environment=NO_AT_BRIDGE' "$gui_unit"; then
     echo 'Firn ISO must let the session launcher control the accessibility bridge' >&2
     exit 1
 fi
+if ! grep -Fxq DisableAutoSpawn "$root/shared/firn-installer/tree/etc/speech-dispatcher/clients/90-firn.conf"; then
+    echo 'Firn ISO must use only the session-owned Speech Dispatcher' >&2
+    exit 1
+fi
 python3 "$root/test/firn-installer-session-test.py"
 
 # Keep the living test contract aligned with the pinned kiosk integration.
