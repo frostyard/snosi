@@ -6,9 +6,10 @@
 # /etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop, whose Exec is
 # exactly /usr/bin/chairlift-first-run, that program as an executable file
 # (a frostyard-chairlift without it gives the entry no target), and a valid
-# /usr/share/snow/first-run/apps.json. Sundog and Floe ship no first-login
-# entry. Any other IMAGE_ID fails the build. The rules live in
-# first-login-check.py, which test/first-login-trigger-test.sh also runs.
+# /usr/share/snow/first-run/apps.json with a ChairLift version that knows
+# about the Thunderbird ID change. Sundog and Floe ship no first-login
+# entry. Any other IMAGE_ID fails the build. first-login-check.py validates
+# the tree; test/first-login-trigger-test.sh exercises this whole guard.
 #
 # NON-chroot FinalizeScript: it runs on the host against $BUILDROOT.
 set -euo pipefail
@@ -17,4 +18,23 @@ set -euo pipefail
 : "${SRCDIR:?first-login.finalize: \$SRCDIR not set (must run as a FinalizeScript)}"
 : "${IMAGE_ID:?first-login.finalize: \$IMAGE_ID not set (must run as a FinalizeScript)}"
 
-exec python3 "$SRCDIR/shared/composition/first-login-check.py" image "$IMAGE_ID" "$BUILDROOT"
+python3 "$SRCDIR/shared/composition/first-login-check.py" image "$IMAGE_ID" "$BUILDROOT"
+
+# Keep selecting the newest APT candidate, but don't ship Thunderbird ESR
+# offers if the build fetched an older deb (or restored one from cache).
+if [[ $IMAGE_ID == snow || $IMAGE_ID == snowfield ]]; then
+    readonly CHAIRLIFT_FLOOR=0.19.0
+    fail() {
+        printf 'first-login: %s: %s\n' "$IMAGE_ID" "$*" >&2
+        exit 1
+    }
+    required="requires installed frostyard-chairlift >= $CHAIRLIFT_FLOOR"
+    package=$(dpkg-query --admindir="$BUILDROOT/var/lib/dpkg" -W \
+        -f='${db:Status-Status} ${Version}' frostyard-chairlift) || fail "$required"
+    read -r status version <<<"$package"
+    [[ $status == installed && -n $version ]] || fail "$required"
+    dpkg --compare-versions "$version" ge "$CHAIRLIFT_FLOOR" ||
+        fail "frostyard-chairlift $version is older than $CHAIRLIFT_FLOOR (needed for Thunderbird ID detection)"
+    printf 'first-login: %s: frostyard-chairlift %s meets the %s floor\n' \
+        "$IMAGE_ID" "$version" "$CHAIRLIFT_FLOOR"
+fi

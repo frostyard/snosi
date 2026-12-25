@@ -19,7 +19,8 @@
 #   4. the shipped apps.json has chairlift's shape, and malformed lists fail;
 #   5. the finalize itself, on fixture image trees (missing or
 #      non-executable chairlift-first-run, a wrong Exec, zero or two
-#      entries, an entry on Sundog or Floe, an unknown IMAGE_ID);
+#      entries, an absent or older ChairLift package, an entry on Sundog or
+#      Floe, an unknown IMAGE_ID);
 #   6. the brew profile.d file is shellcheck-clean and its guards hold;
 #   7. ADR-0028's stale retirement and lab-gate consequences are amended by
 #      ADR-0031 (accepted ADRs are immutable).
@@ -187,11 +188,24 @@ else
     fail "first-login-check.py is not executable"
 fi
 
-# --- 4. apps.json shape -------------------------------------------------------
+# --- 4. apps.json shape and Thunderbird ID -----------------------------------
 if out=$(cd "$root" && python3 "$checker" apps "${apps#"$root"/}" 2>&1); then
     pass "shipped apps.json: ${out#first-login-check: }"
 else
     fail "shipped apps.json: $out"
+fi
+# The retired ref must not come back in any category.
+if python3 - "$apps" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    apps = json.load(source)
+ids = {entry["id"] for category in apps.values() for entry in category}
+sys.exit(not ("org.mozilla.thunderbird_esr" in ids and "org.mozilla.Thunderbird" not in ids))
+PY
+then
+    pass "shipped apps.json offers Thunderbird ESR, not the retired ID"
+else
+    fail "shipped apps.json must offer org.mozilla.thunderbird_esr, not org.mozilla.Thunderbird"
 fi
 apps_case() { # description json [reason the rejection must name]
     local description=$1 json=$2 named=$3 out status=0
@@ -275,6 +289,17 @@ Type=Application
 Name=ChairLift First Run
 Exec=/usr/bin/chairlift-first-run
 NoDisplay=true'
+chairlift_status() { # fixture root, version, optional dpkg status
+    mkdir -p "$1/var/lib/dpkg"
+    cat >"$1/var/lib/dpkg/status" <<EOF
+Package: frostyard-chairlift
+Status: ${3:-install ok installed}
+Architecture: all
+Version: $2
+Maintainer: Fixture <fixture@example.invalid>
+Description: first-login package version fixture
+EOF
+}
 make_image() { # name with_trigger(yes|no) -> root path
     local dest="$tmp/image-$1"
     rm -rf "$dest"
@@ -286,6 +311,7 @@ make_image() { # name with_trigger(yes|no) -> root path
         printf '#!/bin/sh\nexit 0\n' >"$dest/usr/bin/chairlift-first-run"
         chmod 0755 "$dest/usr/bin/chairlift-first-run"
         cp "$apps" "$dest/usr/share/snow/first-run/apps.json"
+        chairlift_status "$dest" 0.19.0
     fi
     printf '%s\n' "$dest"
 }
@@ -313,6 +339,18 @@ expect "Snow with one chairlift trigger" pass snow "$dir"
 expect "Snowfield with one chairlift trigger" pass snowfield "$dir"
 printf '\n[Desktop Action Settings]\nName=Settings\nExec=/usr/bin/chairlift\n' >>"$dir/$entry_rel"
 expect "a [Desktop Action] Exec beside the right entry Exec" pass snow "$dir"
+
+dir=$(make_image older-chairlift yes)
+chairlift_status "$dir" 0.18.2
+expect "Snow with older ChairLift" reject snow "$dir" "frostyard-chairlift 0.18.2 is older than 0.19.0"
+chairlift_status "$dir" '0.19.0~rc1'
+expect "Snowfield with pre-release ChairLift" reject snowfield "$dir" "frostyard-chairlift 0.19.0~rc1 is older than 0.19.0"
+chairlift_status "$dir" 0.20.0
+expect "Snowfield with newer ChairLift" pass snowfield "$dir"
+chairlift_status "$dir" 0.20.0 'deinstall ok config-files'
+expect "Snow with only residual ChairLift config" reject snow "$dir" "requires installed frostyard-chairlift >= 0.19.0"
+: >"$dir/var/lib/dpkg/status"
+expect "Snow with no installed ChairLift package record" reject snow "$dir" "requires installed frostyard-chairlift >= 0.19.0"
 
 dir=$(make_image no-binary yes)
 rm "$dir/usr/bin/chairlift-first-run"

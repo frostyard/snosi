@@ -49,7 +49,7 @@
         },
         {
             "name": "Thunderbird",
-            "id": "org.mozilla.Thunderbird"
+            "id": "org.mozilla.thunderbird_esr"
         }
     ],
     "browsers": [
