@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "test/firn-installer-ui-boot-test.sh, test/native-iso-boot-smoke-test.sh",
+  "correction": "When the shared installer rootfs grows, update the RAM guidance in both boot smoke tests as well as in the installer docs. The old unpack threshold no longer applies to any entry.",
+  "evidence": "Blocked review of 5f0f11d4; the help now recommends 6144 MiB, matching the existing harness default.",
+  "promoted_to": ""
+}

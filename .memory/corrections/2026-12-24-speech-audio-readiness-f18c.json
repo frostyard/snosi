@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "firn-installer graphical speech",
+  "correction": "Starting PipeWire and WirePlumber concurrently can leave the reader silent. Wait for the PipeWire core to accept connections before starting WirePlumber, and bound both readiness waits.",
+  "evidence": "Blocked review of 17893bc2; test/firn-installer-session-test.py SessionTest.test_pipewire_is_ready_before_wireplumber_starts.",
+  "promoted_to": ""
+}

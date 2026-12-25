@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Run the live launchers with fake compositor, audio and UI executables."""
+import json
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import tempfile
+import textwrap
+import time
+import unittest
+
+
+ROOT = Path(os.environ.get("SNOSI_SESSION_TEST_ROOT", Path(__file__).resolve().parents[1]))
+SESSION = ROOT / "shared/firn-installer/tree/usr/lib/firn"
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+        for program in ("cage", "dbus-run-session", "ls", "udevadm", "pipewire",
+                        "pw-cli", "wireplumber", "wpctl", "gdbus", "orca",
+                        "speech-dispatcher", "firn-gui"):
+            self.install(program, textwrap.dedent(FAKE))
+        (self.path / "runtime").mkdir()
+        self.env = {**os.environ, "PATH": str(self.path) + ":/usr/bin:/bin",
+                    "STATE": str(self.path), "XDG_RUNTIME_DIR": str(self.path / "runtime"),
+                    "NO_AT_BRIDGE": "1"}
+        self.addCleanup(self.stop_fake_dispatcher)
+
+    def stop_fake_dispatcher(self):
+        pidfile = self.path / "dispatcher.pid"
+        if pidfile.exists():
+            try:
+                os.killpg(int(pidfile.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def install(self, name, text):
+        p = self.path / name
+        p.write_text(text)
+        p.chmod(0o755)
+        return p
+
+    def launcher(self, name):
+        # Swap only external resources; the actual shell branch and process
+        # startup/exec behavior run unchanged. Leave the real shebang alone.
+        shebang, body = (SESSION / name).read_text().split("\n", 1)
+        return self.install(name, shebang + "\n" + body.replace(
+            "/usr/bin/", str(self.path) + "/").replace(
+                "/proc/cmdline", str(self.path / "cmdline")))
+
+    def test_ordinary_and_speech_boot_routes(self):
+        launcher = self.launcher("firn-gui-session")
+        cage = str(self.path / "cage")
+        ordinary = ["1", [cage, "-d", "-s", "--", str(self.path / "firn-gui"), "--kiosk"]]
+        speech = [None, [str(self.path / "dbus-run-session"), "--", cage, "-d", "-s", "--",
+                         "/usr/lib/firn/firn-gui-speech"]]
+        for cmdline, expected in (
+            ("quiet systemd.unit=firn-graphical.target", ordinary),
+            ("firn.speech=0 xfirn.speech=1 firn.speech=10", ordinary),
+            ("firn.speech=1", speech),
+            ("quiet firn.speech=1 systemd.unit=firn-graphical.target", speech),
+        ):
+            with self.subTest(cmdline=cmdline):
+                (self.path / "cmdline").write_text(cmdline + "\n")
+                result = subprocess.run([launcher], env=self.env, timeout=3,
+                                        check=True, text=True, capture_output=True)
+                self.assertEqual(json.loads(result.stdout), expected)
+
+    def start_speech(self, **kwargs):
+        p = subprocess.Popen([self.launcher("firn-gui-speech")], env=self.env,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, **kwargs)
+
+        def stop():
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait(timeout=3)
+
+        self.addCleanup(stop)
+        return p
+
+    def test_speech_launcher_enables_accessibility_and_starts_orca(self):
+        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.assertEqual(self.call_args("gdbus"), [
+            "call", "--session", "--timeout", "3", "--dest", "org.a11y.Bus",
+            "--object-path", "/org/a11y/bus", "--method", "org.freedesktop.DBus.Properties.Set",
+            "org.a11y.Status", "ScreenReaderEnabled", "<true>",
+        ])
+        self.assertEqual(self.call_args("orca"), ["--enable", "speech"])
+        self.assertEqual(self.call_args("firn-gui"), ["--kiosk"])
+
+    def call_args(self, name):
+        # Orca starts in the background. Wait briefly for its fake to run
+        # instead of assuming it was scheduled before the Firn stub exited.
+        record = self.path / f"{name}.json"
+        deadline = time.monotonic() + 2
+        while not record.exists() and time.monotonic() < deadline:
+            time.sleep(0.025)
+        self.assertTrue(record.exists(), f"{name} was not started")
+        return json.loads(record.read_text())
+
+    def test_pipewire_is_ready_before_wireplumber_starts(self):
+        self.env["READY_DELAY"] = "0.5"
+        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.assertFalse((self.path / "early-wireplumber").exists(),
+                         "WirePlumber tried the server before it was ready")
+        self.assertTrue((self.path / "default-sink").exists())
+        self.assertTrue((self.path / "firn-saw-route").exists())
+
+    def test_quit_reaps_dispatcher_even_when_it_ignores_term(self):
+        self.env["STUBBORN_DISPATCHER"] = "1"
+        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.assertTrue((self.path / "firn-saw-dispatcher").exists(),
+                        "Orca's speech socket was not ready before Firn opened")
+        pid = int((self.path / "dispatcher.pid").read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_only_firn_keeps_cage_exit_pipe(self):
+        # Use an arbitrary inherited descriptor, not a Cage version's fd
+        # number. Like Cage, wait for EOF while the helpers are still alive.
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.env["NOTIFY_FD"] = str(write_fd)
+        try:
+            firn = self.start_speech(pass_fds=(write_fd,))
+        finally:
+            os.close(write_fd)
+        self.assertEqual(firn.wait(timeout=9), 0)
+        self.assertTrue((self.path / "firn-has-pipe").exists(),
+                        "Firn never inherited Cage's exit pipe")
+        self.assertTrue(select.select([read_fd], [], [], 1)[0],
+                        "an audio or reader helper kept Cage's exit pipe open")
+        self.assertEqual(os.read(read_fd, 1), b"")
+
+
+FAKE = """\
+#!/usr/bin/python3
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import sys
+import time
+
+name = Path(sys.argv[0]).name
+state = Path(os.environ["STATE"])
+if name in ("gdbus", "orca", "firn-gui"):
+    record = state / f"{name}.pending"
+    record.write_text(json.dumps(sys.argv[1:]))
+    record.rename(state / f"{name}.json")
+if name in ("ls", "udevadm", "gdbus"):
+    sys.exit(0)
+if name in ("dbus-run-session", "cage"):
+    print(json.dumps([os.environ.get("NO_AT_BRIDGE"), sys.argv]))
+elif name == "pipewire":
+    time.sleep(float(os.environ.get("READY_DELAY", "0")))
+    (state / "server-ready").touch()
+    time.sleep(30)
+elif name == "pw-cli":
+    sys.exit(not (state / "server-ready").exists())
+elif name == "wireplumber":
+    if not (state / "server-ready").exists():
+        (state / "early-wireplumber").touch()
+        sys.exit(69)
+    (state / "default-sink").touch()
+    time.sleep(30)
+elif name == "wpctl":
+    sys.exit(not (state / "default-sink").exists())
+elif name == "orca":
+    time.sleep(30)
+elif name == "speech-dispatcher":
+    assert sys.argv[1:] == ["--run-single", "--timeout", "0"]
+    (state / "dispatcher.pid").write_text(str(os.getpid()))
+    if os.environ.get("STUBBORN_DISPATCHER"):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    directory = Path(os.environ["XDG_RUNTIME_DIR"]) / "speech-dispatcher"
+    directory.mkdir(exist_ok=True)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(directory / "speechd.sock"))
+        server.listen()
+        time.sleep(30)
+elif name == "firn-gui":
+    if (state / "runtime" / "speech-dispatcher" / "speechd.sock").is_socket():
+        (state / "firn-saw-dispatcher").touch()
+    if "NOTIFY_FD" in os.environ:
+        os.fstat(int(os.environ["NOTIFY_FD"]))
+        (state / "firn-has-pipe").touch()
+    if (state / "default-sink").exists():
+        (state / "firn-saw-route").touch()
+"""
+
+
+if __name__ == "__main__":
+    unittest.main()

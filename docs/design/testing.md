@@ -171,9 +171,17 @@ Firn offers (ext4, btrfs, xfs and the FAT ESP; the postinst also checks each
 `mkfs` binary), that it removes the build's SSH host keys and generates them
 at boot, and the boot-entry contract of
 [ADR-0022](../adr/0022-installer-graphical-and-console-boot-entries.md):
-two GRUB entries that differ only in `systemd.unit=`, console as the timed
-default, each tty1 frontend wanted only by its target, and a
-condition-free `firn-gui.service` whose every exit hands tty1 to the TUI.
+console as the timed default, each tty1 frontend wanted only by its target,
+and a condition-free `firn-gui.service` whose every exit hands tty1 to the
+TUI. The `s` entry opts into speech with `firn.speech=1`. The guard checks
+that it reuses the graphical target and has the live speech packages.
+Launcher fixtures check that the speech route runs its launcher under Cage
+inside `dbus-run-session`, and that the launcher sets the AT-SPI
+`ScreenReaderEnabled` flag and starts Orca with speech and Firn in kiosk
+mode. The fixtures
+also check audio startup order, inherited descriptor cleanup, and that a
+stubborn dispatcher cannot hold up Cage exit. They do not run an actual
+compositor or show whether the first screen is spoken or audio is audible.
 The removed native install live mode is not a bootc proof.
 `test/firn-gui-scope-test.sh` keeps `frostyard-firn-gui`, Firn's
 disk-erasing graphical installer, on the ISO: outside `shared/firn-installer/`
@@ -255,7 +263,9 @@ with no display, which must fall back to the TUI at once. Each leg also
 waits for GRUB's loading message on serial (snosi#1097). It saves
 screenshots and prints guest memory use. Both tests boot with 6 GiB, because
 the all-in-RAM rootfs is a tmpfs capped at half of RAM and the ISO needs about
-4.5 GiB to unpack.
+4.5 GiB before speech was added. Every entry now unpacks the larger live
+rootfs, so 4.5 GiB machines should no longer boot any entry. Allow at least
+6 GiB for boot checks.
 
 `test/iso-publication-pipeline-test.sh` rehearses the retained Firn ISO
 publisher in a local `isos/native/v1/` namespace with an ephemeral OpenPGP

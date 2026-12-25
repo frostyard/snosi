@@ -53,6 +53,17 @@ for f in /usr/libexec/firn-gui/firn-gui /usr/bin/firn-gui /usr/bin/cage; do
 done
 chmod 0755 /usr/libexec/firn-gui/firn-gui
 
+# The speech entry needs the reader, session bus, audio route and local voice.
+for f in /usr/bin/{python3,orca,dbus-run-session,gdbus,pipewire,pw-cli,wireplumber,wpctl,speech-dispatcher} \
+    /usr/libexec/at-spi-bus-launcher /usr/lib/speech-dispatcher-modules/sd_espeak-ng \
+    /usr/lib/firn/firn-gui-speech; do
+    [[ -x "$f" ]] || { echo "ERROR: $f missing -- the speech boot entry needs it" >&2; exit 1; }
+done
+compgen -G '/usr/lib/*-linux-gnu/espeak-ng-data/phondata' >/dev/null || {
+    echo 'ERROR: eSpeak NG voice data missing' >&2
+    exit 1
+}
+
 # firn-gui dlopens its native libraries, so neither apt nor the dynamic
 # linker checks them at build time. Missing GLib/GTK/Cairo libraries make it
 # exit at start, and a missing Pango makes it draw no text at all, with no

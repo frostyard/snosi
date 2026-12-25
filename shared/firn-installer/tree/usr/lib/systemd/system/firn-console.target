@@ -6,7 +6,7 @@
 # without systemd.unit= still gets the console installer). It pulls the firn
 # TUI kiosk onto tty1 through the static firn-console.target.wants/ link; the
 # serial kiosk and the flatpak seed stay in multi-user.target.wants/ and run
-# under both entries (docs/adr/0022-installer-graphical-and-console-boot-entries.md).
+# under all entries (docs/adr/0022-installer-graphical-and-console-boot-entries.md).
 # Modelled on systemd's graphical.target.
 [Unit]
 Description=firn installer (console)

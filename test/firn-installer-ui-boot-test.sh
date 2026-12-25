@@ -1,9 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
 #
-# Boot test for the installer ISO's two GRUB entries
-# (docs/adr/0022-installer-graphical-and-console-boot-entries.md). It boots
-# the exact ISO bytes four times and checks over SSH which frontend owns tty1:
+# Boot test for the installer ISO's console and ordinary graphical GRUB
+# entries (docs/adr/0022-installer-graphical-and-console-boot-entries.md),
+# not the opt-in speech entry. It boots the exact ISO bytes four times and
+# checks over SSH which frontend owns tty1:
 #
 #   1. console entry (the menu default, no key pressed), -cdrom, virtio-vga:
 #      the firn TUI kiosk on tty1 and ttyS0, no compositor.
@@ -39,8 +40,8 @@
 #   UI_SCREENSHOT_DIR  save each graphical leg's screen as PNG here
 #   UI_CONSOLE_DIR     save each leg's serial log here (pass and fail alike)
 #   UI_BOOT_TIMEOUT    seconds to wait for the menu and for SSH (default 420)
-#   VM_MEMORY, VM_CPUS guest size (default 6144 MiB, 2; the ISO needs about
-#                      4.5 GiB to unpack its all-in-RAM rootfs)
+#   VM_MEMORY, VM_CPUS guest size (default 6144 MiB, 2). Allow 6 GiB for
+#                      this test: every entry unpacks the same live rootfs.
 set -euo pipefail
 
 usage() {
@@ -205,7 +206,7 @@ boot_leg() {
         (( SECONDS < deadline )) || die "no GRUB menu on the serial console within ${UI_BOOT_TIMEOUT}s"
         sleep 0.5
     done
-    pass "GRUB menu shows both entries on the serial console"
+    pass "GRUB menu reached the serial console"
     [[ -z "$hotkey" ]] || monitor "sendkey $hotkey"
 
     # GRUB then prints the loading message and reads the whole rootfs as an

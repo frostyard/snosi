@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "test/firn-installer-session-test.py",
+  "correction": "Record the full route and accessibility command lines. A test that sees only the final launcher argument cannot tell if Cage, the AT-SPI call or Orca was skipped.",
+  "evidence": "Blocked review of 5f0f11d4; test/firn-installer-iso-test.sh --static rejects removing Cage, removing Orca, or setting ScreenReaderEnabled to false.",
+  "promoted_to": ""
+}

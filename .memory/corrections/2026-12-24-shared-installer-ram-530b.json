@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "docs/design/testing.md",
+  "correction": "The speech entry is opt-in but all entries unpack the same larger rootfs. Do not keep advertising 4.5 GiB as sufficient for the console or the ordinary graphical boot.",
+  "evidence": "Blocked review of 17893bc2; built baseline and candidate ISO rootfs measurement.",
+  "promoted_to": ""
+}

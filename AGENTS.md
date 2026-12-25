@@ -11,8 +11,9 @@ earlier Sundog `boot:no_report` was a lab-harness race,
 The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.13.3;
 the graphical session runs `firn-gui --kiosk` under cage. Its GRUB
 menu boots the TUI (default) or firn-gui in cage, with the TUI always on
-serial; that graphics stack needs about 4.5 GiB of RAM to boot
-([ADR-0022](docs/adr/0022-installer-graphical-and-console-boot-entries.md)).
+serial. The `s` entry also starts Orca with offline speech before the first
+prompt ([live installer guidance](shared/firn-installer/README.md#start-with-speech),
+[ADR-0022](docs/adr/0022-installer-graphical-and-console-boot-entries.md)).
 Native A/B and NBC build/runtime lanes were removed; see
 [ADR-0018](docs/adr/0018-remove-native-ab-and-nbc-lanes.md) and
 [native prototype history](docs/native-ab-prototype-history.md).
