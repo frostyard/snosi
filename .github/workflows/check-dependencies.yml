@@ -685,8 +685,19 @@ jobs:
             echo "syft_version=$LATEST_SYFT" >> "$GITHUB_OUTPUT"
           fi
 
-          # Cosign is not updated here: it moves by hand, all places together
-          # (test/cosign-format-test.py fails when they name different versions).
+          # Stay on stable v3 while signing and verification rely on the
+          # deprecated --new-bundle-format=false flag.
+          CURRENT_COSIGN=$(jq -er '."cosign-installer".version' "$CHECKSUMS")
+          LATEST_COSIGN=$(gh_api 'https://api.github.com/repos/sigstore/cosign/releases?per_page=100' |
+            jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v3\\.[0-9]+\\.[0-9]+$"))' |
+            sort -V | tail -n1)
+          mark_failed "cosign" "$LATEST_COSIGN" '^v3\.[0-9]+\.[0-9]+$'
+          if [[ "$LATEST_COSIGN" =~ ^v3\.[0-9]+\.[0-9]+$ ]] &&
+             ver_gt "${LATEST_COSIGN#v}" "$CURRENT_COSIGN"; then
+            UPDATES="${UPDATES}cosign: v$CURRENT_COSIGN -> $LATEST_COSIGN\n"
+            echo "cosign_update=true" >> "$GITHUB_OUTPUT"
+            echo "cosign_version=$LATEST_COSIGN" >> "$GITHUB_OUTPUT"
+          fi
 
           # Check the immutable digest currently published by chunkah:latest.
           CURRENT_CHUNKAH=$(sed -n -E 's|^CHUNKAH_IMAGE=.*@(sha256:[a-f0-9]{64}).*$|\1|p' shared/outformat/image/chunkah-package.sh)
@@ -715,14 +726,14 @@ jobs:
 
       - name: Check workflow update authorization
         id: workflow_auth
-        if: steps.check.outputs.syft_update == 'true'
+        if: steps.check.outputs.syft_update == 'true' || steps.check.outputs.cosign_update == 'true'
         env:
           WORKFLOW_PAT: ${{ secrets.WORKFLOW_PAT }}
         run: |
           set -euo pipefail
 
           if [[ -z "${WORKFLOW_PAT:-}" ]]; then
-            echo "::warning::WORKFLOW_PAT is not configured; skipping Syft workflow pin updates"
+            echo "::warning::WORKFLOW_PAT is not configured; skipping Syft and Cosign pin updates"
             echo "can_update=false" >> "$GITHUB_OUTPUT"
           else
             echo "can_update=true" >> "$GITHUB_OUTPUT"
@@ -742,6 +753,8 @@ jobs:
           BAZAAR_COMMIT: ${{ steps.check.outputs.bazaar_commit }}
           SYFT_UPDATE: ${{ steps.check.outputs.syft_update }}
           SYFT_VERSION: ${{ steps.check.outputs.syft_version }}
+          COSIGN_UPDATE: ${{ steps.check.outputs.cosign_update }}
+          COSIGN_VERSION: ${{ steps.check.outputs.cosign_version }}
           CHUNKAH_UPDATE: ${{ steps.check.outputs.chunkah_update }}
           CHUNKAH_DIGEST: ${{ steps.check.outputs.chunkah_digest }}
           WORKFLOW_UPDATES_ENABLED: ${{ steps.workflow_auth.outputs.can_update }}
@@ -833,6 +846,35 @@ jobs:
               .github/workflows/build-images.yml 1 .github/workflows/forky-publish.yml 1
           fi
 
+          # Prepare the ISO checksum before touching any Cosign workflow pin.
+          # Any failed command stops this step before it can enable the PR.
+          if [[ "$COSIGN_UPDATE" == "true" && "$WORKFLOW_UPDATES_ENABLED" == "true" ]]; then
+            validate_update_value "cosign-release" "$COSIGN_VERSION" '^v3\.[0-9]+\.[0-9]+$'
+            if [[ $(git grep -hE '^[[:space:]]+cosign-release:' -- .github/workflows | wc -l) != 4 ]]; then
+              echo "::error::Expected exactly four Cosign workflow pins"
+              exit 1
+            fi
+            VERSION="${COSIGN_VERSION#v}"
+            URL="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+            TMP=$(mktemp)
+            curl -fsSL --max-time 300 -o "$TMP" "$URL"
+            if [[ ! -s "$TMP" ]]; then
+              echo "::error::Empty Cosign download"
+              exit 1
+            fi
+            SHA=$(sha256sum "$TMP")
+            rm -f "$TMP"
+            jq -e --arg u "$URL" --arg s "${SHA%% *}" --arg v "$VERSION" \
+              '."cosign-installer" |= (.url=$u | .sha256=$s | .version=$v)' \
+              "$CHECKSUMS" > tmp.json
+            replace_expected_count \
+              '^([[:space:]]+cosign-release: )"v3\.[0-9]+\.[0-9]+"$' \
+              "\1\"${COSIGN_VERSION}\"" \
+              .github/workflows/build-images.yml 1 .github/workflows/forky-publish.yml 2 \
+              .github/workflows/test-install.yml 1
+            mv tmp.json "$CHECKSUMS"
+          fi
+
           if [[ "$CHUNKAH_UPDATE" == "true" ]]; then
             validate_update_value "chunkah digest" "$CHUNKAH_DIGEST" '^sha256:[a-f0-9]{64}$'
             replace_expected_count \
@@ -849,11 +891,11 @@ jobs:
 
       - name: Create image dependency PR
         id: cpr
-        if: steps.update.outputs.has_changes == 'true'
+        if: success() && steps.update.outputs.has_changes == 'true'
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
-          # This job edits build-images.yml and forky-publish.yml (syft
-          # pins), and GITHUB_TOKEN can NEVER push workflow-file changes: the
+          # This job can edit workflow files (Syft and Cosign pins), and
+          # GITHUB_TOKEN can NEVER push workflow-file changes: the
           # push is rejected with "refusing to allow a GitHub App to create or
           # update workflow ... without `workflows` permission", and
           # `workflows: write` is not a valid scope in the Actions
@@ -868,7 +910,7 @@ jobs:
             Automated update of dependencies consumed by OCI image profile builds.
 
             These updates modify `shared/download/image-checksums.json` and/or
-            inline Syft and chunkah pins. They should trigger
+            inline Syft, Cosign and chunkah pins. They should trigger
             `build-images.yml`, not the sysext publishing workflow.
 
             **Please verify the image builds work before merging.**

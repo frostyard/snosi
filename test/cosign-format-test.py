@@ -181,7 +181,7 @@ class Sandbox:
             for i in range(max(len(pins), text.count("uses: sigstore/cosign-installer@"))):
                 named[f"{path.name} #{i + 1}"] = pins[i] if i < len(pins) else "no pin"
         if len(set(named.values())) != 1:
-            errors.append(f"Cosign moves by hand, all places together; they differ: {named}")
+            errors.append(f"Cosign pins must move together; they differ: {named}")
         return errors
 
     def check_flags(self, files):

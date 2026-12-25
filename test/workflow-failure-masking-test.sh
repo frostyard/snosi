@@ -345,13 +345,13 @@ else
     fail 'sysext check reports every unreadable dependency and stays successful'
 fi
 
-image_keys='brew-install hotedge logomenu bazaar syft chunkah'
+image_keys='brew-install hotedge logomenu bazaar syft cosign chunkah'
 GITHUB_OUTPUT="$work/image-output" GH_TOKEN=dummy PATH="$work/curl-stub:$PATH" bash -e "$work/image-check.sh" >"$work/image-check.log" 2>&1
 image_status=$?
 case_done
 if [[ $image_status -eq 0 ]] &&
    grep -Fq 'has_updates=false' "$work/image-output" &&
-   grep -Fq 'checked 6 dependencies, 6 could not be read' "$work/image-check.log"; then
+   grep -Fq 'checked 7 dependencies, 7 could not be read' "$work/image-check.log"; then
     image_failed=$(awk -F= '/^check_failed=/ {print $2}' "$work/image-output")
     if [[ "$image_failed" == "$image_keys" ]]; then
         pass 'image check reports every unreadable dependency and stays successful'
