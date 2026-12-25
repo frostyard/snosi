@@ -383,14 +383,19 @@ AirPods, use `gnome-extensions info pods@superwhisper.com` to check that the
 extension is loaded and active; the healthy, disconnected applet hides
 its controls.
 
-Turn the feature off with `sudo updex features disable pods --now`, then
-sign out and back in to stop any already-running daemon and unload the
-extension from Shell. If your user manager stays alive between sessions,
-reload it again so it forgets the removed link. GNOME may remember the
-extension's UUID; without the extension files this entry does nothing.
-Pods leaves its settings and pairing data in `$XDG_STATE_HOME/pods`
-(default `~/.local/state/pods`) for the next time you opt in. Nothing in
-your home is removed by updex.
+To remove Pods while it is merged, run
+`sudo updex features disable pods --now --force`, then reboot. Without
+`--force`, updex refuses to remove the active sysext and changes nothing.
+Rebooting ends any running Pods user service and unloads the extension
+from Shell.
+
+updex leaves an `Enabled=false` drop-in in
+`/etc/sysupdate.pods.d/pods.feature.d/00-updex.conf`. GNOME can retain
+`pods@superwhisper.com` in `enabled-extensions`; without its files this
+entry does nothing. The state directory remains at `$XDG_STATE_HOME/pods`
+(default `~/.local/state/pods`). It was empty after removal in the Snow VM
+without AirPods. Any saved settings or pairing data stay there for the
+next time you opt in; updex removes nothing from your home.
 
 **If you already used the upstream installer:** keep only one install.
 A user unit in `~/.config/systemd/user/` (or the user's data directory)
