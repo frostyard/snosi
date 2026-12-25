@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Last resort on tty1 only. The serial installer is independent.
+[Unit]
+Description=Show why the console installer is unavailable on tty1
+Conflicts=getty@tty1.service firn-gui.service firn-kiosk.service
+After=getty@tty1.service firn-gui.service firn-kiosk.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/bin/chvt 1
+ExecStart=/usr/bin/printf '%%s\n' 'The console installer failed to start or crashed.' 'Use the serial installer on ttyS0, or reboot to retry.'
+TTYPath=/dev/tty1
+TTYReset=yes
+# Do not disallocate the VT: that would erase the message.
+TTYVTDisallocate=no
+StandardOutput=tty
+StandardError=journal

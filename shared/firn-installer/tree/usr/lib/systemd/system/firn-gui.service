@@ -14,8 +14,8 @@
 # once, and OnFailure= hands tty1 to the TUI kiosk. Three crashes inside 60 s
 # take the same path. OnSuccess= covers a clean exit: firn-gui exits 0 on
 # Quit and Close, even after a failed or cancelled install, and tty1 then
-# gets the TUI instead of a dead screen. The TUI's own crash-loop escape
-# hands tty1 to a login getty after that.
+# gets the TUI instead of a dead screen. If the TUI also exhausts its
+# retries, it leaves a diagnostic on tty1.
 #
 # Seat and runtime settings come from the retired native-installer cage
 # kiosk (snosi-setup.service, proven live 2026-07-17):
@@ -42,6 +42,10 @@ Type=simple
 ExecStartPre=-/usr/bin/chvt 1
 ExecStart=/usr/lib/firn/firn-gui-session
 Restart=on-failure
+# With the default mode, every crash starts the TUI, and each GUI restart
+# then stops it again. The fourth handoff can hit the TUI's own start limit.
+# Expose failure only at the end of the retry loop.
+RestartMode=direct
 RestartSec=2
 RestartPreventExitStatus=77
 TTYPath=/dev/tty1

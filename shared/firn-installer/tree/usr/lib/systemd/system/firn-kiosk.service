@@ -1,8 +1,7 @@
 # firn TUI kiosk for installer media (ADR-0007: the kiosk role is a
 # systemd unit running the firn TUI on the console — no compositor, no
-# graphics stack). REPO BOUNDARY (ADR-0010): firn ships this unit; the
-# snosi installer ISO installs and enables it and provides the payload
-# (tools, pubring, catalog) around it.
+# graphics stack). The snosi installer ISO ships this unit and provides
+# the payload (tools, pubring, catalog) around Firn.
 #
 # Getty-replacement pattern. Unlike snosi-setup.service this unit has
 # NO Condition* lines — a TUI serves every console, so there is no
@@ -15,15 +14,13 @@
 # added here, switch to the imperative `ExecStartPre=-systemctl stop
 # getty@tty1.service` pattern instead.
 #
-# Crash-loop escape (snosi's 3-crashes fallback): Restart=on-failure
-# retries a crashed TUI; three crashes inside 60 s trip the start
-# limit, the unit enters failed state, and OnFailure hands tty1 to a
-# login getty — the machine never ends up a dead black screen.
+# A crashed TUI retries without giving up tty1 to the diagnostic unit.
+# Only terminal failure (e.g. three crashes in 60 s) prints the diagnostic.
 [Unit]
 Description=firn installer (TUI kiosk on tty1)
 Conflicts=getty@tty1.service
-After=getty@tty1.service systemd-user-sessions.service
-OnFailure=getty@tty1.service
+After=getty@tty1.service firn-gui.service systemd-user-sessions.service
+OnFailure=firn-kiosk-unavailable.service
 StartLimitIntervalSec=60
 StartLimitBurst=3
 
@@ -45,6 +42,7 @@ ExecStartPre=-/usr/bin/chvt 1
 ExecStartPre=-/usr/bin/dmesg --console-level 1
 ExecStart=/usr/bin/firn
 Restart=on-failure
+RestartMode=direct
 RestartSec=2
 TTYPath=/dev/tty1
 TTYReset=yes
