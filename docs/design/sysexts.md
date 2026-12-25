@@ -363,8 +363,10 @@ shape under real systemd, with a negative control without the `-`.
 
 On Snow or Snowfield, turn on **Pods** in Features, or run
 `sudo updex features enable pods --now`. Sign out and back in once. The
-sysext's vendor `graphical-session.target.wants/` link starts the packaged
-`podsd.service` in the new graphical session, not at boot and not as root.
+sysext's vendor `gnome-session@gnome.target.wants/` link starts the packaged
+`podsd.service` in the normal GNOME desktop session, not at boot and not as
+root. The GDM greeter and GNOME Initial Setup use different session targets;
+Pods does not start in either, even when GDM assigns them dynamic users.
 If your user manager stays alive across logout (for example, due to another
 login or lingering), run `systemctl --user daemon-reload` before signing
 out so it sees the new link. `pods status` should answer even when no

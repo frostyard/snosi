@@ -13,6 +13,54 @@ const image = join(root, 'mkosi.images/pods');
 const uuid = 'pods@superwhisper.com';
 const metadata = join(root, 'mkosi.images/base/mkosi.extra/usr/lib/sysupdate.pods.d');
 const read = file => readFileSync(file, 'utf8');
+const put = (file, text, mode) => {
+  mkdirSync(dirname(file), {recursive: true});
+  writeFileSync(file, text, {mode});
+};
+
+function verifySessionUnit(work, dest) {
+  const units = join(dest, 'usr/lib/systemd/user');
+  const dropin = 'podsd.service.d/10-pods-session.conf';
+  const runtime = join(work, 'runtime');
+  mkdirSync(runtime, {mode: 0o700});
+
+  // verify --root= does not support --user. Copy the actual combined unit
+  // into the scratch root's system search path to exercise ExecStart parsing
+  // and check the wrapper exists and is executable without ever running it.
+  const verifyUnits = join(dest, 'usr/lib/systemd/system');
+  for (const file of ['podsd.service', dropin]) {
+    put(join(verifyUnits, file), read(join(units, file)));
+  }
+  for (const target of ['sysinit', 'basic', 'shutdown', 'graphical-session', 'gnome-session@gnome']) {
+    put(join(verifyUnits, `${target}.target`), '[Unit]\nDescription=Fixture target\n');
+  }
+  const verified = spawnSync('systemd-analyze', [`--root=${dest}`, '--man=no', 'verify', 'podsd.service'], {encoding: 'utf8'});
+  assert.equal(verified.status, 0, verified.error?.message ?? verified.stderr);
+  assert.match(read(join(units, dropin)), /^ExecStart=\/usr\/libexec\/pods-session$/m);
+
+  // Minimal Forky session graph: all three GNOME session instances reach the
+  // graphical target, but only the normal desktop should pull in Pods.
+  put(join(units, 'gnome-session@.target'),
+    '[Unit]\nDefaultDependencies=no\nRequires=gnome-session.target\n');
+  put(join(units, 'gnome-session.target'),
+    '[Unit]\nDefaultDependencies=no\nBindsTo=graphical-session.target\nBefore=graphical-session.target\n');
+  for (const target of ['basic', 'shutdown', 'graphical-session']) {
+    put(join(units, `${target}.target`), '[Unit]\nDescription=Fixture target\n');
+  }
+  if (process.getuid() !== 0) {
+    for (const session of ['gnome', 'gnome-login', 'gnome-initial-setup']) {
+      const result = spawnSync('/usr/lib/systemd/systemd', ['--user', '--test', `--unit=gnome-session@${session}.target`],
+        {env: {...process.env, XDG_RUNTIME_DIR: runtime, SYSTEMD_UNIT_PATH: units}, encoding: 'utf8'});
+      assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+      assert.match(result.stdout, /Action: graphical-session[.]target -> start/);
+      assert.equal(/Action: podsd[.]service -> start/.test(result.stdout), session === 'gnome', session);
+    }
+  }
+  // The upstream [Install] directive must not recreate the broad wants link
+  // if someone uses systemctl enable instead of the packaged vendor link.
+  execFileSync('systemctl', ['--global', `--root=${dest}`, 'enable', 'podsd.service']);
+  assert.deepEqual(readdirSync(join(dest, 'etc/systemd/user')), ['gnome-session@gnome.target.wants']);
+}
 
 test('Pods is opt-in on Snow and Snowfield and uses signed sysupdate', () => {
   assert.match(read(join(metadata, 'pods.feature')), /^Enabled=false$/m);
@@ -31,12 +79,8 @@ test('Pods build checks both proofs and installs only runtime files', {skip: pro
   const url = `https://example.invalid/${release}.tar.zst`;
   const archive = join(work, 'archive.tar');
   const deb = join(work, 'out/org.frostyard.pods/pods.deb');
-  const put = (file, text, mode) => {
-    mkdirSync(dirname(file), {recursive: true});
-    writeFileSync(file, text, {mode});
-  };
   const fixture = (file, text = 'fixture\n') => put(join(work, release, file), text);
-  const unit = '[Unit]\nAfter=graphical-session.target\nPartOf=graphical-session.target\n[Service]\nExecStart=/usr/bin/pods daemon\n';
+  const unit = '[Unit]\nAfter=graphical-session.target\nPartOf=graphical-session.target\n[Service]\nType=simple\nExecStart=/usr/bin/pods daemon\n[Install]\nWantedBy=graphical-session.target\n';
   fixture('VERSION', `${version}\n`);
   fixture('package/podsd.service', unit);
   fixture('systemd/podsd.service', 'wrong unit\n');
@@ -104,7 +148,36 @@ exit "$SIGNATURE_RESULT"
     .filter(entry => !entry.isDirectory()).map(entry => join(entry.parentPath, entry.name).slice(dest.length));
   assert.deepEqual(files.sort(), read(join(image, 'required-paths.txt')).trim().split('\n').sort());
   assert.equal(read(join(dest, 'usr/lib/systemd/user/podsd.service')), unit);
-  assert.equal(readlinkSync(join(dest, 'usr/lib/systemd/user/graphical-session.target.wants/podsd.service')), '../podsd.service');
+  assert.equal(readlinkSync(join(dest, 'usr/lib/systemd/user/gnome-session@gnome.target.wants/podsd.service')), '../podsd.service');
   assert.equal(readlinkSync(join(dest, 'usr/bin/pods-ctl')), 'pods');
   assert.equal(execFileSync('dpkg-deb', ['-f', deb, 'Version'], {encoding: 'utf8'}).trim(), version);
+  verifySessionUnit(work, dest);
+});
+
+test('Pods session wrapper runs the daemon and suppresses only missing BlueZ bus names', t => {
+  const work = mkdtempSync(join(tmpdir(), 'snosi-pods-session-'));
+  t.after(() => rmSync(work, {recursive: true, force: true}));
+  const daemon = join(work, 'pods');
+  const sweep = "bluez: cannot read BlueZ's devices:";
+  const dbus = 'org.freedesktop.DBus.Error.';
+  const keep = [`${sweep} ${dbus}AccessDenied`, `${sweep} no answer within 2000 ms`,
+    `another operation: ${dbus}ServiceUnknown`, 'state: permission denied'];
+  put(daemon, `#!/bin/bash
+printf '%s\\n' "$#:$*"
+cat >&2 <<'MESSAGES'
+${sweep} ${dbus}ServiceUnknown
+${keep[0]}
+${sweep} ${dbus}NameHasNoOwner
+${keep.slice(1).join('\n')}
+MESSAGES
+exit 23
+`, 0o755);
+  // Redirect only the fixed daemon path into scratch; test the shipped
+  // arguments, stderr pipeline, and exec/exit behavior without running Pods.
+  const wrapper = read(join(image, 'pods-session.sh')).replace('/usr/bin/pods', '"$PODS_TEST_DAEMON"');
+  const result = spawnSync('bash', ['-c', wrapper],
+    {env: {...process.env, PODS_TEST_DAEMON: daemon}, encoding: 'utf8'});
+  assert.equal(result.status, 23, result.error?.message ?? result.stderr);
+  assert.equal(result.stdout, '1:daemon\n');
+  assert.equal(result.stderr, `${keep.join('\n')}\n`);
 });

@@ -48,8 +48,11 @@ install -Dm755 "$src/bin/pods" "$pkg/usr/bin/pods"
 ln -s pods "$pkg/usr/bin/pods-ctl"
 unitdir="$pkg/usr/lib/systemd/user"
 install -Dm644 "$src/package/podsd.service" "$unitdir/podsd.service"
-mkdir -p "$unitdir/graphical-session.target.wants"
-ln -s ../podsd.service "$unitdir/graphical-session.target.wants/podsd.service"
+# Both suites use this instance for the desktop. GDM's login and setup
+# instances can also start graphical-session.target, so do not hook that.
+wants="$unitdir/gnome-session@gnome.target.wants"
+mkdir -p "$wants"
+ln -s ../podsd.service "$wants/podsd.service"
 install -Dm644 "$SRCDIR/mkosi.images/pods/pods-session.conf" "$unitdir/podsd.service.d/10-pods-session.conf"
 install -Dm755 "$SRCDIR/mkosi.images/pods/pods-session.sh" "$pkg/usr/libexec/pods-session"
 for member in "${members[@]}"; do

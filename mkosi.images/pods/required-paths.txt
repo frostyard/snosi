@@ -1,7 +1,7 @@
 /usr/bin/pods
 /usr/bin/pods-ctl
 /usr/lib/systemd/user/podsd.service
-/usr/lib/systemd/user/graphical-session.target.wants/podsd.service
+/usr/lib/systemd/user/gnome-session@gnome.target.wants/podsd.service
 /usr/lib/systemd/user/podsd.service.d/10-pods-session.conf
 /usr/libexec/pods-session
 /usr/share/gnome-shell/extensions/pods@superwhisper.com/metadata.json

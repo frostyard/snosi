@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "mkosi.images/pods",
+  "correction": "A vendor graphical-session.target.wants link can also start a daemon on the Forky GDM login screen. Use the normal GNOME desktop target for Pods, and test the packaged service's effective ExecStart and exact stderr filtering, not just that the files ship.",
+  "evidence": "Review of 7fb673e4 queued podsd in GDM 51.2's gnome-login session and found that dropping the ExecStart reset or changing the daemon command passed CI; test/pods-sysext.test.mjs now checks the session graph, assembled unit and wrapper.",
+  "promoted_to": "docs/design/sysexts.md"
+}
