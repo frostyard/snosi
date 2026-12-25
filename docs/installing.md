@@ -128,8 +128,10 @@ such as `/dev/sdb`, not a partition such as `/dev/sdb1`.
 
 ## Install with Firn
 
-The installer runs entirely from RAM. Allow at least 6 GiB of memory. Its
-boot menu waits five seconds and then boots the default entry:
+The installer runs entirely from RAM. Allow at least 6 GiB of memory.
+Machines with 4.5 GiB should no longer boot any entry: all entries unpack
+the same live rootfs. The boot menu waits five seconds and then boots the
+default entry:
 
 - **Install snosi (console)**, the default, runs Firn as a terminal wizard on
   the local display.

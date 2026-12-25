@@ -54,7 +54,7 @@ done
 chmod 0755 /usr/libexec/firn-gui/firn-gui
 
 # The speech entry needs the reader, session bus, audio route and local voice.
-for f in /usr/bin/{orca,dbus-run-session,gdbus,pipewire,wireplumber,wpctl,speech-dispatcher} \
+for f in /usr/bin/{python3,orca,dbus-run-session,gdbus,pipewire,pw-cli,wireplumber,wpctl,speech-dispatcher} \
     /usr/libexec/at-spi-bus-launcher /usr/lib/speech-dispatcher-modules/sd_espeak-ng \
     /usr/lib/firn/firn-gui-speech; do
     [[ -x "$f" ]] || { echo "ERROR: $f missing -- the speech boot entry needs it" >&2; exit 1; }

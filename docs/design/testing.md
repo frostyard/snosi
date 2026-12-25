@@ -258,7 +258,9 @@ with no display, which must fall back to the TUI at once. Each leg also
 waits for GRUB's loading message on serial (snosi#1097). It saves
 screenshots and prints guest memory use. Both tests boot with 6 GiB, because
 the all-in-RAM rootfs is a tmpfs capped at half of RAM and the ISO needs about
-4.5 GiB to unpack.
+4.5 GiB before speech was added. Every entry now unpacks the larger live
+rootfs, so 4.5 GiB machines should no longer boot any entry. Allow at least
+6 GiB for boot checks.
 
 `test/iso-publication-pipeline-test.sh` rehearses the retained Firn ISO
 publisher in a local `isos/native/v1/` namespace with an ephemeral OpenPGP

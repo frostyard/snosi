@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "firn-installer package payload",
+  "correction": "Stock kernel SOF drivers do not bring the Intel SOF firmware needed for built-in audio. List firmware-sof-signed explicitly in the standalone installer profile.",
+  "evidence": "Blocked review of 17893bc2; test/firn-installer-iso-test.sh --static checks the package in the live payload.",
+  "promoted_to": ""
+}

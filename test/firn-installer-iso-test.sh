@@ -195,26 +195,23 @@ grep -Fqx 'exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk' \
 # The graphical speech path needs the live packages, a private session bus
 # and Orca started where Cage has set WAYLAND_DISPLAY. Ordinary boots leave
 # the bridge off; keep it out of the service-wide environment.
-session="$root/shared/firn-installer/tree/usr/lib/firn"
 speech_unit="$root/shared/firn-installer/tree/etc/systemd/system/speech-dispatcherd.service"
 if [[ $(readlink "$speech_unit") != /dev/null ]]; then
     echo 'Firn ISO must keep the system Speech Dispatcher masked' >&2
     exit 1
 fi
-for pkg in dbus-daemon at-spi2-core libglib2.0-bin orca speech-dispatcher speech-dispatcher-espeak-ng pipewire wireplumber alsa-ucm-conf; do
+for pkg in dbus-daemon at-spi2-core libglib2.0-bin python3 orca speech-dispatcher \
+    speech-dispatcher-espeak-ng pipewire pipewire-bin wireplumber alsa-ucm-conf firmware-sof-signed; do
     grep -qE "^(Packages=|[[:space:]]+)$pkg$" "$conf" || {
         echo "Firn ISO speech needs $pkg" >&2
         exit 1
     }
 done
-if grep -q 'Environment=NO_AT_BRIDGE' "$gui_unit" ||
-    ! grep -qx 'export NO_AT_BRIDGE=1' "$session/firn-gui-session" ||
-    ! grep -Fqx '    exec /usr/bin/dbus-run-session -- /usr/bin/cage -d -s -- /usr/lib/firn/firn-gui-speech' "$session/firn-gui-session" ||
-    ! grep -Fqx '/usr/bin/orca --enable speech &' "$session/firn-gui-speech" ||
-    ! grep -Fqx 'exec /usr/bin/firn-gui --kiosk' "$session/firn-gui-speech"; then
-    echo 'Firn ISO speech must start Orca and Firn in the same Cage session, opt-in only' >&2
+if grep -q 'Environment=NO_AT_BRIDGE' "$gui_unit"; then
+    echo 'Firn ISO must let the session launcher control the accessibility bridge' >&2
     exit 1
 fi
+python3 "$root/test/firn-installer-session-test.py"
 
 # Keep the living test contract aligned with the pinned kiosk integration.
 for claim in 'Packages=frostyard-firn=0.13.3' \

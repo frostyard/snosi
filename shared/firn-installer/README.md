@@ -100,8 +100,9 @@ held until it is unpacked, so the minimum RAM to boot rose from 3584–3840 MiB
 to 4352–4480 MiB (QEMU probes). `xfsprogs`, added so XFS installs work
 (#1158), brings `libicu76` and a minimal Python 3.13: 14 more packages and
 +72 MiB of rootfs, raising the minimum to 4480–4608 MiB. The documented
-4.5 GiB figure predates the speech stack, which adds packages to the same
-initramfs. A 4 GiB machine no longer boots the ISO. Use at least 6 GiB for
+4.5 GiB figure predates the speech stack. The larger rootfs is unpacked
+for every entry, so machines with 4.5 GiB should no longer boot any entry.
+Allow at least 6 GiB for
 smoke tests; `test/firn-installer-ui-boot-test.sh` uses 6 GiB for the console
 and ordinary graphical entries.
 
@@ -126,8 +127,9 @@ network.
 
 Speech Dispatcher runs in the live graphical session, not as the Debian
 system daemon (masked only on the ISO). Speech uses the default audio
-output; prefer a single
-connected output for testing. The graphical entry selected by **G** does
+output; prefer a single connected output for testing. The ISO includes
+Intel SOF firmware for supported built-in audio; if built-in audio stays
+silent, try wired USB audio. The graphical entry selected by **G** does
 not start Orca. The console and no-display fallback do not provide speech.
 
 ## SSH host keys

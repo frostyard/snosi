@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "firn-installer graphical speech",
+  "correction": "Only the Firn process may keep Cage’s client-exit notification descriptor. Close inherited descriptors when starting the audio server, session manager, and reader so Cage can exit and systemd can hand off to the TUI.",
+  "evidence": "Blocked review of 17893bc2; test/firn-installer-session-test.py SessionTest.test_only_firn_keeps_cage_exit_pipe.",
+  "promoted_to": ""
+}

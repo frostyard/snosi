@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Run the live launchers with fake compositor, audio and UI executables."""
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import tempfile
+import textwrap
+import unittest
+
+
+ROOT = Path(os.environ.get("SNOSI_SESSION_TEST_ROOT", Path(__file__).resolve().parents[1]))
+SESSION = ROOT / "shared/firn-installer/tree/usr/lib/firn"
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+        for program in ("cage", "dbus-run-session", "ls", "udevadm", "pipewire",
+                        "pw-cli", "wireplumber", "wpctl", "gdbus", "orca", "firn-gui"):
+            self.install(program, textwrap.dedent(FAKE))
+        self.env = {**os.environ, "PATH": str(self.path) + ":/usr/bin:/bin",
+                    "STATE": str(self.path), "NO_AT_BRIDGE": "1"}
+
+    def install(self, name, text):
+        p = self.path / name
+        p.write_text(text)
+        p.chmod(0o755)
+        return p
+
+    def launcher(self, name):
+        # Swap only external resources; the actual shell branch and process
+        # startup/exec behavior run unchanged. Leave the real shebang alone.
+        shebang, body = (SESSION / name).read_text().split("\n", 1)
+        return self.install(name, shebang + "\n" + body.replace(
+            "/usr/bin/", str(self.path) + "/").replace(
+                "/proc/cmdline", str(self.path / "cmdline")))
+
+    def test_ordinary_and_speech_boot_routes(self):
+        launcher = self.launcher("firn-gui-session")
+        for cmdline, expected in (
+            ("quiet systemd.unit=firn-graphical.target", "cage:1:firn-gui"),
+            ("firn.speech=0 xfirn.speech=1 firn.speech=10", "cage:1:firn-gui"),
+            ("firn.speech=1", "dbus-run-session:unset:firn-gui-speech"),
+            ("quiet firn.speech=1 systemd.unit=firn-graphical.target", "dbus-run-session:unset:firn-gui-speech"),
+        ):
+            with self.subTest(cmdline=cmdline):
+                (self.path / "cmdline").write_text(cmdline + "\n")
+                result = subprocess.run([launcher], env=self.env, timeout=3,
+                                        check=True, text=True, capture_output=True)
+                self.assertEqual(result.stdout.strip(), expected)
+
+    def start_speech(self, **kwargs):
+        p = subprocess.Popen([self.launcher("firn-gui-speech")], env=self.env,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, **kwargs)
+
+        def stop():
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait(timeout=3)
+
+        self.addCleanup(stop)
+        return p
+
+    def test_pipewire_is_ready_before_wireplumber_starts(self):
+        self.env["READY_DELAY"] = "0.5"
+        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.assertFalse((self.path / "early-wireplumber").exists(),
+                         "WirePlumber tried the server before it was ready")
+        self.assertTrue((self.path / "default-sink").exists())
+        self.assertTrue((self.path / "firn-saw-route").exists())
+
+    def test_only_firn_keeps_cage_exit_pipe(self):
+        # Use an arbitrary inherited descriptor, not a Cage version's fd
+        # number. Like Cage, wait for EOF while the helpers are still alive.
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.env["NOTIFY_FD"] = str(write_fd)
+        try:
+            firn = self.start_speech(pass_fds=(write_fd,))
+        finally:
+            os.close(write_fd)
+        self.assertEqual(firn.wait(timeout=9), 0)
+        self.assertTrue((self.path / "firn-has-pipe").exists(),
+                        "Firn never inherited Cage's exit pipe")
+        self.assertTrue(select.select([read_fd], [], [], 1)[0],
+                        "an audio or reader helper kept Cage's exit pipe open")
+        self.assertEqual(os.read(read_fd, 1), b"")
+
+
+FAKE = """\
+#!/usr/bin/python3
+import os
+from pathlib import Path
+import sys
+import time
+
+name = Path(sys.argv[0]).name
+state = Path(os.environ["STATE"])
+if name in ("ls", "udevadm", "gdbus"):
+    sys.exit(0)
+if name in ("dbus-run-session", "cage"):
+    print(f"{name}:{os.environ.get('NO_AT_BRIDGE', 'unset')}:{Path(sys.argv[-1 if name == 'dbus-run-session' else -2]).name}")
+elif name == "pipewire":
+    time.sleep(float(os.environ.get("READY_DELAY", "0")))
+    (state / "server-ready").touch()
+    time.sleep(30)
+elif name == "pw-cli":
+    sys.exit(not (state / "server-ready").exists())
+elif name == "wireplumber":
+    if not (state / "server-ready").exists():
+        (state / "early-wireplumber").touch()
+        sys.exit(69)
+    (state / "default-sink").touch()
+    time.sleep(30)
+elif name == "wpctl":
+    sys.exit(not (state / "default-sink").exists())
+elif name == "orca":
+    time.sleep(30)
+elif name == "firn-gui":
+    if "NOTIFY_FD" in os.environ:
+        os.fstat(int(os.environ["NOTIFY_FD"]))
+        (state / "firn-has-pipe").touch()
+    if (state / "default-sink").exists():
+        (state / "firn-saw-route").touch()
+"""
+
+
+if __name__ == "__main__":
+    unittest.main()

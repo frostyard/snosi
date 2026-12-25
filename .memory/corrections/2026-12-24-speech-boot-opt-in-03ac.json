@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "test/firn-installer-session-test.py",
+  "correction": "Checking for both commands in the launcher does not show that speech is opt-in. Execute it with ordinary and speech command lines and observe which command runs.",
+  "evidence": "Blocked review of 17893bc2; test/firn-installer-session-test.py SessionTest.test_ordinary_and_speech_boot_routes.",
+  "promoted_to": ""
+}
