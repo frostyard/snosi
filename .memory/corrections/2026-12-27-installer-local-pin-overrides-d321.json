@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "test/firn-installer-iso-test.sh",
+  "correction": "Keep the installer package lists in the checked files; reject profile-local mkosi.conf.d paths instead of assuming the primary file contains all package selectors.",
+  "evidence": "A profile-local mkosi.conf.d file with older Firn selectors bypassed the original check. The static ISO guard rejects such config paths in both the profile and the shared installer fragment.",
+  "promoted_to": ""
+}

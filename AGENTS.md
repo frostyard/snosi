@@ -8,12 +8,19 @@ Sundog have VM fresh-install PASS evidence (lab runs
 `bootc-only-iso-install-54wr4` and `-fjrk8`, minideb, 2026-10-24/25; the
 earlier Sundog `boot:no_report` was a lab-harness race,
 [#1123](https://github.com/frostyard/snosi/issues/1123)).
-The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.13.3;
-the graphical session runs `firn-gui --kiosk` under cage. Its GRUB
-menu boots the TUI (default) or firn-gui in cage, with the TUI always on
-serial. The `s` entry also starts Orca with offline speech before the first
-prompt ([live installer guidance](shared/firn-installer/README.md#start-with-speech),
+The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.14.0;
+the graphical session runs `firn-gui --kiosk` under cage. Keep
+`Environment=LP_NUM_THREADS=0` in `firn-gui.service`: llvmpipe workers can
+finish after virtio-gpu copies the frame, leaving the display stale. The
+GRUB menu boots the TUI (default) or firn-gui in cage, with the TUI always
+on serial. Only the `s` entry runs Orca and Firn on Xwayland for keyboard
+access. It disables Orca key echo and passes `FIRN_SCREEN_READER=1` to Firn
+alone to keep password fields masked; the ordinary GUI stays on Wayland
+([live installer guidance](shared/firn-installer/README.md#start-with-speech),
 [ADR-0022](docs/adr/0022-installer-graphical-and-console-boot-entries.md)).
+The ISO ships `lvm2` for explicit, confirmed volume-group release. Keep
+LVM auto-activation disabled, `blk-availability.service` masked so it cannot
+stop unrelated groups at shutdown, and `mdadm` off the medium.
 Native A/B and NBC build/runtime lanes were removed; see
 [ADR-0018](docs/adr/0018-remove-native-ab-and-nbc-lanes.md) and
 [native prototype history](docs/native-ab-prototype-history.md).

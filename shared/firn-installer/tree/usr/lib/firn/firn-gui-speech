@@ -71,6 +71,10 @@ def warn(message):
     print(f"firn-gui-speech: {message}; continuing", file=sys.stderr)
 
 
+# Orca hears no keys from a GTK 4 Wayland client; use Xwayland for both.
+os.environ.pop("WAYLAND_DISPLAY", None)
+os.environ["GDK_BACKEND"] = "x11"
+
 # WirePlumber exits if it starts before the server accepts connections.
 if wait_ready(start("pipewire"), "pw-cli", "info", "0"):
     if not wait_ready(start("wireplumber"), "wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"):
@@ -95,8 +99,19 @@ dispatcher = start("speech-dispatcher", "--run-single", "--timeout", "0", start_
 try:
     if not dispatcher_ready(dispatcher):
         warn("Speech Dispatcher not ready")
+    # GTK 4 shows firn's password fields to Orca as plain text: no key echo.
+    data_home = os.environ.get("XDG_DATA_HOME", "")
+    if not os.path.isabs(data_home):
+        data_home = os.path.expanduser("~/.local/share")
+    prefs = os.path.join(data_home, "orca")
+    os.makedirs(prefs, exist_ok=True)
+    with open(os.path.join(prefs, "orca-customizations.py"), "w") as custom:
+        custom.write("from orca import settings\nsettings.enableKeyEcho = False\n")
     start("orca", "--enable", "speech")
-    status = subprocess.run(command("firn-gui", "--kiosk"), close_fds=False).returncode
+    status = subprocess.run(
+        command("firn-gui", "--kiosk"), close_fds=False,
+        env={**os.environ, "FIRN_SCREEN_READER": "1"},
+    ).returncode
 finally:
     stop_dispatcher(dispatcher)
 sys.exit(status if status >= 0 else 128 - status)

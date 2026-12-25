@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "test/firn-installer-iso-test.sh",
+  "correction": "Do not infer systemd precedence from the first Service section. Require exactly one Service section in firn-gui.service and forbid installer drop-ins that can override it.",
+  "evidence": "An adjacent second Service section and a drop-in with an indented Service header could override LP_NUM_THREADS without the static check seeing them. The static ISO guard rejects the second section and the drop-in paths outright.",
+  "promoted_to": ""
+}

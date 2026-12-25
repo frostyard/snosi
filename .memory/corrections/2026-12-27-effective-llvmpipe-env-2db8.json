@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "test/firn-installer-iso-test.sh",
+  "correction": "An environment assignment can be overwritten, reset or unset before execution. Require one LP_NUM_THREADS=0 assignment without overriding environment directives.",
+  "evidence": "The ISO static guard rejects a second Environment=LP_NUM_THREADS=2 and UnsetEnvironment=LP_NUM_THREADS after the correct assignment.",
+  "promoted_to": ""
+}

@@ -29,7 +29,11 @@ class SessionTest(unittest.TestCase):
         (self.path / "runtime").mkdir()
         self.env = {**os.environ, "PATH": str(self.path) + ":/usr/bin:/bin",
                     "STATE": str(self.path), "XDG_RUNTIME_DIR": str(self.path / "runtime"),
-                    "NO_AT_BRIDGE": "1"}
+                    "NO_AT_BRIDGE": "1", "HOME": str(self.path),
+                    "GDK_BACKEND": "wayland", "WAYLAND_DISPLAY": "wayland-0",
+                    "DISPLAY": ":0"}
+        self.env.pop("FIRN_SCREEN_READER", None)
+        self.env.pop("XDG_DATA_HOME", None)
         self.addCleanup(self.stop_fake_dispatcher)
 
     def stop_fake_dispatcher(self):
@@ -57,8 +61,8 @@ class SessionTest(unittest.TestCase):
     def test_ordinary_and_speech_boot_routes(self):
         launcher = self.launcher("firn-gui-session")
         cage = str(self.path / "cage")
-        ordinary = ["1", [cage, "-d", "-s", "--", str(self.path / "firn-gui"), "--kiosk"]]
-        speech = [None, [str(self.path / "dbus-run-session"), "--", cage, "-d", "-s", "--",
+        ordinary = ["1", "wayland", None, [cage, "-d", "-s", "--", str(self.path / "firn-gui"), "--kiosk"]]
+        speech = [None, "wayland", None, [str(self.path / "dbus-run-session"), "--", cage, "-d", "-s", "--",
                          "/usr/lib/firn/firn-gui-speech"]]
         for cmdline, expected in (
             ("quiet systemd.unit=firn-graphical.target", ordinary),
@@ -96,6 +100,17 @@ class SessionTest(unittest.TestCase):
         ])
         self.assertEqual(self.call_args("orca"), ["--enable", "speech"])
         self.assertEqual(self.call_args("firn-gui"), ["--kiosk"])
+
+    def test_speech_uses_x11_and_keeps_passwords_masked(self):
+        self.env["XDG_DATA_HOME"] = str(self.path / "custom-data")
+        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.call_args("orca")  # The reader is a background process.
+        for name, flag in (("orca", None), ("firn-gui", "1")):
+            with self.subTest(name=name):
+                state = json.loads((self.path / f"{name}.env.json").read_text())
+                self.assertEqual(state, ["x11", ":0", None, flag])
+        self.assertEqual((self.path / "orca-prefs-at-start").read_text(),
+                         "from orca import settings\nsettings.enableKeyEcho = False\n")
 
     def call_args(self, name):
         # Orca starts in the background. Wait briefly for its fake to run
@@ -155,13 +170,25 @@ import time
 name = Path(sys.argv[0]).name
 state = Path(os.environ["STATE"])
 if name in ("gdbus", "orca", "firn-gui"):
+    if name != "gdbus":
+        (state / f"{name}.env.json").write_text(json.dumps([
+            os.environ.get(key) for key in
+            ("GDK_BACKEND", "DISPLAY", "WAYLAND_DISPLAY", "FIRN_SCREEN_READER")
+        ]))
+    if name == "orca":
+        data = Path(os.environ.get("XDG_DATA_HOME", ""))
+        if not data.is_absolute():
+            data = Path.home() / ".local/share"
+        prefs = data / "orca/orca-customizations.py"
+        (state / "orca-prefs-at-start").write_text(prefs.read_text() if prefs.exists() else "")
     record = state / f"{name}.pending"
     record.write_text(json.dumps(sys.argv[1:]))
     record.rename(state / f"{name}.json")
 if name in ("ls", "udevadm", "gdbus"):
     sys.exit(0)
 if name in ("dbus-run-session", "cage"):
-    print(json.dumps([os.environ.get("NO_AT_BRIDGE"), sys.argv]))
+    print(json.dumps([os.environ.get("NO_AT_BRIDGE"), os.environ.get("GDK_BACKEND"),
+                      os.environ.get("FIRN_SCREEN_READER"), sys.argv]))
 elif name == "pipewire":
     time.sleep(float(os.environ.get("READY_DELAY", "0")))
     (state / "server-ready").touch()
