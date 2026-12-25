@@ -209,6 +209,23 @@ jobs:
             echo "t3code_version=$LATEST_T3CODE" >> "$GITHUB_OUTPUT"
           fi
 
+          # Check Pods (stable tags and the exact signed amd64 archive)
+          CURRENT_PODS=$(jq -r '.pods.version' "$CHECKSUMS")
+          PODS_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+$'
+          LATEST_PODS=$(gh_api https://api.github.com/repos/superultrainc/pods/releases/latest | jq -r '
+            select(.draft == false and .prerelease == false)
+            | (.tag_name | capture("^v(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version) as $v
+            | "pods-linux-x86_64-\($v).tar.zst" as $asset
+            | [.assets[].name] as $assets
+            | select(($assets | index($asset)) and ($assets | index($asset + ".minisig")) and ($assets | index($asset + ".sha256")))
+            | $v')
+          mark_failed "pods" "$LATEST_PODS" "$PODS_PATTERN"
+          if [[ "$LATEST_PODS" =~ $PODS_PATTERN ]] && ver_gt "$LATEST_PODS" "$CURRENT_PODS"; then
+            UPDATES="${UPDATES}pods: $CURRENT_PODS -> $LATEST_PODS\n"
+            echo "pods_update=true" >> "$GITHUB_OUTPUT"
+            echo "pods_version=$LATEST_PODS" >> "$GITHUB_OUTPUT"
+          fi
+
           # Check notesd (Frostnotes notes daemon; first-party release, GitHub-attested)
           CURRENT_NOTESD=$(jq -r '.notesd.version' "$CHECKSUMS")
           LATEST_NOTESD=$(gh_api https://api.github.com/repos/frostyard/frostnotes/releases/latest | jq -r '.tag_name' | sed 's/^v//')
@@ -285,6 +302,8 @@ jobs:
           OPENBOT_VERSION: ${{ steps.check.outputs.openbot_version }}
           T3CODE_UPDATE: ${{ steps.check.outputs.t3code_update }}
           T3CODE_VERSION: ${{ steps.check.outputs.t3code_version }}
+          PODS_UPDATE: ${{ steps.check.outputs.pods_update }}
+          PODS_VERSION: ${{ steps.check.outputs.pods_version }}
           NOTESD_UPDATE: ${{ steps.check.outputs.notesd_update }}
           NOTESD_VERSION: ${{ steps.check.outputs.notesd_version }}
           EDGE_UPDATE: ${{ steps.check.outputs.edge_update }}
@@ -496,6 +515,20 @@ jobs:
               '.t3code.url=$u | .t3code.sha256=$s | .t3code.version=$v' \
               "$CHECKSUMS" > tmp.json && mv tmp.json "$CHECKSUMS"
             rm -f "$TMP"
+          fi
+
+          if [[ "$PODS_UPDATE" == "true" ]]; then
+            VER="$PODS_VERSION"
+            [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            ASSET="pods-linux-x86_64-${VER}.tar.zst"
+            URL="https://github.com/superultrainc/pods/releases/download/v${VER}/${ASSET}"
+            # Propose the upstream digest. The sysext build must verify both
+            # the digest and the detached signature against the checked-in key.
+            SHA=$(curl -fsSL --retry 3 --max-time 120 "$URL.sha256" | awk -v asset="$ASSET" '$2 == asset {print $1}')
+            [[ "$SHA" =~ ^[0-9a-f]{64}$ ]]
+            jq --arg u "$URL" --arg s "$SHA" --arg v "$VER" \
+              '.pods.url=$u | .pods.sha256=$s | .pods.version=$v' \
+              "$CHECKSUMS" > tmp.json && mv tmp.json "$CHECKSUMS"
           fi
 
           if [[ "$NOTESD_UPDATE" == "true" ]]; then

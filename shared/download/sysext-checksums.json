@@ -73,6 +73,11 @@
       "signer_workflow": ".github/workflows/release.yml"
     }
   },
+  "pods": {
+    "url": "https://github.com/superultrainc/pods/releases/download/v1.0.12/pods-linux-x86_64-1.0.12.tar.zst",
+    "sha256": "a88aeb333df183c1e9c38e67b6bb329c1d953db6a1062e93f9b5041d177e2194",
+    "version": "1.0.12"
+  },
   "sunshine": {
     "url": "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/sunshine_2026.914.233613-1+debiantrixie_amd64.deb",
     "sha256": "a86f858cbae57f60ecebd445402ee0295c1c057b857bd45d44c2ea2d255cbbfb",

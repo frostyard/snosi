@@ -1,0 +1,76 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+# shellcheck disable=SC1091
+source "$SRCDIR/shared/download/verified-download.sh"
+pin="$SRCDIR/shared/download/sysext-checksums.json"
+version=$(jq -er '.pods.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' "$pin")
+url=$(jq -er '.pods.url' "$pin")
+[[ $(dpkg --print-architecture) == amd64 ]]
+release="pods-linux-x86_64-$version"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+archive="$work/$release.tar.zst"
+verified_download pods "$archive"
+# The detached proof comes from the same pinned release URL. Do not use a
+# key from that download, and authenticate the archive before unpacking it.
+curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+    --output "$archive.minisig" "$url.minisig"
+minisign -Vqm "$archive" -x "$archive.minisig" -p "$SRCDIR/mkosi.images/pods/pods-release.pub"
+
+uuid=pods@superwhisper.com
+members=(VERSION bin/pods package/podsd.service licenses/LICENSE licenses/third-party-licenses.txt)
+for file in extension.js metadata.json quickSettings.js shared.js stylesheet.css; do
+    members+=("gnome-extension/$uuid/$file")
+done
+for model in buds pro max; do
+    icon="pods-$model-symbolic.svg"
+    members+=("icons/$icon" "gnome-extension/$uuid/$icon")
+done
+# Select exact members. In particular, do not extract or run installer or
+# setup-user scripts, and don't ship the Plasma or Omarchy payloads.
+tar --extract --file "$archive" --directory "$work" --no-same-owner --no-same-permissions \
+    --no-recursion -- "${members[@]/#/$release/}"
+src="$work/$release"
+for member in "${members[@]}"; do
+    [[ -f "$src/$member" && ! -L "$src/$member" ]]
+done
+[[ $(cat "$src/VERSION") == "$version" ]]
+grep -Fxq 'ExecStart=/usr/bin/pods daemon' "$src/package/podsd.service"
+jq -e --arg uuid "$uuid" '.uuid == $uuid' "$src/gnome-extension/$uuid/metadata.json" >/dev/null
+
+# Register the version in mkosi's dpkg manifest through a local deb with no
+# maintainer scripts, like the other sysexts built from release archives.
+pkg="$work/pkg"
+mkdir -p "$pkg/DEBIAN"
+install -Dm755 "$src/bin/pods" "$pkg/usr/bin/pods"
+ln -s pods "$pkg/usr/bin/pods-ctl"
+unitdir="$pkg/usr/lib/systemd/user"
+install -Dm644 "$src/package/podsd.service" "$unitdir/podsd.service"
+# Both suites use this instance for the desktop. GDM's login and setup
+# instances can also start graphical-session.target, so do not hook that.
+wants="$unitdir/gnome-session@gnome.target.wants"
+mkdir -p "$wants"
+ln -s ../podsd.service "$wants/podsd.service"
+install -Dm644 "$SRCDIR/mkosi.images/pods/pods-session.conf" "$unitdir/podsd.service.d/10-pods-session.conf"
+install -Dm755 "$SRCDIR/mkosi.images/pods/pods-session.sh" "$pkg/usr/libexec/pods-session"
+for member in "${members[@]}"; do
+    case "$member" in
+        gnome-extension/*) dest="gnome-shell/extensions/${member#gnome-extension/}" ;;
+        icons/*) dest="icons/hicolor/scalable/status/${member#icons/}" ;;
+        licenses/*) dest="doc/pods/${member#licenses/}" ;;
+        *) continue ;;
+    esac
+    install -Dm644 "$src/$member" "$pkg/usr/share/$dest"
+done
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: pods
+Version: $version
+Architecture: amd64
+Maintainer: Frostyard <noreply@frostyard.org>
+Homepage: https://github.com/superultrainc/pods
+Description: AirPods daemon and GNOME Shell extension
+CONTROL
+mkdir -p "$ARTIFACTDIR/org.frostyard.pods"
+dpkg-deb --build --root-owner-group -Znone "$pkg" "$ARTIFACTDIR/org.frostyard.pods/pods.deb"

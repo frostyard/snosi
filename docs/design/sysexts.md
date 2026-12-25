@@ -71,6 +71,7 @@ Sysexts are overlay images that extend the immutable base OS by adding files und
 | **openbot** | openbot | OpenBot desktop workspace for AI agents. The build extracts the pinned x86-64 AppImage under `/usr/lib/openbot`. Opt-in on Snow and Snowfield. [PolyForm Noncommercial license](https://github.com/nightly-labs/openbot/blob/v0.81.3/LICENSE). |
 | **paseo** | paseo | Paseo coding agent workspace desktop app (pinned .deb via verified_download from getpaseo/paseo GitHub releases, relocated from /opt) |
 | **podman** | podman | Podman, distrobox, buildah, crun, slirp4netns |
+| **pods** | pods | [Pods](#pods): AirPods battery, listening modes and microphone support for GNOME. Opt-in on Snow and Snowfield (x86-64). |
 | **sunshine** | sunshine | Sunshine self-hosted game streaming host (official pinned Trixie .deb via verified_download; trixie builds only) |
 | **t3code** | t3code | T3 Code desktop app for coding agents. The sysext installs the pinned upstream amd64 deb under `/usr/lib/t3code` and is opt-in on Snow and Snowfield. |
 | **tailscale** | tailscale | Tailscale VPN client |
@@ -357,6 +358,68 @@ shape under real systemd, with a negative control without the `-`.
 - `mimeapps.list` is a shared path, not a drop-in directory. The base and other sysexts must not also ship this path: overlayfs replaces the whole file rather than merging its entries
 - `SYSEXT_REVISION=2` republishes the association at the same package version; remove it when the package version bumps
 - Ships hicolor icons, so the shared `sysext-strip-icon-cache.sh` finalize step is required
+
+### Pods
+
+On Snow or Snowfield, turn on **Pods** in Features, or run
+`sudo updex features enable pods --now`. Sign out and back in once. The
+sysext's vendor `gnome-session@gnome.target.wants/` link starts the packaged
+`podsd.service` in the normal GNOME desktop session, not at boot and not as
+root. The GDM greeter and GNOME Initial Setup use different session targets;
+Pods does not start in either, even when GDM assigns them dynamic users.
+If your user manager stays alive across logout (for example, due to another
+login or lingering), run `systemctl --user daemon-reload` before signing
+out so it sees the new link. `pods status` should answer even when no
+AirPods or Bluetooth adapter is present. The daemon waits for BlueZ and
+can see it arrive later; the session wrapper filters only BlueZ's expected
+missing-name diagnostic, not other errors.
+
+After signing back in, turn on **Pods** in GNOME Extensions, or run
+`gnome-extensions enable pods@superwhisper.com` as your desktop user. Snow
+sets its built-in extensions with a schema default; Pods does not change
+that default or replace your `enabled-extensions` list. Its controls appear
+when AirPods connect or battery readings arrive. On a machine without
+AirPods, use `gnome-extensions info pods@superwhisper.com` to check that the
+extension is loaded and active; the healthy, disconnected applet hides
+its controls.
+
+To remove Pods while it is merged, run
+`sudo updex features disable pods --now --force`, then reboot. Without
+`--force`, updex refuses to remove the active sysext and changes nothing.
+Rebooting ends any running Pods user service and unloads the extension
+from Shell.
+
+updex leaves an `Enabled=false` drop-in in
+`/etc/sysupdate.pods.d/pods.feature.d/00-updex.conf`. GNOME can retain
+`pods@superwhisper.com` in `enabled-extensions`; without its files this
+entry does nothing. The state directory remains at `$XDG_STATE_HOME/pods`
+(default `~/.local/state/pods`). It was empty after removal in the Snow VM
+without AirPods. Any saved settings or pairing data stay there for the
+next time you opt in; updex removes nothing from your home.
+
+**If you already used the upstream installer:** keep only one install.
+A user unit in `~/.config/systemd/user/` (or the user's data directory)
+takes precedence over the system-supplied user unit. The home GNOME
+extension also takes precedence, and `~/.local/bin/pods` and `pods-ctl`
+can shadow `/usr/bin` on `PATH`. Before enabling the sysext, remove the
+upstream install with its documented uninstall procedure, keeping state
+and keys (do not purge). No installer cleanup or migration runs on
+login. To confirm which copy is in use, check `command -v pods`,
+`systemctl --user show -p FragmentPath podsd.service` and
+`gnome-extensions info pods@superwhisper.com`.
+
+**Optional:** case battery and auto connect need BlueZ experimental
+advertisement monitoring. To opt in separately, set `Experimental = true`
+under `[General]` in `/etc/bluetooth/main.conf` and reboot or restart
+Bluetooth (this disconnects Bluetooth devices). The sysext does not
+change BlueZ configuration.
+
+The sysext builds against `gui-base` for the desktop's PipeWire and glibc
+(v1.0.12 needs glibc ≥ 2.39). It packages only allowlisted files from the
+SHA-256-pinned upstream archive. The mkosi build overlay verifies the
+archive with minisign and the in-tree upstream key before extraction; the
+verifier, key, and upstream scripts are not shipped. Only the packaged
+GNOME surface, user daemon, CLI, icons and notices enter the image.
 
 ### himmelblau
 - Base-built (`Dependencies=base`): floe needs Entra SSH logins as much as snow needs GDM ones, and nothing in the set links a GUI toolkit. Packages come from the upstream **stable** Debian 13 repo; its source and key are scoped to `shared/himmelblau/sandbox/` (`etc/apt/sources.list.d/himmelblau.sources`, key `himmelblau.gpg`) and used only by a second mkosi invocation with `--sandbox-tree=shared/himmelblau/sandbox` ([ADR-0020](../adr/0020-scope-third-party-apt-sources.md)). `check-packages.yml` tracks the `himmelblau` sentinel in `package-versions.json`. The retired 2026-07 sysext built from `nightly/latest` (fable audit M10)
