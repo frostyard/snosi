@@ -20,10 +20,9 @@
 # Environment:
 #   SMOKE_CONSOLE_COPY  copy the serial log here (pass and fail alike)
 #   ISO_BOOT_TIMEOUT    seconds to wait for the firn installer (default 420)
-#   VM_MEMORY           guest RAM in MiB (default 6144: the all-in-RAM rootfs
-#                       is a tmpfs capped at half of RAM, and the ISO needs
-#                       about 4.5 GiB to unpack -- docs/adr/0022-installer-
-#                       graphical-and-console-boot-entries.md)
+#   VM_MEMORY           guest RAM in MiB (default 6144). Allow 6 GiB for
+#                       this test: even the console entry unpacks the shared
+#                       live rootfs into a tmpfs capped at half of guest RAM.
 set -euo pipefail
 
 usage() {

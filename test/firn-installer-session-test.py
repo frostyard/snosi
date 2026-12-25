@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Run the live launchers with fake compositor, audio and UI executables."""
+import json
 import os
 from pathlib import Path
 import select
@@ -8,6 +9,7 @@ import signal
 import subprocess
 import tempfile
 import textwrap
+import time
 import unittest
 
 
@@ -54,17 +56,21 @@ class SessionTest(unittest.TestCase):
 
     def test_ordinary_and_speech_boot_routes(self):
         launcher = self.launcher("firn-gui-session")
+        cage = str(self.path / "cage")
+        ordinary = ["1", [cage, "-d", "-s", "--", str(self.path / "firn-gui"), "--kiosk"]]
+        speech = [None, [str(self.path / "dbus-run-session"), "--", cage, "-d", "-s", "--",
+                         "/usr/lib/firn/firn-gui-speech"]]
         for cmdline, expected in (
-            ("quiet systemd.unit=firn-graphical.target", "cage:1:firn-gui"),
-            ("firn.speech=0 xfirn.speech=1 firn.speech=10", "cage:1:firn-gui"),
-            ("firn.speech=1", "dbus-run-session:unset:firn-gui-speech"),
-            ("quiet firn.speech=1 systemd.unit=firn-graphical.target", "dbus-run-session:unset:firn-gui-speech"),
+            ("quiet systemd.unit=firn-graphical.target", ordinary),
+            ("firn.speech=0 xfirn.speech=1 firn.speech=10", ordinary),
+            ("firn.speech=1", speech),
+            ("quiet firn.speech=1 systemd.unit=firn-graphical.target", speech),
         ):
             with self.subTest(cmdline=cmdline):
                 (self.path / "cmdline").write_text(cmdline + "\n")
                 result = subprocess.run([launcher], env=self.env, timeout=3,
                                         check=True, text=True, capture_output=True)
-                self.assertEqual(result.stdout.strip(), expected)
+                self.assertEqual(json.loads(result.stdout), expected)
 
     def start_speech(self, **kwargs):
         p = subprocess.Popen([self.launcher("firn-gui-speech")], env=self.env,
@@ -80,6 +86,26 @@ class SessionTest(unittest.TestCase):
 
         self.addCleanup(stop)
         return p
+
+    def test_speech_launcher_enables_accessibility_and_starts_orca(self):
+        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.assertEqual(self.call_args("gdbus"), [
+            "call", "--session", "--timeout", "3", "--dest", "org.a11y.Bus",
+            "--object-path", "/org/a11y/bus", "--method", "org.freedesktop.DBus.Properties.Set",
+            "org.a11y.Status", "ScreenReaderEnabled", "<true>",
+        ])
+        self.assertEqual(self.call_args("orca"), ["--enable", "speech"])
+        self.assertEqual(self.call_args("firn-gui"), ["--kiosk"])
+
+    def call_args(self, name):
+        # Orca starts in the background. Wait briefly for its fake to run
+        # instead of assuming it was scheduled before the Firn stub exited.
+        record = self.path / f"{name}.json"
+        deadline = time.monotonic() + 2
+        while not record.exists() and time.monotonic() < deadline:
+            time.sleep(0.025)
+        self.assertTrue(record.exists(), f"{name} was not started")
+        return json.loads(record.read_text())
 
     def test_pipewire_is_ready_before_wireplumber_starts(self):
         self.env["READY_DELAY"] = "0.5"
@@ -118,6 +144,7 @@ class SessionTest(unittest.TestCase):
 
 FAKE = """\
 #!/usr/bin/python3
+import json
 import os
 from pathlib import Path
 import signal
@@ -127,10 +154,14 @@ import time
 
 name = Path(sys.argv[0]).name
 state = Path(os.environ["STATE"])
+if name in ("gdbus", "orca", "firn-gui"):
+    record = state / f"{name}.pending"
+    record.write_text(json.dumps(sys.argv[1:]))
+    record.rename(state / f"{name}.json")
 if name in ("ls", "udevadm", "gdbus"):
     sys.exit(0)
 if name in ("dbus-run-session", "cage"):
-    print(f"{name}:{os.environ.get('NO_AT_BRIDGE', 'unset')}:{Path(sys.argv[-1 if name == 'dbus-run-session' else -2]).name}")
+    print(json.dumps([os.environ.get("NO_AT_BRIDGE"), sys.argv]))
 elif name == "pipewire":
     time.sleep(float(os.environ.get("READY_DELAY", "0")))
     (state / "server-ready").touch()

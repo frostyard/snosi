@@ -173,12 +173,15 @@ at boot, and the boot-entry contract of
 [ADR-0022](../adr/0022-installer-graphical-and-console-boot-entries.md):
 console as the timed default, each tty1 frontend wanted only by its target,
 and a condition-free `firn-gui.service` whose every exit hands tty1 to the
-TUI. The `s` entry opts into speech with `firn.speech=1`; the guard checks
-that it reuses the graphical target, has the live speech packages and
-starts Orca and Firn inside one private D-Bus and Cage session. Launcher
-fixtures also check audio startup order, inherited descriptor cleanup,
-and that a stubborn dispatcher cannot hold up Cage exit. These checks
-do not show whether the first screen is spoken or whether audio is audible.
+TUI. The `s` entry opts into speech with `firn.speech=1`. The guard checks
+that it reuses the graphical target and has the live speech packages.
+Launcher fixtures check that the speech route runs its launcher under Cage
+inside `dbus-run-session`, and that the launcher sets the AT-SPI
+`ScreenReaderEnabled` flag and starts Orca with speech and Firn in kiosk
+mode. The fixtures
+also check audio startup order, inherited descriptor cleanup, and that a
+stubborn dispatcher cannot hold up Cage exit. They do not run an actual
+compositor or show whether the first screen is spoken or audio is audible.
 The removed native install live mode is not a bootc proof.
 `test/firn-gui-scope-test.sh` keeps `frostyard-firn-gui`, Firn's
 disk-erasing graphical installer, on the ISO: outside `shared/firn-installer/`
