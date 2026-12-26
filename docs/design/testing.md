@@ -355,9 +355,9 @@ the mode, with `cancel-in-progress: false`
 Its self-test mutates the workflow and requires each mutation to fail; the
 mutations include the single-group form, a group without the product, a group
 without the mode and `cancel-in-progress: true`. It also checks that in
-`build-images.yml` the immutable push through `latest` promotion use
+`build-images.yml` the steps from the immutable push through `latest` promotion use
 Actions' default success gate, with validation and attestation before
-promotion ([ADR-0045](../adr/0045-sign-the-sbom-before-promoting-latest.md)).
+promotion ([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)).
 This is a static check, not a publication run.
 `test/bootc-secure-forky-promotion-test.sh` runs `promote-forky-image.sh`
 with a fake `skopeo`: it refuses every suite but forky, an invalid image or
