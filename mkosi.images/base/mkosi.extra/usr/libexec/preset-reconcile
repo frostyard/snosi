@@ -1,36 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Incrementally apply NEW enablement policy after image updates.
-#
-# The preset-owned enablement model applies presets exactly once (first
-# boot or the migration boundary) — a unit newly enabled by a LATER
-# image's preset policy would otherwise never be enabled on existing
-# installs, because bootc's /etc merge carries the runtime-created
-# symlinks forward and no first boot re-runs preset-all.
-#
-# This closes that gap safely:
-#   - /usr/share/snosi/enablement-manifest.txt is the image's current
-#     enablement policy (recorded at build by the outformat finalize).
-#   - /var/lib/snosi/enablement-manifest.applied is the last policy this
-#     install applied.
-#   - Entries ADDED to the manifest since then are new image policy by
-#     construction — the admin cannot have disabled a unit that did not
-#     exist in the previous policy — so preset exactly those units.
-#     Masked units are skipped by systemctl preset, so an admin mask
-#     always wins. This only CREATES /etc symlinks; deletions never
-#     happen here (see CLAUDE.md "Runtime service enablement changes are
-#     forbidden" for why deletions are the dangerous class).
-#   - Entries REMOVED from the manifest are ambiguous (policy flip vs.
-#     something else): recorded for the drift report, never auto-disabled.
-#
-# Newly enabled services take effect at the NEXT boot: this runs after
-# the boot transaction is computed, deliberately — mutating the running
-# transaction is not worth the complexity for a rare event.
+# Incrementally apply new enablement policy after image updates.
+# Preset only unit names never seen in this install's manifest (per scope),
+# not new links for known names. In particular, a unit can gain a link,
+# change targets, or return after an absence without losing its admin opt-out.
+# Keep the last manifest separately so link removals still reach the drift
+# report. Never auto-disable. New enablement takes effect at the next boot.
 set -euo pipefail
 
 MANIFEST=/usr/share/snosi/enablement-manifest.txt
 STATE_DIR=/var/lib/snosi
 STORED="$STATE_DIR/enablement-manifest.applied"
+SEEN="$STATE_DIR/enablement-units.seen"
 REMOVALS="$STATE_DIR/preset-removals"
 MARKER=/var/lib/preset-enablement.done
 
@@ -40,49 +21,59 @@ MARKER=/var/lib/preset-enablement.done
 [[ -f "$MARKER" ]] || exit 0
 
 mkdir -p "$STATE_DIR"
+if [[ -f "$SEEN" && -f "$STORED" ]] && cmp -s "$STORED" "$MANIFEST"; then
+    exit 0
+fi
+
+# Manifest lines are "<scope> <relative-path>". Track the basename within
+# each scope so new wants links don't look like new units.
+seen_tmp=$(mktemp "$STATE_DIR/.enablement-units.XXXXXX")
+trap 'rm -f "$seen_tmp"' EXIT
+manifests=("$MANIFEST")
+if [[ ! -f "$SEEN" ]]; then
+    # On a legacy upgrade the previous manifest and most recent removals
+    # are all we have. An apparent addition could be a long-absent unit
+    # the admin disabled. Seed history without applying presets this boot.
+    for old in "$STORED" "$REMOVALS"; do
+        [[ ! -f "$old" ]] || manifests+=("$old")
+    done
+fi
+awk 'NF == 2 {sub(/.*\//, "", $2); print $1, $2}' "${manifests[@]}" | LC_ALL=C sort -u > "$seen_tmp"
+
+new_units=""
+if [[ -f "$SEEN" ]]; then
+    if [[ -f "$STORED" ]]; then
+        new_units=$(LC_ALL=C comm -13 "$SEEN" "$seen_tmp")
+    fi
+    LC_ALL=C sort -u -o "$seen_tmp" "$SEEN" "$seen_tmp"
+fi
+# Commit the history before touching /etc: an interrupted run must not
+# retry a unit the admin could already have disabled after the first attempt.
+mv -f "$seen_tmp" "$SEEN"
+
+while read -r scope unit; do
+    [[ -n "$unit" ]] || continue
+    scope_args=()
+    [[ "$scope" != user ]] || scope_args=(--global)
+    echo "applying new enablement policy: $scope $unit"
+    # etc-guard-allow: create-only preset for new unit names; systemctl respects masks
+    if ! systemctl "${scope_args[@]}" --preset-mode=enable-only preset -- "$unit"; then
+        # A top-level alias may fail harmlessly; preset its real name when
+        # the manifest also lists it in a wants directory.
+        echo "warning: preset failed for $scope $unit (alias entry?)" >&2
+    fi
+done <<< "$new_units"
 
 if [[ ! -f "$STORED" ]]; then
     cp "$MANIFEST" "$STORED"
     echo "initialized applied-policy snapshot ($(wc -l < "$STORED") entries)"
-    exit 0
+elif ! cmp -s "$STORED" "$MANIFEST"; then
+    removed=$(LC_ALL=C comm -23 "$STORED" "$MANIFEST")
+    if [[ -n "$removed" ]]; then
+        printf '%s\n' "$removed" > "$REMOVALS"
+        echo "recorded $(wc -l < "$REMOVALS") policy removals for the drift report (not auto-disabled)"
+    else
+        rm -f "$REMOVALS"
+    fi
+    cp "$MANIFEST" "$STORED"
 fi
-
-added=$(LC_ALL=C comm -13 "$STORED" "$MANIFEST")
-removed=$(LC_ALL=C comm -23 "$STORED" "$MANIFEST")
-
-if [[ -z "$added" && -z "$removed" ]]; then
-    exit 0
-fi
-
-rc=0
-if [[ -n "$added" ]]; then
-    # Manifest lines are "<scope> <relative-path>"; reduce to unique unit
-    # names per scope. Alias entries (top-level, no directory) resolve to
-    # the same unit as their wants entry; preset of an alias name can fail
-    # harmlessly, so tolerate individual failures but report them.
-    for scope in system user; do
-        units=$(awk -v s="$scope" '$1 == s {n=$2; sub(".*/", "", n); print n}' <<<"$added" | LC_ALL=C sort -u)
-        [[ -n "$units" ]] || continue
-        scope_flag=""
-        [[ "$scope" == "user" ]] && scope_flag="--global"
-        while IFS= read -r unit; do
-            [[ -n "$unit" ]] || continue
-            echo "applying new enablement policy: $scope $unit"
-            # etc-guard-allow: creates enablement for units newly added to the image's preset policy; masked units are skipped, deletions never happen here
-            if ! systemctl $scope_flag preset "$unit"; then
-                echo "warning: preset failed for $scope $unit (alias entry?)" >&2
-                rc=0  # non-fatal: the wants entry's real unit covers aliases
-            fi
-        done <<<"$units"
-    done
-fi
-
-if [[ -n "$removed" ]]; then
-    printf '%s\n' "$removed" > "$REMOVALS"
-    echo "recorded $(wc -l < "$REMOVALS") policy removals for the drift report (not auto-disabled)"
-else
-    rm -f "$REMOVALS"
-fi
-
-cp "$MANIFEST" "$STORED"
-exit "$rc"

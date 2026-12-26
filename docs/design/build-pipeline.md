@@ -353,8 +353,18 @@ keeps masks but removes build-time enablement links from `/etc`, leaving
 first-boot presets to recreate them. `check-runtime-etc-guard.sh` and
 `check-required-by-guard.sh` prevent these regressions. The base's
 `snosi-etc-diff` compares live `/etc` with the booted image's pristine tree;
-`preset-reconcile.service` applies newly added enablement policy without
-re-enabling units an administrator disabled.
+`preset-reconcile.service` presets newly seen unit names per scope, not
+new links for names it already knows. It keeps `/var/lib/snosi/enablement-units.seen`
+across updates, so a change of target or a unit's removal and return does not
+undo an administrator's disable. Masks still take precedence. The last manifest
+is kept separately to report removed links without deleting them.
+
+Without recorded unit history, the first run records the current manifest and
+any names available from the old snapshot and removal report, but skips applying
+presets. The old state cannot distinguish every returning unit from a truly new
+one; units introduced on that transition may need manual enablement. Later
+updates preset names not in the recorded history.
+
 `check-user-tmpfiles-guard.sh` checks tracked source paths and rule contents,
 not target mappings, build output or package files. It rejects paths at or
 under the unread `usr/lib/user-tmpfiles.d` directory and rules under any

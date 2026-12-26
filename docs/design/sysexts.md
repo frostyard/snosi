@@ -897,11 +897,12 @@ reboots the machine. The timer runs every 6 hours
 and runs only on AC power (`ConditionACPower=true`). See
 [updex ADR-0016](https://github.com/frostyard/updex/blob/main/docs/adr/0016-automatic-sysext-updates-apply-at-next-boot.md).
 
-An existing host gets the timer through `preset-reconcile.service`, which
-presets the units later ADDED to
-`/usr/share/snosi/enablement-manifest.txt`. It runs after the boot
-transaction, so the timer runs from the second boot of the first image that
-carries the preset.
+Once unit history is initialized, an existing host gets the timer through
+`preset-reconcile.service`, which presets previously unseen unit names in
+`/usr/share/snosi/enablement-manifest.txt`. It runs after the boot transaction,
+so that enablement takes effect at the next boot. See the
+[bootstrap behavior](build-pipeline.md#runtime-update-and-policy)
+for upgrades from older reconciliation state.
 
 `frostyard-updex` 2.3.1 also ships `updex-suite-switch.service`
 (`Type=oneshot`, `ExecStart=/usr/bin/updex features update --suite-switch`,
@@ -924,9 +925,10 @@ line and the absence of a mask.
 
 **Opt-out.** `systemctl mask updex-update.timer` is the durable per-host
 opt-out: a mask survives image updates, and `preset-reconcile` skips masked
-units. `systemctl disable --now updex-update.timer` also lasts, but only after
-the first image with the preset has enabled the timer once; a disable before
-that is not recorded, and `preset-reconcile` then enables the timer. Use
+units. `systemctl disable --now updex-update.timer` also lasts once the
+install has recorded the timer in its enablement policy. A disable before
+then leaves no record for reconciliation; mask the timer to opt out before
+it enters the policy. Use
 `updex features disable <name>` to stop the updates of one sysext, and
 `updex features rollback <name>` to go back one revision: updex then skips
 the rejected version and links the next newer one when it is published.
