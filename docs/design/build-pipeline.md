@@ -359,11 +359,15 @@ across updates, so a change of target or a unit's removal and return does not
 undo an administrator's disable. Masks still take precedence. The last manifest
 is kept separately to report removed links without deleting them.
 
-Without recorded unit history, the first run records the current manifest and
-any names available from the old snapshot and removal report, but skips applying
-presets. The old state cannot distinguish every returning unit from a truly new
-one; units introduced on that transition may need manual enablement. Later
-updates preset names not in the recorded history.
+On the first upgrade without unit-name history, the previous manifest snapshot
+and last removal report supply the known names. A unit absent from both gets
+its enable-only preset on that upgrade. A long-absent unit missing from both
+records looks new, so it may be re-enabled once even if previously disabled;
+a mask still wins. If there is no applied snapshot, first boot or the preset
+migration already applied the full policy, so reconciliation only seeds
+history. On later upgrades, names are checked against the persistent history.
+A failed preset leaves history and the snapshot unchanged so reconciliation
+can retry. See [ADR-0046](../adr/0046-preset-new-unit-names-on-upgrade.md).
 
 `check-user-tmpfiles-guard.sh` checks tracked source paths and rule contents,
 not target mappings, build output or package files. It rejects paths at or

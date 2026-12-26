@@ -897,12 +897,15 @@ reboots the machine. The timer runs every 6 hours
 and runs only on AC power (`ConditionACPower=true`). See
 [updex ADR-0016](https://github.com/frostyard/updex/blob/main/docs/adr/0016-automatic-sysext-updates-apply-at-next-boot.md).
 
-Once unit history is initialized, an existing host gets the timer through
-`preset-reconcile.service`, which presets previously unseen unit names in
-`/usr/share/snosi/enablement-manifest.txt`. It runs after the boot transaction,
-so that enablement takes effect at the next boot. See the
-[bootstrap behavior](build-pipeline.md#runtime-update-and-policy)
-for upgrades from older reconciliation state.
+An existing host gets the timer when `preset-reconcile.service` sees it as a
+new unit in `/usr/share/snosi/enablement-manifest.txt`. On the first upgrade
+without unit-name history, that means the timer is absent from both the
+previous manifest snapshot and the last removal report. On later upgrades it
+must be absent from the persistent history. A known timer is not re-enabled,
+and a mask always wins. The service runs after systemd assembles the boot
+transaction, so the new enablement takes effect at the next boot. See
+[upgrade reconciliation](build-pipeline.md#runtime-update-and-policy) for the
+limits of the old state.
 
 `frostyard-updex` 2.3.1 also ships `updex-suite-switch.service`
 (`Type=oneshot`, `ExecStart=/usr/bin/updex features update --suite-switch`,

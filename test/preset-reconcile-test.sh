@@ -11,6 +11,10 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin"
 cat > "$work/bin/systemctl" <<'SH'
 #!/bin/sh
+if [ -n "${FAIL_PRESET:-}" ] && [ "$*" = "--preset-mode=enable-only preset -- $FAIL_PRESET" ]; then
+    echo "injected preset failure for $FAIL_PRESET" >&2
+    exit 1
+fi
 exec "$REAL_SYSTEMCTL" --root="$TEST_ROOT" "$@"
 SH
 chmod +x "$work/bin/systemctl"
@@ -24,7 +28,7 @@ setup() {
     mkdir -p "$vendor/$scope" "$vendor/$scope-preset" \
         "$root/etc/systemd/$scope" "${manifest%/*}" "$state_dir"
     touch "$root/var/lib/preset-enablement.done"
-    printf 'enable *.service\n' > "$vendor/$scope-preset/10-test.preset"
+    printf 'enable *.service\nenable *.timer\n' > "$vendor/$scope-preset/10-test.preset"
     printf '[Unit]\nDescription=Test target\n' > "$vendor/$scope/default.target"
     cp "$vendor/$scope/default.target" "$vendor/$scope/other.target"
     # Run the shipped script with only its absolute data paths redirected.
@@ -109,28 +113,64 @@ for scope in system user; do
     done
 done
 
-# An old install has only the last manifest and, at most, the most recent
-# removals. On migration, a name absent from both could be a previously
-# disabled unit returning after several images; it must not be preset.
+# Legacy state protects names in either source, including a unit whose
+# WantedBy= changed and one returning from the last removal report. A
+# long-absent unit missing from both sources is indistinguishable from a
+# genuinely new unit, so both receive the preset on this one transition.
 setup legacy system
 unit disabled.service default.target
 unit reappearing.service default.target
 ctl preset disabled.service reappearing.service
 ctl disable disabled.service reappearing.service
 printf 'system default.target.wants/disabled.service\n' > "$state_dir/enablement-manifest.applied"
-printf 'system default.target.wants/removed.service\n' > "$state_dir/preset-removals"
+printf 'system default.target.wants/%s.service\n' removed removed-later > "$state_dir/preset-removals"
 unit disabled.service other.target
-write_manifest other.target.wants/disabled.service default.target.wants/reappearing.service
-run
-expect_state disabled.service disabled
-expect_state reappearing.service disabled
-
 unit removed.service default.target
-unit new.service default.target
-write_manifest other.target.wants/disabled.service default.target.wants/{new,reappearing,removed}.service
+unit newly-masked.service default.target
+ctl mask newly-masked.service
+printf '[Timer]\nOnBootSec=5min\n[Install]\nWantedBy=default.target\n' > "$vendor/$scope/updex-update.timer"
+write_manifest other.target.wants/disabled.service default.target.wants/{newly-masked.service,reappearing.service,removed.service,updex-update.timer}
 run
 expect_state disabled.service disabled
-expect_state reappearing.service disabled
 expect_state removed.service disabled
+expect_state newly-masked.service masked
+expect_state reappearing.service enabled
+expect_state updex-update.timer enabled
+
+ctl disable updex-update.timer
+unit removed-later.service default.target
+unit new.service default.target
+write_manifest other.target.wants/disabled.service default.target.wants/{new.service,reappearing.service,removed.service,removed-later.service,updex-update.timer}
+run
+expect_state disabled.service disabled
+expect_state removed-later.service disabled
+expect_state updex-update.timer disabled
 expect_state new.service enabled
+
+# A failed preset must not advance the snapshot or history, including on
+# the first upgrade. The real preset creates the alias on retry; an alias
+# entry can sort before its unit and is not itself a preset target.
+setup retry system
+unit unchanged.service default.target
+printf 'system default.target.wants/unchanged.service\n' > "$state_dir/enablement-manifest.applied"
+cp "$state_dir/enablement-manifest.applied" "$root/old-snapshot"
+unit retry.service default.target
+printf 'Alias=alias.service\n' >> "$vendor/$scope/retry.service"
+write_manifest alias.service default.target.wants/{retry,unchanged}.service
+if FAIL_PRESET=retry.service run; then
+    echo "not ok - $scenario/$scope: preset failure did not fail reconciliation" >&2
+    rc=1
+fi
+if [[ -e "$state_dir/enablement-units.seen" ]] || ! cmp -s "$root/old-snapshot" "$state_dir/enablement-manifest.applied"; then
+    echo "not ok - $scenario/$scope: state advanced after a failed preset" >&2
+    rc=1
+fi
+expect_state retry.service disabled
+run
+expect_state retry.service enabled
+expect_state alias.service alias
+if [[ ! -f "$state_dir/enablement-units.seen" ]] || ! cmp -s "$manifest" "$state_dir/enablement-manifest.applied"; then
+    echo "not ok - $scenario/$scope: state did not advance after retry" >&2
+    rc=1
+fi
 exit "$rc"

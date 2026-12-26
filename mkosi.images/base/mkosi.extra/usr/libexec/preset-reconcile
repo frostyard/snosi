@@ -27,42 +27,63 @@ fi
 
 # Manifest lines are "<scope> <relative-path>". Track the basename within
 # each scope so new wants links don't look like new units.
+unit_names() {
+    local skip_aliases=$1
+    shift
+    awk -v skip_aliases="$skip_aliases" 'NF == 2 && (!skip_aliases || $2 ~ /\//) {
+        sub(/.*\//, "", $2); print $1, $2
+    }' "$@" | LC_ALL=C sort -u
+}
+
+known_units=""
+if [[ -f "$SEEN" ]]; then
+    known_units=$(cat "$SEEN")
+else
+    # Legacy hosts only know the previous manifest and last removal report.
+    # A long-absent unit missing from both is indistinguishable from a new
+    # one and will receive the preset on this first upgrade.
+    old_manifests=()
+    for old in "$STORED" "$REMOVALS"; do
+        [[ ! -f "$old" ]] || old_manifests+=("$old")
+    done
+    if ((${#old_manifests[@]})); then
+        known_units=$(unit_names 0 "${old_manifests[@]}")
+    fi
+fi
+
+# No applied snapshot means first boot or migration already applied the
+# full policy; only seed history. Otherwise consider new unit names.
+if [[ -f "$STORED" ]]; then
+    # Top-level manifest entries are aliases, not preset targets. The real
+    # unit's preset creates its aliases along with its wants links.
+    candidates=$(unit_names 1 "$MANIFEST")
+    new_units=$(LC_ALL=C comm -13 <(printf '%s\n' "$known_units") - <<< "$candidates")
+    while read -r scope unit; do
+        [[ -n "$unit" ]] || continue
+        scope_args=()
+        [[ "$scope" != user ]] || scope_args=(--global)
+        case $(systemctl "${scope_args[@]}" is-enabled -- "$unit" 2>/dev/null || true) in
+            masked|masked-runtime)
+                echo "skipping masked unit: $scope $unit"
+                continue
+                ;;
+        esac
+        echo "applying new enablement policy: $scope $unit"
+        # etc-guard-allow: create-only preset for new unit names; leave masks in place
+        if ! systemctl "${scope_args[@]}" --preset-mode=enable-only preset -- "$unit"; then
+            echo "preset failed for $scope $unit; leaving policy state unchanged" >&2
+            exit 1
+        fi
+    done <<< "$new_units"
+fi
+
+# Do not mark names as seen until their presets have succeeded. A failed
+# run leaves both records untouched so the next run can retry the delta.
 seen_tmp=$(mktemp "$STATE_DIR/.enablement-units.XXXXXX")
 trap 'rm -f "$seen_tmp"' EXIT
-manifests=("$MANIFEST")
-if [[ ! -f "$SEEN" ]]; then
-    # On a legacy upgrade the previous manifest and most recent removals
-    # are all we have. An apparent addition could be a long-absent unit
-    # the admin disabled. Seed history without applying presets this boot.
-    for old in "$STORED" "$REMOVALS"; do
-        [[ ! -f "$old" ]] || manifests+=("$old")
-    done
-fi
-awk 'NF == 2 {sub(/.*\//, "", $2); print $1, $2}' "${manifests[@]}" | LC_ALL=C sort -u > "$seen_tmp"
-
-new_units=""
-if [[ -f "$SEEN" ]]; then
-    if [[ -f "$STORED" ]]; then
-        new_units=$(LC_ALL=C comm -13 "$SEEN" "$seen_tmp")
-    fi
-    LC_ALL=C sort -u -o "$seen_tmp" "$SEEN" "$seen_tmp"
-fi
-# Commit the history before touching /etc: an interrupted run must not
-# retry a unit the admin could already have disabled after the first attempt.
+current_units=$(unit_names 0 "$MANIFEST")
+printf '%s\n' "$known_units" "$current_units" | sed '/^$/d' | LC_ALL=C sort -u > "$seen_tmp"
 mv -f "$seen_tmp" "$SEEN"
-
-while read -r scope unit; do
-    [[ -n "$unit" ]] || continue
-    scope_args=()
-    [[ "$scope" != user ]] || scope_args=(--global)
-    echo "applying new enablement policy: $scope $unit"
-    # etc-guard-allow: create-only preset for new unit names; systemctl respects masks
-    if ! systemctl "${scope_args[@]}" --preset-mode=enable-only preset -- "$unit"; then
-        # A top-level alias may fail harmlessly; preset its real name when
-        # the manifest also lists it in a wants directory.
-        echo "warning: preset failed for $scope $unit (alias entry?)" >&2
-    fi
-done <<< "$new_units"
 
 if [[ ! -f "$STORED" ]]; then
     cp "$MANIFEST" "$STORED"
