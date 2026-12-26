@@ -17,7 +17,7 @@ set -euo pipefail
 STATE_DIR=/var/lib/snosi
 REPORT="$STATE_DIR/etc-drift.report"
 HASH_FILE="$STATE_DIR/etc-drift.hash"
-PRESET_REMOVALS="$STATE_DIR/preset-removals"
+PRESET_REMOVALS=/etc/snosi/preset-reconcile/preset-removals
 
 mkdir -p "$STATE_DIR"
 

@@ -140,7 +140,9 @@ recreate links on true first boot (`/etc/machine-id` is `uninitialized`).
 On updates, `preset-reconcile` directly targets only unhandled unit names per
 scope; `Also=` can still enable known units. It records handled names
 separately from the last manifest so failed presets can be retried without
-replaying successful ones.
+replaying successful ones. Keep both with the links under deployment-local
+`/etc` so upgrades carry them forward together and bootc rollback selects
+an older copy of both.
 `base`, `gui-base` and the main image set `PresetVendor=no`
 (`test/preset-vendor-pin-test.sh`) to keep build-time enablement in `/etc`.
 Every remote `uses:` in `.github/workflows/` pins a 40-hex commit SHA with a

@@ -900,9 +900,10 @@ and runs only on AC power (`ConditionACPower=true`). See
 An existing host gets the timer when `preset-reconcile.service` sees it as a
 new unit in `/usr/share/snosi/enablement-manifest.txt`. On the first upgrade
 without unit-name history, that means the timer is absent from both the
-previous manifest snapshot and the last removal report. On later upgrades it
-must be absent from the persistent history. A known timer is not directly
-preset again, though another unit's `Also=` can enable it. Reconciliation
+legacy manifest snapshot and the last removal report. On later upgrades it
+must be absent from the history carried forward with the booted deployment's
+`/etc`. A known timer is not directly preset again, though another unit's
+`Also=` can enable it. Reconciliation
 skips the timer if systemd reports it as masked. The service runs after
 systemd assembles the boot transaction, so the new enablement takes effect
 at the next boot. See [upgrade reconciliation](build-pipeline.md#runtime-update-and-policy)
@@ -930,9 +931,10 @@ line and the absence of a mask.
 **Opt-out.** `systemctl mask updex-update.timer` is the durable per-host
 opt-out: a mask survives image updates, and `preset-reconcile` skips masked
 units. `systemctl disable --now updex-update.timer` also lasts once the
-install has recorded the timer in its enablement policy. A disable before
-then leaves no record for reconciliation; mask the timer to opt out before
-it enters the policy. Use
+deployment has recorded the timer in its enablement history. A disable
+before then leaves no record for reconciliation; mask the timer to opt out
+before it enters the policy. Rollback uses the older deployment's `/etc` and
+does not carry back a newer mask or disable. Use
 `updex features disable <name>` to stop the updates of one sysext, and
 `updex features rollback <name>` to go back one revision: updex then skips
 the rejected version and links the next newer one when it is published.

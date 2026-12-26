@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "preset reconciliation",
+  "correction": "Enable-only preset limits the operation to enablement, not to the named unit. Its Also= can enable another unit even when that other unit is already in reconciliation history.",
+  "evidence": "Blocked review of 5613abbc; systemd.unit(5), [Install] Also= semantics.",
+  "promoted_to": "docs/adr/0046-preset-new-unit-names-on-upgrade.md"
+}

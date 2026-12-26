@@ -8,7 +8,10 @@
 set -euo pipefail
 
 MANIFEST=/usr/share/snosi/enablement-manifest.txt
-STATE_DIR=/var/lib/snosi
+# bootc carries runtime additions to /etc into the next deployment, but
+# rollback selects the older /etc. Keep the records with the links they track.
+STATE_DIR=/etc/snosi/preset-reconcile
+LEGACY_DIR=/var/lib/snosi
 STORED="$STATE_DIR/enablement-manifest.applied"
 SEEN="$STATE_DIR/enablement-units.seen"
 REMOVALS="$STATE_DIR/preset-removals"
@@ -20,6 +23,15 @@ MARKER=/var/lib/preset-enablement.done
 [[ -f "$MARKER" ]] || exit 0
 
 mkdir -p "$STATE_DIR"
+
+previous=$STORED
+previous_removals=$REMOVALS
+if [[ ! -f "$STORED" ]]; then
+    # Import only the records shipped versions wrote, and never update them.
+    # A rollback to an older reconciler still uses the legacy files in /var.
+    previous="$LEGACY_DIR/enablement-manifest.applied"
+    previous_removals="$LEGACY_DIR/preset-removals"
+fi
 
 # Manifest lines are "<scope> <relative-path>". Track the basename within
 # each scope so new wants links don't look like new units.
@@ -39,7 +51,7 @@ else
     # A long-absent unit missing from both is indistinguishable from a new
     # one and will receive the preset on this first upgrade.
     old_manifests=()
-    for old in "$STORED" "$REMOVALS"; do
+    for old in "$previous" "$previous_removals"; do
         [[ ! -f "$old" ]] || old_manifests+=("$old")
     done
     if ((${#old_manifests[@]})); then
@@ -50,12 +62,12 @@ fi
 # No applied snapshot means first boot or migration already applied the
 # full policy; only seed history. Otherwise consider unhandled unit names.
 failed_units=()
-if [[ -f "$STORED" ]]; then
+if [[ -f "$previous" ]]; then
     # Top-level manifest entries are aliases, not preset targets. The real
     # unit's preset creates its aliases along with its wants links.
     candidates=$(unit_names 1 "$MANIFEST")
     new_units=$(LC_ALL=C comm -13 <(printf '%s\n' "$known_units") - <<< "$candidates")
-    if [[ -z "$new_units" && -f "$SEEN" ]] && cmp -s "$STORED" "$MANIFEST"; then
+    if [[ -z "$new_units" && -f "$SEEN" && "$previous" == "$STORED" ]] && cmp -s "$STORED" "$MANIFEST"; then
         exit 0
     fi
     while read -r scope unit; do
@@ -89,16 +101,20 @@ fi
 printf '%s\n' "$known_units" "$current_units" | sed '/^$/d' | LC_ALL=C sort -u > "$seen_tmp"
 mv -f "$seen_tmp" "$SEEN"
 
-if [[ ! -f "$STORED" ]]; then
+if [[ ! -f "$previous" ]]; then
     cp "$MANIFEST" "$STORED"
     echo "initialized applied-policy snapshot ($(wc -l < "$STORED") entries)"
-elif ! cmp -s "$STORED" "$MANIFEST"; then
-    removed=$(LC_ALL=C comm -23 "$STORED" "$MANIFEST")
+elif ! cmp -s "$previous" "$MANIFEST"; then
+    removed=$(LC_ALL=C comm -23 "$previous" "$MANIFEST")
     if [[ -n "$removed" ]]; then
         printf '%s\n' "$removed" > "$REMOVALS"
         echo "recorded $(wc -l < "$REMOVALS") policy removals for the drift report (not auto-disabled)"
     else
-        rm -f "$REMOVALS"
+        : > "$REMOVALS"
     fi
+    cp "$MANIFEST" "$STORED"
+elif [[ "$previous" != "$STORED" ]]; then
+    # Initial import with an unchanged manifest: preserve the last report.
+    [[ ! -f "$previous_removals" ]] || cp "$previous_removals" "$REMOVALS"
     cp "$MANIFEST" "$STORED"
 fi

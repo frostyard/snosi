@@ -11,8 +11,8 @@
 # with no unit behind it would leave every install without problem records or
 # without the report sender, silently, and a preset line with no
 # enablement-manifest entry would leave an EXISTING host without the timer:
-# preset-reconcile only presets the units ADDED to
-# /usr/share/snosi/enablement-manifest.txt (ADR-0002).
+# preset-reconcile only targets unhandled unit names listed in
+# /usr/share/snosi/enablement-manifest.txt (ADR-0046).
 #
 # This is a NON-chroot mkosi FinalizeScript: it runs on the host against
 # $BUILDROOT, after shared/outformat/image/finalize/mkosi.finalize.chroot has

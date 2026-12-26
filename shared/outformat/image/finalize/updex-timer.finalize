@@ -15,7 +15,7 @@
 # updex-update.service runs (updex ADR-0021). A preset line with no unit behind
 # it would leave every install without that unit, silently, and a preset line
 # with no enablement-manifest entry would leave an EXISTING host without it:
-# preset-reconcile only presets the units ADDED to
+# preset-reconcile only targets unhandled unit names listed in
 # /usr/share/snosi/enablement-manifest.txt.
 #
 # This is a NON-chroot mkosi FinalizeScript: it runs on the host against
