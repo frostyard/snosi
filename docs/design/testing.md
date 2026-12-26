@@ -129,7 +129,19 @@ the daily limit and the weekly count, the answer handling, `install_age` and
 `test/coredump-guard-test.sh` fixtures `coredump.finalize`
 (`Storage=none`, `ProcessSizeMax`, `%d` and `%F`, `fs.suid_dumpable`, libdw
 and libelf). `test/bootc-container-policy-test.sh` pins 1 stager
-`error_class` case for each class.
+`error_class` case for each class. `test/bootc-update-held-rollback-test.sh`
+stubs bootc and Podman to check that a pulled rollback digest is recorded
+as `held-rollback` without package capture or staging.
+`test/bootc-update-timer-preset-test.sh` uses `systemctl --root` with the
+shipped base presets and a stand-in upstream bootc timer to check that
+`timers.target` pulls in the stage-only timer and leaves the upstream
+fetch/apply timer disabled. It does not run either timer.
+`test/bootc-bootloader-reconcile-test.sh` tests fallback ESP discovery on
+flat and nested `lsblk` JSON, with an ESP on another disk. Mounts and
+signature checks are stubbed.
+`test/sysext-postoutput-test.sh` compares fixture output basenames for both
+suites with the shipped transfer patterns and checks each transfer's source
+directory and current symlink setting. It does not fetch or install a sysext.
 `test/snosi-stream-test.sh` drives `snosi-stream` (ADR-0042) with
 PATH stubs for `bootc`, `podman` and `systemctl` and a fixture os-release
 behind the paired hook `SNOSI_STREAM_TEST_HOOKS=1`, and proves the pairing:
@@ -342,7 +354,11 @@ the mode, with `cancel-in-progress: false`
 ([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md)).
 Its self-test mutates the workflow and requires each mutation to fail; the
 mutations include the single-group form, a group without the product, a group
-without the mode and `cancel-in-progress: true`.
+without the mode and `cancel-in-progress: true`. It also checks that in
+`build-images.yml` the immutable push through `latest` promotion use
+Actions' default success gate, with validation and attestation before
+promotion ([ADR-0045](../adr/0045-sign-the-sbom-before-promoting-latest.md)).
+This is a static check, not a publication run.
 `test/bootc-secure-forky-promotion-test.sh` runs `promote-forky-image.sh`
 with a fake `skopeo`: it refuses every suite but forky, an invalid image or
 digest and a bad auth file before any registry call, fails when `:forky`

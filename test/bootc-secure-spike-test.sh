@@ -437,8 +437,13 @@ EOF
     cat >"$fixture_root/guest-block.json" <<'EOF'
 {"blockdevices":[{"path":"/dev/vda","name":"vda","type":"disk","children":[{"path":"/dev/vda1","name":"vda1","pkname":"vda","type":"part","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b"},{"path":"/dev/vda2","name":"vda2","pkname":"vda","type":"part","parttype":"4f68bce3-e8cd-4db1-96e7-fbcaf984b709","children":[{"path":"/dev/mapper/root","name":"root","pkname":"vda2","type":"crypt"}]}]}]}
 EOF
-    assert_equals "the unique ESP beside the encrypted root backing partition is selected" \
+    assert_equals "nested lsblk: the unique ESP beside the encrypted root backing partition is selected" \
         "$(colocated_esp_from_lsblk "$fixture_root/guest-block.json" /dev/vda2)" "/dev/vda1"
+    # The live guest probe requests PATH without NAME, so exercise the flat form too.
+    jq '{blockdevices: [.blockdevices[] | recurse(.children[]?) | del(.children, .name)]}' \
+        "$fixture_root/guest-block.json" >"$fixture_root/guest-block-flat.json"
+    assert_equals "flat lsblk: the unique ESP beside the encrypted root backing partition is selected" \
+        "$(colocated_esp_from_lsblk "$fixture_root/guest-block-flat.json" /dev/vda2)" "/dev/vda1"
     jq '(.blockdevices[0].children[0].parttype = "00000000-0000-0000-0000-000000000000")' \
         "$fixture_root/guest-block.json" >"$fixture_root/guest-block-no-esp.json"
     assert_failure "no colocated ESP is rejected" \
