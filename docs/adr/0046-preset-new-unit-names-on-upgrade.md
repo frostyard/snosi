@@ -14,9 +14,10 @@ last removal report do not retain all earlier unit names.
 
 ## Decision
 
-`preset-reconcile` uses `systemctl --preset-mode=enable-only preset` for new
-unit names, keyed by system or global user scope. It keeps all names it has
-seen in `/var/lib/snosi/enablement-units.seen`. Masks are honored. Top-level
+`preset-reconcile` uses `systemctl --preset-mode=enable-only preset` for
+unhandled unit names, keyed by system or global user scope. It keeps handled
+names in `/var/lib/snosi/enablement-units.seen` and skips direct targets that
+`systemctl is-enabled` reports as `masked` or `masked-runtime`. Top-level
 manifest aliases are not separate preset targets: the real unit's preset
 creates its aliases. Keep the previous manifest snapshot separately and
 continue reporting removed links without deleting them.
@@ -24,21 +25,23 @@ continue reporting removed links without deleting them.
 On the first upgrade with a snapshot but no history, treat names in either
 the previous snapshot or the last removal report as known. Preset new units
 absent from both. Without a snapshot, the full first-boot or migration
-presets have already run, so reconciliation only seeds history. Commit
-history and advance the snapshot only after the required presets succeed.
+presets have already run, so reconciliation only seeds history. Warn on
+individual preset failures and continue. Save handled names and advance the
+manifest snapshot and removal report even when a preset fails.
 
 ## Consequences
 
-- An upgrade does not recreate links for a known unit that the administrator
-  disabled, even if the unit returns after an absence. A newly shipped unit
-  can be enabled on the first upgrade as well as later upgrades. Links
+- A known unit is not directly preset again just because it gains a link,
+  changes targets, or returns after an absence. A new unit's `Also=` can
+  still enable a known unit that the administrator disabled. A newly shipped
+  unit can be enabled on the first upgrade as well as later upgrades. Links
   created by reconciliation take effect on the next boot.
 - During the transition from legacy state, a previously disabled unit that
   disappeared before both surviving records looks new and can be preset
-  again. A mask is the durable opt-out even when no history exists.
-- A failed or interrupted preset leaves the delta eligible for retry. If some
-  links were already created before the failure, the retry can reapply those
-  presets too; use a mask to opt out while reconciliation is pending.
+  again unless it is reported as masked.
+- A failed target remains eligible for retry while it is in the current
+  manifest, even if that preset created some links before failing. Successful
+  targets are not directly preset again once their history is saved.
 - ADR-0002's build-time stripping, first-boot presets, and no-auto-disable
   decision remain in force. Only the upgrade selection rule changes.
 

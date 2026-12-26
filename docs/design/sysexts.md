@@ -901,11 +901,12 @@ An existing host gets the timer when `preset-reconcile.service` sees it as a
 new unit in `/usr/share/snosi/enablement-manifest.txt`. On the first upgrade
 without unit-name history, that means the timer is absent from both the
 previous manifest snapshot and the last removal report. On later upgrades it
-must be absent from the persistent history. A known timer is not re-enabled,
-and a mask always wins. The service runs after systemd assembles the boot
-transaction, so the new enablement takes effect at the next boot. See
-[upgrade reconciliation](build-pipeline.md#runtime-update-and-policy) for the
-limits of the old state.
+must be absent from the persistent history. A known timer is not directly
+preset again, though another unit's `Also=` can enable it. Reconciliation
+skips the timer if systemd reports it as masked. The service runs after
+systemd assembles the boot transaction, so the new enablement takes effect
+at the next boot. See [upgrade reconciliation](build-pipeline.md#runtime-update-and-policy)
+for the limits of the old state.
 
 `frostyard-updex` 2.3.1 also ships `updex-suite-switch.service`
 (`Type=oneshot`, `ExecStart=/usr/bin/updex features update --suite-switch`,

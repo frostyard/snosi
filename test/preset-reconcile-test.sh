@@ -11,9 +11,13 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin"
 cat > "$work/bin/systemctl" <<'SH'
 #!/bin/sh
-if [ -n "${FAIL_PRESET:-}" ] && [ "$*" = "--preset-mode=enable-only preset -- $FAIL_PRESET" ]; then
-    echo "injected preset failure for $FAIL_PRESET" >&2
-    exit 1
+if [ -n "${FAIL_PRESET:-}" ]; then
+    case " $* " in
+        *" preset -- $FAIL_PRESET ")
+            echo "injected preset failure for $FAIL_PRESET" >&2
+            exit 1
+            ;;
+    esac
 fi
 exec "$REAL_SYSTEMCTL" --root="$TEST_ROOT" "$@"
 SH
@@ -147,30 +151,59 @@ expect_state removed-later.service disabled
 expect_state updex-update.timer disabled
 expect_state new.service enabled
 
-# A failed preset must not advance the snapshot or history, including on
-# the first upgrade. The real preset creates the alias on retry; an alias
-# entry can sort before its unit and is not itself a preset target.
+# A persistent failure must not block other units or the removal report,
+# nor re-enable a successfully preset unit after an administrator disables it.
+# The real preset creates the alias once the failure stops; the alias entry
+# sorts before its unit but is not itself a preset target.
 setup retry system
-unit unchanged.service default.target
-printf 'system default.target.wants/unchanged.service\n' > "$state_dir/enablement-manifest.applied"
-cp "$state_dir/enablement-manifest.applied" "$root/old-snapshot"
-unit retry.service default.target
+printf 'system default.target.wants/removed.service\n' > "$root/expected-removals"
+cp "$root/expected-removals" "$state_dir/enablement-manifest.applied"
+for name in before retry z-after; do
+    unit "$name.service" default.target
+done
 printf 'Alias=alias.service\n' >> "$vendor/$scope/retry.service"
-write_manifest alias.service default.target.wants/{retry,unchanged}.service
-if FAIL_PRESET=retry.service run; then
-    echo "not ok - $scenario/$scope: preset failure did not fail reconciliation" >&2
-    rc=1
-fi
-if [[ -e "$state_dir/enablement-units.seen" ]] || ! cmp -s "$root/old-snapshot" "$state_dir/enablement-manifest.applied"; then
-    echo "not ok - $scenario/$scope: state advanced after a failed preset" >&2
-    rc=1
-fi
-expect_state retry.service disabled
+write_manifest alias.service default.target.wants/{before,retry,z-after}.service
+for boot in 1 2; do
+    if ! FAIL_PRESET=retry.service run > "$root/boot.log" 2>&1; then
+        echo "not ok - $scenario/$scope: one failed preset aborted boot $boot reconciliation" >&2
+        rc=1
+    fi
+    cat "$root/boot.log"
+    if ! grep -Fxq 'injected preset failure for retry.service' "$root/boot.log"; then
+        echo "not ok - $scenario/$scope: missing preset attempt on boot $boot" >&2
+        rc=1
+    fi
+    if ! cmp -s "$manifest" "$state_dir/enablement-manifest.applied" ||
+        ! cmp -s "$root/expected-removals" "$state_dir/preset-removals"; then
+        echo "not ok - $scenario/$scope: snapshot or removal report wrong on boot $boot" >&2
+        rc=1
+    fi
+    expect_state retry.service disabled
+    expect_state z-after.service enabled
+    if [[ "$boot" == 1 ]]; then
+        expect_state before.service enabled
+        ctl disable before.service
+    else
+        expect_state before.service disabled
+    fi
+done
 run
 expect_state retry.service enabled
 expect_state alias.service alias
-if [[ ! -f "$state_dir/enablement-units.seen" ]] || ! cmp -s "$manifest" "$state_dir/enablement-manifest.applied"; then
-    echo "not ok - $scenario/$scope: state did not advance after retry" >&2
-    rc=1
-fi
+expect_state before.service disabled
+ctl disable retry.service
+run
+expect_state retry.service disabled
+
+# An administrator can override the image's enable preset locally. A normal
+# (non-enable-only) preset would disable this already enabled unit.
+setup enable-only system
+: > "$state_dir/enablement-manifest.applied"
+unit local.service default.target
+ctl enable local.service
+mkdir "$root/etc/systemd/system-preset"
+printf 'disable local.service\n' > "$root/etc/systemd/system-preset/00-local.preset"
+write_manifest default.target.wants/local.service
+run
+expect_state local.service enabled
 exit "$rc"

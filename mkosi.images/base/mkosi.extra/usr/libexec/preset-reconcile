@@ -1,9 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Incrementally apply new enablement policy after image updates.
-# Preset only unit names never seen in this install's manifest (per scope),
-# not new links for known names. In particular, a unit can gain a link,
-# change targets, or return after an absence without losing its admin opt-out.
+# Target unhandled unit names per scope, not new links for known names.
+# A new unit's preset can also enable another unit via Also=.
 # Keep the last manifest separately so link removals still reach the drift
 # report. Never auto-disable. New enablement takes effect at the next boot.
 set -euo pipefail
@@ -21,9 +20,6 @@ MARKER=/var/lib/preset-enablement.done
 [[ -f "$MARKER" ]] || exit 0
 
 mkdir -p "$STATE_DIR"
-if [[ -f "$SEEN" && -f "$STORED" ]] && cmp -s "$STORED" "$MANIFEST"; then
-    exit 0
-fi
 
 # Manifest lines are "<scope> <relative-path>". Track the basename within
 # each scope so new wants links don't look like new units.
@@ -52,12 +48,16 @@ else
 fi
 
 # No applied snapshot means first boot or migration already applied the
-# full policy; only seed history. Otherwise consider new unit names.
+# full policy; only seed history. Otherwise consider unhandled unit names.
+failed_units=()
 if [[ -f "$STORED" ]]; then
     # Top-level manifest entries are aliases, not preset targets. The real
     # unit's preset creates its aliases along with its wants links.
     candidates=$(unit_names 1 "$MANIFEST")
     new_units=$(LC_ALL=C comm -13 <(printf '%s\n' "$known_units") - <<< "$candidates")
+    if [[ -z "$new_units" && -f "$SEEN" ]] && cmp -s "$STORED" "$MANIFEST"; then
+        exit 0
+    fi
     while read -r scope unit; do
         [[ -n "$unit" ]] || continue
         scope_args=()
@@ -71,17 +71,21 @@ if [[ -f "$STORED" ]]; then
         echo "applying new enablement policy: $scope $unit"
         # etc-guard-allow: create-only preset for new unit names; leave masks in place
         if ! systemctl "${scope_args[@]}" --preset-mode=enable-only preset -- "$unit"; then
-            echo "preset failed for $scope $unit; leaving policy state unchanged" >&2
-            exit 1
+            echo "warning: preset failed for $scope $unit; will retry" >&2
+            failed_units+=("$scope $unit")
         fi
     done <<< "$new_units"
 fi
 
-# Do not mark names as seen until their presets have succeeded. A failed
-# run leaves both records untouched so the next run can retry the delta.
+# Keep only failed preset targets out of history so they can be retried
+# with an unchanged manifest. Advance the removal report independently.
 seen_tmp=$(mktemp "$STATE_DIR/.enablement-units.XXXXXX")
 trap 'rm -f "$seen_tmp"' EXIT
 current_units=$(unit_names 0 "$MANIFEST")
+if ((${#failed_units[@]})); then
+    # Failures are already in the candidate list's C sort order.
+    current_units=$(printf '%s\n' "${failed_units[@]}" | LC_ALL=C comm -23 <(printf '%s\n' "$current_units") -)
+fi
 printf '%s\n' "$known_units" "$current_units" | sed '/^$/d' | LC_ALL=C sort -u > "$seen_tmp"
 mv -f "$seen_tmp" "$SEEN"
 

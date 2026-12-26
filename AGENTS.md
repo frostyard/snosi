@@ -137,8 +137,10 @@ The Frostyard repository key must be the content of
 the base copy, so `shared/bootc-secure/mkosi.conf` restores it. Build-time enablement
 is normalized into `/usr/share/snosi/enablement-manifest.txt`; presets
 recreate links on true first boot (`/etc/machine-id` is `uninitialized`).
-`preset-reconcile` only presets previously unseen unit names per scope on
-updates, retaining name history separately from the last manifest.
+On updates, `preset-reconcile` directly targets only unhandled unit names per
+scope; `Also=` can still enable known units. It records handled names
+separately from the last manifest so failed presets can be retried without
+replaying successful ones.
 `base`, `gui-base` and the main image set `PresetVendor=no`
 (`test/preset-vendor-pin-test.sh`) to keep build-time enablement in `/etc`.
 Every remote `uses:` in `.github/workflows/` pins a 40-hex commit SHA with a
