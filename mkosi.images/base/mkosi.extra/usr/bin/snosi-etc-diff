@@ -129,7 +129,8 @@ ignored() { # relative path
 
 normalize() { # /etc/foo, etc/foo, foo, ./foo -> foo
     local p="$1"
-    p="${p#/etc/}"; p="${p#etc/}"; p="${p#./}"; p="${p%/}"
+    p="${p#/etc/}"; p="${p#etc/}"; p="${p#./}"
+    while [[ $p == */ ]]; do p=${p%/}; done
     if [[ -z "$p" || "$p" == /* || "$p" == .. || "$p" == ../* || "$p" == */../* || "$p" == */.. ]]; then
         echo "snosi-etc-diff: not a path under /etc: $1" >&2; return 1
     fi
@@ -166,7 +167,8 @@ show_path() { # relative path; prints the actual difference
         return 0
     fi
     local pa pb
-    pa=$(stat -c '%A %u:%g' "$a") pb=$(stat -c '%A %u:%g' "$b")
+    pa=$(stat -c '%A %u:%g' "$a") || return 1
+    pb=$(stat -c '%A %u:%g' "$b") || return 1
     local differs=0
     if [[ "$pa" != "$pb" ]]; then
         echo "M /etc/$p (permissions/ownership)"
@@ -188,20 +190,32 @@ restore_path() { # relative path; copies the pristine version over live /etc
         echo "snosi-etc-diff: /etc/$p: not in the image; remove it by hand if unwanted" >&2
         return 1
     fi
+    # The caller continues after a failed path, so errexit is disabled here.
     if [[ -d "$a" && ! -L "$a" ]]; then
-        # Directory entry: drift can only be permissions/ownership; never
-        # touch its contents.
-        mkdir -p "$b"
-        chmod --reference="$a" "$b"
-        chown --reference="$a" "$b"
+        # Restore the directory entry's metadata, not its contents (or a
+        # symlink target's metadata).
+        if [[ -L "$b" || ( -e "$b" && ! -d "$b" ) ]]; then
+            echo "snosi-etc-diff: /etc/$p: live path is not a directory but the image ships one; resolve by hand" >&2
+            return 1
+        fi
+        mkdir -p -- "$b" || return 1
+        chmod --reference="$a" -- "$b" || return 1
+        chown --reference="$a" -- "$b" || return 1
     else
         if [[ -d "$b" && ! -L "$b" ]]; then
             echo "snosi-etc-diff: /etc/$p: live path is a directory but the image ships a non-directory; resolve by hand" >&2
             return 1
         fi
-        mkdir -p "$(dirname "$b")"
-        cp -a "$a" "$b.snosi-restore.$$"
-        mv "$b.snosi-restore.$$" "$b"
+        local parent=${b%/*} tmp
+        mkdir -p -- "$parent" || return 1
+        tmp=$(mktemp -d -- "$parent/.snosi-restore.XXXXXX") || return 1
+        # -T replaces the named entry, even when it is a symlink to a directory.
+        if ! cp -a -- "$a" "$tmp/entry" || ! mv -fT -- "$tmp/entry" "$b"; then
+            rm -f -- "$tmp/entry"
+            rmdir -- "$tmp"
+            return 1
+        fi
+        rmdir -- "$tmp" || return 1
     fi
     echo "restored /etc/$p from the image"
 }

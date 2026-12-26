@@ -721,6 +721,28 @@ run_stager_rollback_queued_fixture pull registry '' "$manifest"
 run_stager_rollback_queued_fixture cp containers-storage "$manifest"
 run_stager_rollback_queued_fixture tag-inspect registry ''
 
+# Full /run: preserving the queued rollback is still mandatory, but a failed
+# update-check write is not a successful check.
+run_stager_rollback_write_failure_fixture() {
+    local work queued
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    queued=$(staged_status "$old" '' registry false | jq '.status.rollbackQueued = true')
+    ln -s /dev/full "$work/run/update-check"
+    run_stager "$work" "$queued" "$queued" "$queued" LC_ALL=C
+    if [[ $CASE_RC -ne 0 && ! -e $work/state/podman-calls ]] &&
+            grep -Fq 'No space left on device' "$work/output" &&
+            grep -Fqx 'status --format json' "$work/state/bootc-calls" &&
+            ! grep -qE '^(upgrade|switch)( |$)|^A rollback is queued; stopping the update check\.$' \
+                "$work/state/bootc-calls" "$work/output"; then
+        pass "stager fails if it cannot record a queued rollback, without touching the deployment"
+    else
+        fail "stager fails if it cannot record a queued rollback, without touching the deployment (rc=$CASE_RC)"
+    fi
+}
+run_stager_rollback_write_failure_fixture
+
 # Rollback can be queued after the lock-only stage command. If bootc has
 # removed the fresh stage, that is an intentional rollback, not a bad digest.
 # Even if the staged image is still present, the stager must not unlock it.

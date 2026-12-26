@@ -61,8 +61,10 @@ only when `mokutil` reports Secure Boot disabled.
 | `key status`, `generate`, `enroll` | Inspect or manage optional machine-local signing material |
 
 `apply --dry-run` prints the exact ukify invocation and destination without
-writing the ESP. The generated invocation deliberately omits `--linux`; this is
-what selects systemd's `addonx64.efi.stub` rather than creating a bootable UKI.
+writing the ESP. If a writable ESP cannot be resolved or mounted, `apply`
+fails without installing an addon or recording it as applied. The generated
+invocation deliberately omits `--linux`; this is what selects systemd's
+`addonx64.efi.stub` rather than creating a bootable UKI.
 
 ## Append-Only Semantics
 
@@ -120,8 +122,8 @@ systemd-stub skips, before deleting it.
 ## Validation Status
 
 The non-root fixture suite covers the refusal matrix, Secure Boot decision
-matrix, absence of `--linux`, MOK argument shape, dry-run behavior, and
-restore-on-sync-failure.
+matrix, absence of `--linux`, MOK argument shape, dry-run behavior, ESP mount
+failure, and restore-on-sync-failure.
 
 The native secure-boot QEMU harness now applies a signed addon after TPM
 enrollment and requires the argument to appear with Secure Boot still enforced

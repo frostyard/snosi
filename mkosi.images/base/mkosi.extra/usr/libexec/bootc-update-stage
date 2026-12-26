@@ -104,11 +104,11 @@ if [[ -r /usr/lib/os-release ]]; then
 fi
 
 write_check() { # outcome [error_class]
-    mkdir -p "$RUN_DIR"
+    mkdir -p "$RUN_DIR" || return 1
     {
         printf 'outcome=%s\nchecked_at=%s\nimage=%s\nrunning_version=%s\nremote_version=%s\n' \
             "$1" "$(date --iso-8601=seconds)" "${image:-}" "$running_version" \
-            "${remote_version:-}"
+            "${remote_version:-}" || return 1
         # Only outcome=failed carries a class (snosi-health S2, ADR-0029).
         [[ -z ${2:-} ]] || printf 'error_class=%s\n' "$2"
     } >"$CHECK"

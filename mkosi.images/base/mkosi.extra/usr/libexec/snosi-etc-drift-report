@@ -24,7 +24,9 @@ mkdir -p "$STATE_DIR"
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 
-/usr/bin/snosi-etc-diff --machine > "$tmp" || true
+# A failed diff (even one with partial output) is not a clean scan. The
+# EXIT trap discards it without touching the previous report or hash.
+/usr/bin/snosi-etc-diff --machine > "$tmp"
 
 if [[ -s "$PRESET_REMOVALS" ]]; then
     while IFS= read -r line; do
