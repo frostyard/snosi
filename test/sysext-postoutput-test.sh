@@ -163,9 +163,9 @@ check "SYSEXT_REVISION appends '+rN' to the version" \
 
 OUT_FORKY="$(new_outputdir)"
 check "maps RELEASE=forky to OS version 14" \
-    expect_code 0 happy_case "$OUT_FORKY" 1.2.3 x86-64 raw RELEASE=forky
+    expect_code 0 happy_case "$OUT_FORKY" 2.3.4 x86-64 raw.zst RELEASE=forky
 check "forky output file carries OS version 14" \
-    test -f "$OUT_FORKY/${IMAGE_ID}_1.2.3_14_x86-64.raw"
+    test -f "$OUT_FORKY/${IMAGE_ID}_2.3.4_14_x86-64.raw.zst"
 
 OUT_UNKNOWN="$(new_outputdir)"
 check "passes an unknown RELEASE codename through verbatim" \
@@ -180,5 +180,65 @@ check "discovers a compressed raw.zst output (exit 0)" \
     expect_code 0 happy_case "$OUT_ZST" 1.2.3 x86-64 raw.zst
 check "preserves the raw.zst compression extension on the versioned file" \
     test -f "$OUT_ZST/${IMAGE_ID}_1.2.3_13_x86-64.raw.zst"
+
+# Read one setting from a transfer file, folding its backslash continuations.
+transfer_value() { # file section key
+    awk -v section="[$2]" -v key="$3" '
+        /^[[:space:]]*([#;]|$)/ { next }
+        {
+            line = pending $0
+            pending = ""
+            if (sub(/\\$/, " ", line)) { pending = line; next }
+            sub(/^[[:space:]]+/, "", line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line ~ /^\[/) active = (line == section)
+            if (active && sub("^" key "[[:space:]]*=[[:space:]]*", "", line)) {
+                value = line
+                count++
+            }
+        }
+        END { if (count == 1 && pending == "") print value; else exit 1 }
+    ' "$1"
+}
+
+matches_published() { # transfer section basename version VERSION_ID arch
+    local value pattern
+    local -a patterns
+    value=$(transfer_value "$1" "$2" MatchPattern) || return 1
+    read -r -a patterns <<<"$value"
+    for pattern in "${patterns[@]}"; do
+        # Use the version, suite and architecture placeholders documented in
+        # docs/design/sysexts.md. Older compression alternatives can coexist.
+        [[ $pattern == *'@v'* && $pattern == *'%w'* && $pattern == *'%a'* ]] || continue
+        pattern=${pattern//@v/$4}
+        pattern=${pattern//%w/$5}
+        pattern=${pattern//%a/$6}
+        [[ $pattern == "$3" ]] && return 0
+    done
+    return 1
+}
+
+# Compare the tracked transfers with the filenames made by the real hook,
+# substituting only the component ID in the fixture's output basename.
+trixie_name=$(readlink "$OUT_ZST/$IMAGE_ID")
+forky_name=$(readlink "$OUT_FORKY/$IMAGE_ID")
+shopt -s nullglob
+transfers=("$REPO_ROOT"/mkosi.images/base/mkosi.extra/usr/lib/sysupdate.*.d/*.transfer)
+check "base ships sysext transfers" test "${#transfers[@]}" -gt 0
+for transfer in "${transfers[@]}"; do
+    component_dir=$(basename "$(dirname "$transfer")")
+    name=${component_dir#sysupdate.}
+    name=${name%.d}
+    check "$name downloads from its own publication directory" \
+        test "$(transfer_value "$transfer" Source Path)" = "https://repository.frostyard.org/ext/$name/"
+    check "$name exposes the current image as $name.raw" \
+        test "$(transfer_value "$transfer" Target CurrentSymlink)" = "$name.raw"
+    for section in Source Target; do
+        check "$name [$section] matches the published trixie basename" \
+            matches_published "$transfer" "$section" "$name${trixie_name#"$IMAGE_ID"}" 1.2.3 13 x86-64
+        check "$name [$section] matches the published forky basename" \
+            matches_published "$transfer" "$section" "$name${forky_name#"$IMAGE_ID"}" 2.3.4 14 x86-64
+    done
+done
 
 print_summary

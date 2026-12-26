@@ -550,6 +550,9 @@ jobs:
       - name: Test build-time preset vendor pin
         run: ./test/preset-vendor-pin-test.sh
 
+      - name: Test OS update timer preset
+        run: ./test/bootc-update-timer-preset-test.sh
+
       - name: Test preset reconciliation with real systemctl --root
         run: ./test/preset-reconcile-test.sh
 
@@ -658,6 +661,8 @@ jobs:
         run: ./test/bootc-secure-package-cleanup-test.sh
       - name: Validate bootc container policy
         run: ./test/bootc-container-policy-test.sh
+      - name: Validate holding the rollback digest
+        run: ./test/bootc-update-held-rollback-test.sh
       - name: Validate bootloader reconciliation
         run: ./test/bootc-bootloader-reconcile-test.sh
       - name: Validate secure installer contract
