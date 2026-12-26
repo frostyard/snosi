@@ -139,7 +139,7 @@ run_cli() {
     SNOSI_KARGS_STAGE_LOCK="$WORK/run/update-stage.lock" \
     SNOSI_KARGS_STAGE_LOCK_TIMEOUT="${SNOSI_KARGS_STAGE_LOCK_TIMEOUT:-5}" \
     SNOSI_ESP_LIBRARY="$ESP_LIBRARY" \
-    SNOSI_ESP_TEST_PATH="$WORK/esp" \
+    SNOSI_ESP_TEST_PATH="${SNOSI_TEST_ESP_PATH-$WORK/esp}" \
     SNOSI_TEST_TOOL_LOG="$WORK/tool.log" \
     SNOSI_TEST_UKIFY_ARGS="$WORK/ukify.args" \
     SNOSI_TEST_SYNC_COUNT="$WORK/sync.count" \
@@ -278,6 +278,58 @@ status_out=$(run_cli status)
 assert_contains "status detects an externally modified addon" \
     "$status_out" "present, differs from last applied artifact"
 assert_contains "modified addon is reported pending" "$status_out" "Pending:     yes"
+
+echo "# failed fallback ESP discovery"
+setup_fixture
+# Bypass the test path and reach the mount fallback with no real block device
+# or privileged tool calls. lsblk emits a tree, like the default system output.
+for tool in bootctl findmnt umount; do
+    printf '#!/bin/sh\nexit 1\n' >"$WORK/bin/$tool"
+done
+cat >"$WORK/bin/cryptsetup" <<'EOF'
+#!/bin/sh
+printf '  device: /dev/vda2\n'
+EOF
+cat >"$WORK/bin/lsblk" <<'EOF'
+#!/bin/sh
+cat <<'JSON'
+{"blockdevices":[{"path":"/dev/vda","type":"disk","parttype":null,"pkname":null,"children":[
+  {"path":"/dev/vda1","type":"part","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b","pkname":"vda"},
+  {"path":"/dev/vda2","type":"part","parttype":null,"pkname":"vda"}]}]}
+JSON
+exit "${SNOSI_TEST_LSBLK_RC:-0}"
+EOF
+cat >"$WORK/bin/mount" <<'EOF'
+#!/bin/sh
+printf 'mount %s\n' "$*" >>"$SNOSI_TEST_TOOL_LOG"
+printf 'mount: wrong fs type\n' >&2
+exit 32
+EOF
+chmod +x "$WORK/bin/"*
+run_cli set --no-apply debug
+for fault in mount lsblk; do
+    : >"$WORK/tool.log"
+    lsblk_rc=0
+    [[ $fault != lsblk ]] || lsblk_rc=1
+    if out=$(SNOSI_TEST_ESP_PATH='' SNOSI_TEST_LSBLK_RC="$lsblk_rc" run_cli apply 2>&1); then
+        fail "apply fails when $fault fails"
+    else
+        pass "apply fails when $fault fails"
+    fi
+    assert_contains "apply explains ESP discovery failed ($fault)" "$out" "unable to resolve a writable EFI System Partition"
+    [[ $out != *Installed* ]] && pass "apply does not claim installation ($fault)" ||
+        fail "apply does not claim installation ($fault)"
+    [[ ! -e $WORK/run/esp/loader && ! -e $WORK/state/applied.args && ! -e $WORK/state/applied.sha256 ]] &&
+        pass "failed discovery installs nothing and records no applied state ($fault)" ||
+        fail "failed discovery installs nothing and records no applied state ($fault)"
+    if [[ $fault == mount ]]; then
+        assert_contains "apply reached the fallback mount" "$(cat "$WORK/tool.log")" "mount -o rw /dev/vda1"
+    else
+        assert_eq "failed lsblk output is not used to mount a partition" "$(cat "$WORK/tool.log")" ""
+    fi
+    # Reset any incorrect output from a failed assertion before the next case.
+    rm -rf -- "$WORK/run/esp" "$WORK/state/applied.args" "$WORK/state/applied.sha256"
+done
 
 echo "# staged bootc update (bootc 1.17.3 global addon staging)"
 # bootc 1.17.3 copies loader/addons to loader/addons.staged when it stages an

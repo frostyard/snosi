@@ -174,6 +174,127 @@ fi
 assert_contains "restore-refusal error names the path" \
     "$(cat "$WORK_DIR/restore-added.err")" "not in the image"
 
+# Restore exactly the named entry, not the contents of its directory or target.
+mkdir -p "$PRISTINE/policy" "$LIVE/policy" "$LIVE/local-target" "$LIVE/image-target"
+printf 'image child\n' >"$PRISTINE/policy/shared.conf"
+printf 'edited child\n' >"$LIVE/policy/shared.conf"
+printf 'added child\n' >"$LIVE/policy/local.conf"
+chmod 755 "$PRISTINE/policy"
+chmod 700 "$LIVE/policy"
+run_diff --restore /etc/policy >/dev/null
+assert_eq "directory restore sets the image mode" "$(stat -c '%a' "$LIVE/policy")" "755"
+assert_eq "directory restore keeps edited children" "$(cat "$LIVE/policy/shared.conf")" "edited child"
+assert_eq "directory restore keeps added children" "$(cat "$LIVE/policy/local.conf" 2>/dev/null)" "added child"
+
+ln -s image-target "$PRISTINE/dirlink"
+ln -s local-target "$LIVE/dirlink"
+printf 'admin file\n' >"$LIVE/local-target/local.conf"
+run_diff --restore /etc/dirlink >/dev/null
+assert_eq "restore replaces a symlink to a directory" "$(readlink "$LIVE/dirlink")" "image-target"
+assert_eq "restore does not write through the original symlink" \
+    "$(find "$LIVE/local-target" -mindepth 1 -printf '%f\n')" "local.conf"
+
+mv "$LIVE/policy" "$LIVE/policy-backup"
+chmod 700 "$LIVE/policy-backup"
+ln -s policy-backup "$LIVE/policy"
+if run_diff --restore /etc/policy// >"$WORK_DIR/out" 2>&1; then
+    record_fail "directory restore refuses a live symlink in place of a directory"
+else
+    record_pass "directory restore refuses a live symlink in place of a directory"
+fi
+assert_eq "directory restore leaves the symlink target's mode alone" \
+    "$(stat -c '%a' "$LIVE/policy-backup")" "700"
+
+mkdir "$WORK_DIR/bin"
+# Force failures independently, even when run as root. A failed copy may
+# leave partial data, which must never be renamed over the admin's file.
+cat >"$WORK_DIR/bin/cp" <<'EOF'
+#!/bin/bash
+printf 'copy failed\n' >&2
+printf 'partial\n' >"${!#}"
+exit 1
+EOF
+cat >"$WORK_DIR/bin/mv" <<'EOF'
+#!/bin/bash
+printf 'rename failed\n' >&2
+exit 1
+EOF
+cat >"$WORK_DIR/bin/stat" <<'EOF'
+#!/bin/bash
+[[ ${!#} == "$SNOSI_TEST_STAT_FAIL" ]] || exec /usr/bin/stat "$@"
+printf 'stat failed\n' >&2
+exit 1
+EOF
+chmod +x "$WORK_DIR/bin/"*
+for fault in cp mv; do
+    mkdir "$WORK_DIR/$fault"
+    ln -s "$WORK_DIR/bin/$fault" "$WORK_DIR/$fault/$fault"
+    printf 'live body\n' >"$LIVE/modified.conf"
+    if out=$(PATH="$WORK_DIR/$fault:$PATH" run_diff --restore /etc/modified.conf 2>&1); then
+        record_fail "restore returns failure when $fault fails"
+    else
+        record_pass "restore returns failure when $fault fails"
+    fi
+    assert_not_contains "restore does not claim success when $fault fails" "$out" "restored /etc/modified.conf"
+    assert_eq "failed $fault leaves the live file intact" "$(cat "$LIVE/modified.conf")" "live body"
+done
+mkdir "$WORK_DIR/stat"
+ln -s "$WORK_DIR/bin/stat" "$WORK_DIR/stat/stat"
+for tree in "$PRISTINE" "$LIVE"; do
+    if out=$(PATH="$WORK_DIR/stat:$PATH" SNOSI_TEST_STAT_FAIL="$tree/unchanged.conf" run_diff /etc/unchanged.conf 2>&1); then
+        record_fail "path diff fails when it cannot read ${tree##*/} metadata"
+    else
+        record_pass "path diff fails when it cannot read ${tree##*/} metadata"
+    fi
+    assert_not_contains "unreadable ${tree##*/} metadata does not claim a match" "$out" "matches the image"
+done
+
+echo "# snosi-etc-drift-report retains the last good report when diff fails"
+DRIFT="$WORK_DIR/drift"
+mkdir -p "$DRIFT/state"
+# Redirect only the shipped script's absolute fixture inputs and outputs. Do
+# not consult the host preset-removals file or run the host snosi-etc-diff.
+sed -e "s|^STATE_DIR=.*|STATE_DIR=\"$DRIFT/state\"|" \
+    -e "s|^PRESET_REMOVALS=.*|PRESET_REMOVALS=\"$DRIFT/preset-removals\"|" \
+    -e "s|/usr/bin/snosi-etc-diff|\"$DRIFT/diff\"|" \
+    "$PROJECT_ROOT/mkosi.images/base/mkosi.extra/usr/libexec/snosi-etc-drift-report" >"$DRIFT/report"
+grep -Fxq "STATE_DIR=\"$DRIFT/state\"" "$DRIFT/report"
+grep -Fxq "PRESET_REMOVALS=\"$DRIFT/preset-removals\"" "$DRIFT/report"
+grep -Fq "\"$DRIFT/diff\" --machine" "$DRIFT/report"
+cat >"$DRIFT/diff" <<'EOF'
+#!/bin/bash
+[[ $1 == --machine ]] || exit 2
+case "$DIFF_OUTCOME" in
+    empty) exit 0 ;;
+    partial) printf 'M\tpartial.conf\n' ;;
+esac
+printf 'diff failed\n' >&2
+exit 1
+EOF
+chmod +x "$DRIFT/diff"
+for outcome in failed partial; do
+    printf 'M\told.conf\n' >"$DRIFT/state/etc-drift.report"
+    old_hash=$(sha256sum <"$DRIFT/state/etc-drift.report" | cut -d' ' -f1)
+    printf '%s\n' "$old_hash" >"$DRIFT/state/etc-drift.hash"
+    if out=$(DIFF_OUTCOME="$outcome" bash "$DRIFT/report" 2>&1); then
+        record_fail "drift report fails when diff exits nonzero ($outcome)"
+    else
+        record_pass "drift report fails when diff exits nonzero ($outcome)"
+    fi
+    assert_contains "drift report preserves the diff error ($outcome)" "$out" "diff failed"
+    assert_not_contains "drift report does not claim no drift ($outcome)" "$out" "no /etc drift"
+    assert_eq "diff failure retains the old report ($outcome)" \
+        "$(cat "$DRIFT/state/etc-drift.report" 2>/dev/null)" $'M\told.conf'
+    assert_eq "diff failure retains the old hash ($outcome)" \
+        "$(cat "$DRIFT/state/etc-drift.hash" 2>/dev/null)" "$old_hash"
+done
+DIFF_OUTCOME=empty bash "$DRIFT/report" >/dev/null
+if [[ ! -e "$DRIFT/state/etc-drift.report" && ! -e "$DRIFT/state/etc-drift.hash" ]]; then
+    record_pass "a successful empty diff clears the old report and hash"
+else
+    record_fail "a successful empty diff clears the old report and hash"
+fi
+
 echo "# snosi-etc-diff resolve_pristine cleanup contract (real bootc bind-mount branch)"
 
 # Unlike everything above, this drives the REAL bootc code path (no test

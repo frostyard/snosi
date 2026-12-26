@@ -58,12 +58,13 @@ snosi_esp_resolve() { # runtime-directory [encrypted-root-mapper]
         return 0
     fi
 
+    # Called conditionally; check every prerequisite rather than relying on set -e.
     if candidate=$(bootctl --print-esp-path 2>/dev/null); then
         [[ $candidate == /* && -d $candidate ]] || {
             snosi_esp_error "bootctl returned an invalid ESP path: $candidate"
             return 1
         }
-        mount_options=$(findmnt -rn -T "$candidate" -o OPTIONS | head -1)
+        mount_options=$(findmnt -rn -T "$candidate" -o OPTIONS | head -1) || return 1
         [[ -n $mount_options ]] || {
             snosi_esp_error "bootctl ESP path is not mounted: $candidate"
             return 1
@@ -72,22 +73,21 @@ snosi_esp_resolve() { # runtime-directory [encrypted-root-mapper]
             snosi_esp_error "EFI System Partition is mounted read-only: $candidate"
             return 1
         }
-        SNOSI_ESP_MOUNTPOINT=$candidate
         # shellcheck disable=SC2034 # Exported to callers.
-        SNOSI_ESP_DEVICE=$(findmnt -rn -T "$candidate" -o SOURCE | head -1)
+        SNOSI_ESP_DEVICE=$(findmnt -rn -T "$candidate" -o SOURCE | head -1) || return 1
+        SNOSI_ESP_MOUNTPOINT=$candidate
         return 0
     fi
 
-    backing=$(cryptsetup status "$root_mapper" |
-        awk '/^[[:space:]]*device:/{print $2; exit}')
-    [[ $backing == /dev/* ]] || {
+    if ! backing=$(cryptsetup status "$root_mapper" |
+        awk '/^[[:space:]]*device:/{print $2; exit}') || [[ $backing != /dev/* ]]; then
         snosi_esp_error "bootctl found no mounted ESP and encrypted root mapper '$root_mapper' has no backing device"
         return 1
-    }
+    fi
 
-    mkdir -p "$run_dir"
+    mkdir -p "$run_dir" || return 1
     SNOSI_ESP_LAYOUT="$run_dir/lsblk.json"
-    lsblk -J -o PATH,TYPE,PARTTYPE,PKNAME >"$SNOSI_ESP_LAYOUT"
+    lsblk -J -o PATH,TYPE,PARTTYPE,PKNAME >"$SNOSI_ESP_LAYOUT" || return 1
     esp=$(snosi_esp_device_beside "$SNOSI_ESP_LAYOUT" "$backing") || return 1
     # shellcheck disable=SC2034 # Exported to callers.
     SNOSI_ESP_DEVICE=$esp
@@ -108,9 +108,13 @@ snosi_esp_resolve() { # runtime-directory [encrypted-root-mapper]
         return 0
     fi
 
-    SNOSI_ESP_MOUNTPOINT="$run_dir/esp"
-    mkdir -p "$SNOSI_ESP_MOUNTPOINT"
-    mount -o rw "$esp" "$SNOSI_ESP_MOUNTPOINT"
+    candidate="$run_dir/esp"
+    mkdir -p "$candidate" || return 1
+    if ! mount -o rw "$esp" "$candidate"; then
+        rmdir -- "$candidate" 2>/dev/null || true
+        return 1
+    fi
+    SNOSI_ESP_MOUNTPOINT=$candidate
     SNOSI_ESP_MOUNTED_HERE=1
 }
 

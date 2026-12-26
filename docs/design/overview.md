@@ -85,6 +85,12 @@ image-shipped `/etc` paths or self-disable: use a `/var` run-once marker.
 runtime mutation and `.requires/` bans. `snosi-etc-diff` reports drift
 against the booted deployment's pristine `/etc`, with an optional restore
 operation; the bootc path bind-mounts `/` to see below the live `/etc` mount.
+`--restore` replaces a named file or symlink with the image version. For a
+named directory it restores only ownership and permissions, leaving any
+children intact. If a restore step fails, the command reports failure and
+continues with any remaining paths. The boot-time drift service retains its
+last report and hash if the diff fails; it only clears them after a successful
+check finds nothing to report.
 `check-user-tmpfiles-guard.sh` checks tracked source paths and rule contents,
 not target mappings, build output or package files. It rejects paths at or
 under `usr/lib/user-tmpfiles.d` and rules under any `user-tmpfiles.d/` that
