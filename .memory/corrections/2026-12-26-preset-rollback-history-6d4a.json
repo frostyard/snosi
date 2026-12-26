@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "preset reconciliation",
+  "correction": "Keep preset history and its baseline under the deployment's /etc with the enablement links, not in shared /var. An upgrade merges those additions from its source deployment and rollback selects the older /etc without newer links or history.",
+  "evidence": "Blocked review of 5fcdc8fa; the N+2 fixture in test/preset-reconcile-test.sh stayed disabled with the /var history after rolling back to N.",
+  "promoted_to": "docs/adr/0046-preset-new-unit-names-on-upgrade.md"
+}

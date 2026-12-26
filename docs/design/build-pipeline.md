@@ -353,8 +353,25 @@ keeps masks but removes build-time enablement links from `/etc`, leaving
 first-boot presets to recreate them. `check-runtime-etc-guard.sh` and
 `check-required-by-guard.sh` prevent these regressions. The base's
 `snosi-etc-diff` compares live `/etc` with the booted image's pristine tree;
-`preset-reconcile.service` applies newly added enablement policy without
-re-enabling units an administrator disabled.
+`preset-reconcile.service` targets unhandled unit names per scope, not
+new links for names it already knows. A change of target or a unit's removal
+and return does not trigger another direct preset. A new unit's `Also=` can
+still enable a known unit that the administrator disabled. Direct preset
+targets that systemd reports as masked are skipped. It keeps history, the
+last manifest, and the removal list in `/etc/snosi/preset-reconcile/`, so
+bootc carries them forward with the enablement links during an upgrade and
+uses the older copies on rollback. Removed links are reported, not deleted.
+
+Without a deployment-local snapshot, reconciliation uses the legacy
+snapshot and removal report in `/var/lib/snosi` if present, without updating
+either legacy file. A unit absent from both can receive an enable-only preset
+on that upgrade, even if it was previously disabled. If neither snapshot
+exists, reconciliation assumes first-boot or migration presets initialized
+that deployment and only seeds history. A failed preset leaves that target
+pending for retry. Reconciliation continues with the other targets and
+still updates the manifest snapshot and removal report. See
+[ADR-0046](../adr/0046-preset-new-unit-names-on-upgrade.md).
+
 `check-user-tmpfiles-guard.sh` checks tracked source paths and rule contents,
 not target mappings, build output or package files. It rejects paths at or
 under the unread `usr/lib/user-tmpfiles.d` directory and rules under any

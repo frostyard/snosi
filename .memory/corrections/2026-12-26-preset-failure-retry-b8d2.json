@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "preset reconciliation",
+  "correction": "An individual preset can fail repeatedly or after creating some links. Save handled names and update the removal report despite the failure, leaving only the failed target pending for retry.",
+  "evidence": "Blocked review of 5613abbc; persistent injected failure in test/preset-reconcile-test.sh.",
+  "promoted_to": "docs/adr/0046-preset-new-unit-names-on-upgrade.md"
+}

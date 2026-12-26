@@ -1,6 +1,6 @@
 # 0002 — Ship zero unit-enablement symlinks in /etc; presets recreate them at first boot
 
-- **Status:** Accepted
+- **Status:** Accepted; upgrade reconciliation is amended by [ADR-0046](0046-preset-new-unit-names-on-upgrade.md)
 - **Date:** 2026-08-12
 
 ## Context

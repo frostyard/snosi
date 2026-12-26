@@ -20,7 +20,7 @@ states intent; the categories below hold the record.
 ### Decisions (ADRs)
 
 - [adr/0001-var-factory-state-outcome-maps.md](adr/0001-var-factory-state-outcome-maps.md) — every build-time `/var` path is classified in per-product outcome maps, audited fail-closed in both directions (unclassified paths and stale globs)
-- [adr/0002-ship-no-enablement-symlinks-in-etc.md](adr/0002-ship-no-enablement-symlinks-in-etc.md) — images ship zero unit-enablement symlinks in `/etc`; first-boot presets recreate them, with parity proven against a shipped manifest
+- [adr/0002-ship-no-enablement-symlinks-in-etc.md](adr/0002-ship-no-enablement-symlinks-in-etc.md) — images ship zero unit-enablement symlinks in `/etc`; first-boot presets recreate them, with parity proven against a shipped manifest; upgrade reconciliation amended by [ADR-0046](adr/0046-preset-new-unit-names-on-upgrade.md)
 - [adr/0003-runtime-etc-mutation-ban.md](adr/0003-runtime-etc-mutation-ban.md) — shipped payload files may not mutate `/etc` at runtime; enforced by payload-directory scanning with a per-line `etc-guard-allow` escape hatch
 - [adr/0004-sysext-authoring-rules.md](adr/0004-sysext-authoring-rules.md) — sysexts are `/usr`-only overlays: `/opt` relocation, scoped factory-`/etc` capture, `Upholds=` activation, fail-closed `required-paths.txt` manifests
 - [adr/0005-profiles-as-transport-kernel-selectors.md](adr/0005-profiles-as-transport-kernel-selectors.md) — profiles reduce to transport+kernel selectors via the `Dependencies=` reset idiom and ordered `Include=` fragment layering
@@ -64,6 +64,7 @@ states intent; the categories below hold the record.
 - [adr/0043-keep-routine-tpm-unlock-retries-local.md](adr/0043-keep-routine-tpm-unlock-retries-local.md) — **Accepted:** amends ADR-0029: a `tpm_unlock` record that unlocked after fewer than 10 `PCR_CHANGED` retries (IMA measuring module loads into PCR 10 under Secure Boot, systemd's designed retry) stays local and is not reportable; 10 retries, a fallback or another TPM error still report ([#1358](https://github.com/frostyard/snosi/issues/1358))
 - [adr/0044-retire-unused-server-sysexts.md](adr/0044-retire-unused-server-sysexts.md) — **Accepted:** stop building and offering the lodge, porterd and maild sysexts; preserve installed state and keep notesd unchanged
 - [adr/0045-sign-sbom-before-promoting-latest.md](adr/0045-sign-sbom-before-promoting-latest.md) — **Accepted:** amends ADR-0008: SBOM upload and signing, provenance attestation, and key signature re-verification precede `latest` promotion
+- [adr/0046-preset-new-unit-names-on-upgrade.md](adr/0046-preset-new-unit-names-on-upgrade.md) — **Accepted:** amends ADR-0002: enable-only upgrade presets apply to new unit names per scope, not new links for known names; the first upgrade seeds history from the previous snapshot and removal report
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 
 ### Design
