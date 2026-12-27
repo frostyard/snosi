@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 #
-# systemd-sysext restarts this unit after every merge and refresh, because
-# extension-release.incus names it in EXTENSION_RESTART_UNITS=. Nothing else
-# starts it. At boot the merge runs before sysinit.target and waits for this
+# systemd-sysext restarts this unit because extension-release.incus names it in
+# EXTENSION_RESTART_UNITS=: after a merge, and after a refresh that changed the
+# set of extensions or was forced with --always-refresh=yes, as updex does.
+# Not under --no-reload. Nothing else starts it. At boot the merge runs before sysinit.target and waits for this
 # unit, so it must not wait for sysinit.target (DefaultDependencies=no) or be
 # ordered after any other unit: that would hang the boot. Then incusd does not
 # run yet, and the script does nothing.

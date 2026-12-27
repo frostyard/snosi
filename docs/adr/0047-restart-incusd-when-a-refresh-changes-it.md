@@ -6,10 +6,13 @@
 ## Context
 
 A sysext refresh replaces `/usr/incus/bin/incusd` under the running daemon.
-incusd runs that path again as `incusd forkexec` for every `incus exec`. In a
-VM, after a refresh from Incus 7.7 to 7.8, the 7.7 daemon called the 7.8
-binary and every `incus exec` into a container failed until `incus.service`
-was restarted. A restart leaves the instances running. Restarting
+incusd runs that path again as `incusd forkexec` for every `incus exec`. After
+a refresh from Incus 7.7 to 7.8, the 7.7 daemon calls the 7.8 binary and
+`incus exec` into a container fails until `incus.service` is restarted. This
+was reproduced with real Incus in a container that runs systemd 262.2, not in a
+VM: the published 7.7 extension, refreshed to a test extension with the 7.8
+binaries and without this fix, gave `Failed to retrieve PID of executing child
+process`. A restart leaves the instances running. Restarting
 `incus.socket` or `incus-startup.service` stops them.
 
 [ADR-0026](0026-sysexts-with-system-units-reload-the-manager.md) reloads PID 1
@@ -18,9 +21,20 @@ units itself (updex ADR-0019). The fix must also work on a published base
 image that is older than the fix.
 
 systemd-sysext 262, which the published images ship, reads
-`EXTENSION_RESTART_UNITS=` from the extensions it has just merged. It restarts
-those units after every merge and refresh, also when nothing changed, also when
-they are stopped, and it waits for them. This includes the merge at boot.
+`EXTENSION_RESTART_UNITS=` from the extensions it has just merged, restarts
+those units, also when they are stopped, and waits for them:
+
+- **Merge:** it does this after the merge, also at boot.
+- **Refresh, the set of extensions changed:** it does this for every merged
+  extension that sets the key, not only for the one that changed.
+- **Refresh, the set did not change:** it skips the refresh and restarts
+  nothing, unless `--always-refresh=yes` forces the refresh.
+- **`--no-reload`:** it restarts nothing, whether the set changed or not.
+
+A live updex refresh runs `systemd-sysext refresh --no-reload` first and
+`systemd-sysext refresh --always-refresh=yes` last. The first merges the new set
+and restarts nothing. The last is forced, so each live updex refresh restarts
+the named units once, also when nothing changed.
 
 ## Decision
 
@@ -48,22 +62,30 @@ not refresh, so it does not reach the unit.
   waits up to `core.shutdown_timeout` (5 minutes by default) for operations it
   cannot cancel, and refuses most new requests until it is back. Instances keep
   running.
-- A new Incus version upgrades its database when it first starts, and an older
-  incusd then refuses to start (seen from 7.8 back to 7.7). That now happens at
-  the refresh, not at the next restart or boot, so a rollback of the extension
-  leaves incusd down until the newer version is merged again.
+- Incus 7.8 upgrades the database when it first starts, and 7.7 then refuses to
+  start. A rollback from 7.8 to 7.7 fails at a different time for each 7.7
+  extension, because systemd-sysext reads the key from the extension it merges:
+  - **7.7 published before this change (revision 7 and older):** it has no key,
+    so the refresh restarts nothing and the 7.8 daemon keeps running. 7.7 fails
+    when `incus.service` next starts, at a restart or a boot.
+  - **7.7 with this change (revision 8):** the refresh restarts
+    `incus.service`, so 7.7 fails at the refresh.
+
+  The database failure was reproduced in the same container: with the published
+  7.7 merged again after 7.8 had run, a `systemctl restart incus.service` by hand
+  failed with `schema version '78' is more recent than expected '77'`. The
+  revision 8 case follows from the hook and was not run.
 - The refresh returns before the restart is complete.
 - A base image with a systemd older than 262 ignores the key: the user restarts
   `incus.service` by hand, as before.
-- A rollback to an extension without the key does not restart incusd either.
 - `incus-user.service` and `incus-lxcfs.service` keep their old binaries until
   they restart. Restarting lxcfs breaks running containers.
 
 ## Alternatives considered
 
 - **Name `incus.service` in `EXTENSION_RESTART_UNITS=`:** it would restart
-  incusd on every refresh, also for another sysext, start it when it is stopped,
-  and hang the boot merge.
+  incusd on every live updex refresh, also for another sysext, start it when it
+  is stopped, and hang the boot merge.
 - **An `Upholds=` oneshot:** with `RemainAfterExit=yes` it runs once per boot and
   misses the second update; without it systemd starts it again and again.
 - **A unit in the base image, or a restart in updex:** neither reaches a user

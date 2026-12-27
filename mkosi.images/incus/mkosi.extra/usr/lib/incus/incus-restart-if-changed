@@ -9,7 +9,8 @@
 # it and leaves instances running. Restarting incus.socket or
 # incus-startup.service would stop them: never add either here.
 #
-# incus-restart-if-changed.service runs this on every refresh and boot merge.
+# incus-restart-if-changed.service runs this on every live updex refresh, also
+# when nothing changed, and on the boot merge.
 set -euo pipefail
 
 root=${INCUS_SYSEXT_ROOT:-}
@@ -30,7 +31,8 @@ if [[ $comm != incusd ]]; then
 fi
 
 # /proc/PID/exe opens the binary the daemon runs, also after its overlay is
-# unmounted. Compare content: every refresh makes a new mount and new inodes.
+# unmounted. Compare content: a forced refresh makes a new mount and new
+# inodes for the same binary.
 rc=0
 cmp --silent "/proc/$pid/exe" "$merged" || rc=$?
 case $rc in
