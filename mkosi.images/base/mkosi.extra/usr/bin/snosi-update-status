@@ -50,7 +50,7 @@ if [[ $PKGDIFF -eq 1 ]]; then
     fi
 fi
 
-key() { sed -n "s/^$1=//p" "$2" 2>/dev/null || true; }
+key() { sed -n "s/^$1=//p" <<<"$2"; }
 
 running_packages_file() {
     local f="$FROSTYARD_SHARE/${running_image_id}.packages.txt"
@@ -70,7 +70,7 @@ print_pkg_diff() { # old_file new_file
 
 bootc_status() {
     local status image staged_digest checked_at remote_version published
-    local outcome rollback_queued staged_locked
+    local check outcome rollback_version rollback_queued staged_locked
 
     status=$(bootc status --format json)
     image=$(jq -r '.spec.image.image // empty' <<<"$status")
@@ -85,10 +85,11 @@ bootc_status() {
     fi
     echo "Following:  $image"
 
-    if [[ -s "$CHECK" ]]; then
-        outcome=$(key outcome "$CHECK")
-        checked_at=$(key checked_at "$CHECK")
-        remote_version=$(key remote_version "$CHECK")
+    check=$(cat -- "$CHECK" 2>/dev/null) || check=""
+    if [[ -n $check ]]; then
+        outcome=$(key outcome "$check")
+        checked_at=$(key checked_at "$check")
+        remote_version=$(key remote_version "$check")
         case "$outcome" in
         current)
             echo "Last check: up to date ($checked_at)"
@@ -116,6 +117,9 @@ bootc_status() {
     else
         echo "Last check: none recorded this boot (bootc-update-stage.timer runs hourly)"
     fi
+
+    rollback_version=$(jq -r '.status.rollback.image.version | strings | select(test("[[:cntrl:]]") | not)' <<<"$status")
+    printf 'Previous version: %s\n' "${rollback_version:-unknown}"
 
     # Bootc finalizes an unlocked stage before reboot, even if a rollback
     # is queued. A recorded check or semaphore cannot prove what boots next.

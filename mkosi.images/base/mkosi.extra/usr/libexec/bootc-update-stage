@@ -19,14 +19,22 @@ set -euo pipefail
 # it (ADR-0025).
 readonly BOOTC_POLICY=/usr/lib/snosi/containers/bootc-policy.json
 
-# Check-result state: written on EVERY run (not only when staging) so that
+# Check-result state: written for every check (not only when staging) so that
 # "current", "update staged", and "checker broken" are distinguishable
 # without reading the journal. Consumed by the motd hook
 # (/etc/update-motd.d/86-bootc-update-staged) and snosi-update-status.
 # Lives in /run: stale results do not survive a reboot.
 RUN_DIR=${SNOSI_RUN_DIR:-/run/snosi}
 CHECK="$RUN_DIR/update-check"
-check_status=""
+check_status=null
+run_result=""
+run_message=""
+
+# The last line is still readable in older ChairLift versions, which show it
+# verbatim after a check finds the system current.
+print_result() { # token message
+    printf '%s [snosi-result=%s]\n' "$2" "$1"
+}
 
 # Serialize stager runs. The staged deployment is shared state: this run checks
 # a locked digest and then unlocks it with `bootc upgrade --from-downloaded`,
@@ -38,7 +46,7 @@ check_status=""
 mkdir -p "$RUN_DIR"
 exec {lock_fd}>"$RUN_DIR/update-stage.lock"
 if ! flock -n "$lock_fd"; then
-    echo "Another bootc-update-stage run holds $RUN_DIR/update-stage.lock; not running concurrently."
+    print_result busy "Another bootc-update-stage run holds $RUN_DIR/update-stage.lock; not running concurrently."
     # Write no check result: the run that holds the lock writes it.
     exit 0
 fi
@@ -105,19 +113,28 @@ if [[ -r /usr/lib/os-release ]]; then
 fi
 
 write_check() { # outcome [error_class]
-    local rollback_version
-    # Display only. Ignore unusable metadata; control characters could break
-    # the line-oriented record. Never make a staging decision from this value.
-    rollback_version=$(jq -r '.status.rollback.image.version | strings | select(test("[[:cntrl:]]") | not)' \
-        <<<"$check_status" 2>/dev/null) || rollback_version=""
-    mkdir -p "$RUN_DIR" || return 1
-    {
-        printf 'outcome=%s\nchecked_at=%s\nimage=%s\nrunning_version=%s\nremote_version=%s\nrollback_version=%s\n' \
-            "$1" "$(date --iso-8601=seconds)" "${image:-}" "$running_version" \
-            "${remote_version:-}" "$rollback_version" || return 1
+    local versions tmp checked_at
+    # Display only. Control characters in image metadata could break the
+    # line-oriented record. Versions and flags describe the same status read.
+    versions=$(jq -r '
+        def version: (strings | select(test("[[:cntrl:]]") | not)) // "";
+        "rollback_version=\(.status.rollback.image.version | version)",
+        "staged_version=\(.status.staged.image.version | version)"
+    ' <<<"$check_status") || return 1
+    checked_at=$(date --iso-8601=seconds) || return 1
+    tmp=$(mktemp "$RUN_DIR/.update-check.XXXXXX") || return 1
+    if {
+        printf 'outcome=%s\nchecked_at=%s\nimage=%s\nrunning_version=%s\nremote_version=%s\n' \
+            "$1" "$checked_at" "${image:-}" "$running_version" "${remote_version:-}" &&
+        printf '%s\nstaged_locked=%s\nrollback_queued=%s\n' \
+            "$versions" "${staged_locked:-}" "${rollback_queued:-}" &&
         # Only outcome=failed carries a class (snosi-health S2, ADR-0029).
-        [[ -z ${2:-} ]] || printf 'error_class=%s\n' "$2"
-    } >"$CHECK"
+        { [[ -z ${2:-} ]] || printf 'error_class=%s\n' "$2"; }
+    } >"$tmp" && chmod 0644 "$tmp" && mv -fT -- "$tmp" "$CHECK"; then
+        return 0
+    fi
+    rm -f -- "$tmp"
+    return 1
 }
 
 # Error class of a failed run: stderr of podman and bootc goes to a private
@@ -165,15 +182,23 @@ classify_error() {
 # rollbackQueued is true. A rollback can remove a staged deployment even
 # during the unlock, so a missing digest is not always a stage failure.
 read_stage_status() { # status
-    local fields queued
+    local fields
     fields=$(jq -r '[(.status.rollbackQueued // false), (.status.staged.downloadOnly // false),
                      (.status.staged.image.imageDigest // "")] | @tsv' <<<"$1") || return 1
-    IFS=$'\t' read -r queued staged_locked staged <<<"$fields" || return 1
+    IFS=$'\t' read -r rollback_queued staged_locked staged <<<"$fields" || return 1
     check_status=$1
-    if [[ $queued == true ]]; then
-        rm -f "$RUN_DIR/update-staged" || return 1
-        write_check rollback-queued || return 1
-        echo 'A rollback is queued; stopping the update check.'
+}
+
+record_queued_rollback() {
+    rm -f "$RUN_DIR/update-staged" || return 1
+    write_check rollback-queued || return 1
+    run_result=going-back
+    run_message='A rollback is queued; stopping the update check.'
+}
+
+stop_for_queued_rollback() {
+    if [[ $rollback_queued == true ]]; then
+        record_queued_rollback || return 1
         exit 0
     fi
 }
@@ -181,7 +206,8 @@ read_stage_status() { # status
 refresh_stage_status() {
     local latest_status
     latest_status=$(cap bootc status --format json) || return 1
-    read_stage_status "$latest_status"
+    read_stage_status "$latest_status" || return 1
+    stop_for_queued_rollback
 }
 
 # Clean up private temp files on every exit (including the packages.txt
@@ -196,10 +222,19 @@ finish() {
     [[ -z $err_log ]] || rm -f "$err_log"
     [[ -z $pkg_temp ]] || rm -f "$pkg_temp"
     if (( rc != 0 )); then
-        if latest_status=$(bootc status --format json 2>/dev/null); then
-            read_stage_status "$latest_status" || true
+        if ! latest_status=$(bootc status --format json 2>/dev/null) ||
+                ! read_stage_status "$latest_status"; then
+            # A failed command may have changed bootc state. Don't report
+            # the pre-failure observation as if it describes that result.
+            check_status=null staged_locked="" rollback_queued=""
+        fi
+        if [[ $rollback_queued == true ]] && record_queued_rollback; then
+            print_result "$run_result" "$run_message"
+            exit 0
         fi
         write_check failed "$error_class"
+    else
+        print_result "$run_result" "$run_message"
     fi
 }
 trap finish EXIT
@@ -209,10 +244,12 @@ status=$(cap bootc status --format json)
 image=$(jq -r '.spec.image.image // empty' <<<"$status")
 if [[ -z "$image" ]]; then
     # Not a bootc-managed system (e.g. an nbc A/B install): nothing to do.
-    echo "No bootc image spec; not a bootc-managed system. Nothing to do."
+    run_result=nothing-new
+    run_message="No bootc image spec; not a bootc-managed system. Nothing to do."
     exit 0
 fi
 read_stage_status "$status"
+stop_for_queued_rollback
 transport=$(jq -r '.spec.image.transport // empty' <<<"$status")
 
 booted=$(jq -r '.status.booted.image.imageDigest // empty' <<<"$status")
@@ -282,6 +319,7 @@ fi
 remote_version=$(podman image inspect \
     --format '{{index .Config.Labels "org.opencontainers.image.version"}}' \
     "$pulled_id" 2>/dev/null) || remote_version=""
+[[ ! $remote_version =~ [[:cntrl:]] ]] || remote_version=""
 
 # A registry pull retains both a local storage/config ID (`podman .Id`) and
 # the registry manifest digest (`podman .Digest`). bootc records the latter
@@ -290,8 +328,9 @@ remote_version=$(podman image inspect \
 # made successful upgrades look like silent failures and made an already
 # current image look perpetually out of date.
 if [[ "$pulled" == "$booted" ]]; then
-    echo "Already running $image ($pulled); nothing to stage."
     write_check current
+    run_result=nothing-new
+    run_message="Already running $image ($pulled); nothing to stage."
     exit 0
 fi
 # held-rollback is decided BEFORE the packages.txt capture: a rollback-equal
@@ -302,8 +341,9 @@ if [[ -n "$rollback" && "$pulled" == "$rollback" ]]; then
     # Do not flip-flop back to it automatically (bootc would refuse anyway:
     # "Target image has the same fs-verity digest as the existing rollback
     # deployment"). Use `bootc rollback` deliberately if that is intended.
-    echo "$image ($pulled) equals the rollback deployment; not re-staging automatically."
     write_check held-rollback
+    run_result=held
+    run_message="$image ($pulled) equals the rollback deployment; not re-staging automatically."
     exit 0
 fi
 
@@ -322,13 +362,16 @@ if [[ "$pulled" == "$staged" ]]; then
     # A previous run can stage the deployment locked and then fail or be
     # interrupted before the unlock. Leave it locked and it never applies, so
     # unlock it here before reporting anything.
+    run_result=nothing-new
+    run_message="$image ($pulled) is already staged; will apply at next reboot."
     if [[ "$staged_locked" == true ]]; then
         echo "Unlocking the download-only deployment already staged for $image."
         if ! unlock_staged "$pulled"; then
             exit 1
         fi
+        run_result=unlocked
+        run_message="Unlocked the staged deployment for $image ($pulled); it will apply at the next reboot."
     fi
-    echo "$image ($pulled) is already staged; will apply at next reboot."
     # Publish the sidecar FIRST: this branch is what repairs a prior run that
     # staged but failed to publish it (ADR-0014). Then re-assert the semaphore
     # (runtime state; also covers a manual `bootc upgrade`).
@@ -398,4 +441,5 @@ write_check staged
 # prune dangling transfer images to keep podman storage bounded.
 podman image prune -f >/dev/null || true
 
-echo "Update staged; it will apply at the next reboot."
+run_result=new
+run_message="Update staged; it will apply at the next reboot."

@@ -74,15 +74,19 @@ The sole shipped stager writes two key/value files under `/run/snosi/`:
 ```text
 update-check: outcome=current|staged|held-rollback|rollback-queued|failed
               checked_at=<timestamp>, image=<ref>, running_version=<label>, remote_version=<label>
-              rollback_version=<label or empty>
+              rollback_version=<label or empty>, staged_version=<label or empty>
+              staged_locked=true|false|<empty>, rollback_queued=true|false|<empty>
               error_class=network|registry|signature|disk_space|lock|other   (outcome=failed only)
 update-staged: image=<ref>, digest=sha256:<hex>, staged_at=<timestamp>
 ```
 
-`rollback_version` comes from `.status.rollback.image.version` in the last
-bootc status read by the stager. It is empty if there is no rollback deployment
-or no usable version. Unprivileged apps can read it without running
-`bootc status` as root. It is a snapshot from the check, not live state.
+The stager replaces `update-check` by atomic rename. The four deployment
+fields come from one bootc status read: `.status.rollback.image.version`,
+`.status.staged.image.version`, `.status.staged.downloadOnly` and
+`.status.rollbackQueued`, respectively. A version is empty if absent or
+unusable. The flags are `false` when bootc omits them, or empty if status is
+unavailable. These are observations from the check, not live state;
+`snosi-update-status` shows the previous version from live bootc status.
 
 `rollback-queued` means bootc has already queued a rollback for the next
 boot. The stager does not stage or unlock an update when it sees this state,
@@ -95,6 +99,18 @@ login; manual operations can make it stale until the next check. Running
 not a digest failure, including during unlock. `snosi-health` does not count
 this outcome as a failed update
 or use it to infer that the running image was rolled back.
+
+On exit zero, the stager's final output line ends in ` [snosi-result=<token>]`.
+This describes the invocation, not the check record or what will boot:
+
+| Token | Meaning |
+| --- | --- |
+| `new` | This run staged and unlocked a new deployment. |
+| `unlocked` | This run unlocked the verified deployment already staged. |
+| `nothing-new` | This run neither staged nor unlocked a deployment (already running, already staged unlocked, or no bootc image spec). |
+| `held` | The pulled image matches the rollback deployment and was not staged. |
+| `going-back` | The stager stopped on a queued rollback. An unlocked stage, if present, still takes precedence for the next boot. |
+| `busy` | The stager did not get the lock and did not write a check record. |
 
 The motd hook and desktop notifier consume these files; `snosi-update-status`
 uses `update-check` as history. Readers take keys by name, so they ignore keys
