@@ -27,7 +27,8 @@ same script, which fails when the running ShellCheck differs from the
 `policy-as-code-test.py`, `risk-paths-test.py`, `pr-triage-dispatch-test.py`,
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
 `forky-publish-workflow-test.py` and `retirement-plan-test.py`, the fixture tests
-`bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh` and
+`bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh`,
+`snow-boot-menu-name-test.sh` and
 `preset-vendor-pin-test.sh`, `cosign-format-test.py`, and
 `docs-bootc-switch-test.py`,
 which requires every documented `bootc switch` command to be the 2nd step of

@@ -6,7 +6,8 @@
 #                index, risk-path list, corrections, vendored core copies),
 #                its Node tests, the repository policy tests, the ADR-0018
 #                retirement guard, the forky tag promotion fixtures, the
-#                snosi-stream fixtures, and the preset vendor pin test. It runs
+#                snosi-stream fixtures, the Snow boot title test and the
+#                preset vendor pin test. It runs
 #                shellcheck through scripts/shellcheck.sh, the same script
 #                that validate.yml runs. It does not change the checkout.
 #                test/cosign-format-test.py downloads the pinned Cosign, so it
@@ -37,6 +38,7 @@ verify:
 	python3 ./test/cosign-format-test.py
 	./test/bootc-secure-forky-promotion-test.sh
 	./test/snosi-stream-test.sh
+	./test/snow-boot-menu-name-test.sh
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/docs-bootc-switch-test.py
 	python3 ./test/retirement-plan-test.py
