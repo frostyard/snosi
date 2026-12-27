@@ -1,0 +1,60 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# incus-restart-if-changed: restart incusd when a sysext refresh replaced its
+# binary under it.
+#
+# A running incusd runs /usr/incus/bin/incusd again as "incusd forkexec" for
+# every "incus exec". After a refresh to another Incus version that is the new
+# binary, and the old daemon's call to it fails. Restarting incus.service fixes
+# it and leaves instances running. Restarting incus.socket or
+# incus-startup.service would stop them: never add either here.
+#
+# incus-restart-if-changed.service runs this on every live updex refresh, also
+# when nothing changed, and on the boot merge.
+set -euo pipefail
+
+root=${INCUS_SYSEXT_ROOT:-}
+merged=$root/usr/incus/bin/incusd
+
+pid=$(systemctl show --property=MainPID --value incus.service)
+
+# Only an active service: try-restart also restarts one that is starting, and
+# incus.service is "activating" until its "incusd waitready" returns. An incusd
+# from before the refresh then stays until the next restart, or the next live
+# updex refresh, which runs this again. Read after the PID, so that a restart in
+# between cannot pair a new daemon's PID with the old daemon's state.
+state=$(systemctl show --property=ActiveState --value incus.service)
+if [[ $state != active ]]; then
+    echo "incus.service is $state, not restarting"
+    exit 0
+fi
+
+# Only if the main process runs the incusd binary. Do not ask for the process
+# name: the shell wrapper that starts incusd is also called incusd, and without
+# ExecStartPost= the service is active while the wrapper still runs. The link
+# reads /incus/bin/incusd, without /usr, once the refresh has detached the old
+# overlay, and ends in " (deleted)" when the file is gone.
+exe=$(readlink "/proc/$pid/exe") || exe=
+if [[ ${exe% (deleted)} != */incus/bin/incusd ]]; then
+    echo "incus.service is not running incusd, nothing to restart"
+    exit 0
+fi
+
+# /proc/PID/exe opens the binary the daemon runs, also after its overlay is
+# unmounted. Compare content: a forced refresh makes a new mount and new
+# inodes for the same binary.
+rc=0
+cmp --silent "/proc/$pid/exe" "$merged" || rc=$?
+case $rc in
+0) echo "incusd has not changed, not restarting" ;;
+1)
+    # --no-block: a stopping incusd waits up to 5 minutes for running
+    # operations, and systemd-sysext waits for this unit.
+    echo "incusd has changed, restarting incus.service"
+    systemctl --no-block try-restart incus.service
+    ;;
+*)
+    echo "cannot compare the running incusd with $merged, not restarting" >&2
+    exit 1
+    ;;
+esac

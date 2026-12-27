@@ -111,6 +111,12 @@ condition-gated unit (`check-upholds-guard.sh`; for sysext deltas
 A sysext that ships a system unit must ship `extension-release.<name>` with
 `EXTENSION_RELOAD_MANAGER=1`, or `updex features enable --now` starts nothing
 until a reboot (`shared/sysext/finalize/sysext-reload-manager-guard.sh`, ADR-0026).
+Never name a daemon in `EXTENSION_RESTART_UNITS=`: systemd-sysext restarts it on
+every live updex refresh (updex forces it with `--always-refresh=yes`), starts it
+when it is stopped, and waits for it in the boot merge.
+The incus sysext names a `DefaultDependencies=no` oneshot that restarts only
+`incus.service`, only when incusd changed (`test/incus-restart-if-changed-test.sh`,
+ADR-0047).
 Lodge app sysexts must declare the user `lodge` with lodge's own sysusers line,
 byte for byte, and every account their units name;
 `shared/sysext/finalize/sysext-lodge-accounts-guard.sh` fails the build
