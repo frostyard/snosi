@@ -135,8 +135,9 @@ SELECT_JSON = "'[{profile: $profile, description: $description}]')"
 SELECT_FALLBACK = re.compile(r"^\s+\*\) echo \"::error::[^\"]*\" >&2; exit 1 ;;$")
 TABLE_ROW = re.compile(r'^\s+([a-z0-9-]+)\) description="([^"]*)" ;;$')
 MATRIX_INCLUDE = "        include: ${{ fromJSON(needs.select.outputs.matrix) }}"
+LATEST_STEP = "Promote validated digest to latest"
 OMITTED_STEPS = [
-    "Promote validated digest to latest",
+    LATEST_STEP,
     "Move manifests",
     "Upload manifests to R2",
     "Record snow tag for release job",
@@ -483,6 +484,34 @@ def check_promote(lines: list[str], publish: list[str] | None) -> list[str]:
     return errors
 
 
+def latest_promotion_errors(images_steps: list[tuple[str, list[str]]]) -> list[str]:
+    # ADR-0045: only promote after the immutable digest and its attachments
+    # have passed every check. Keep Actions' default success() gate: a custom
+    # `if` can skip a required check or run the promotion despite a failure.
+    required = [
+        "Push immutable version tag",
+        "Sign immutable image digest",
+        "Verify pushed secure image",
+        "Validate policy-copied secure artifact",
+        "Check core Flatpak label on pushed digest",
+        "Check image version annotation on pushed digest",
+        "Upload SBOM",
+        "Sign SBOM",
+        "Attest build provenance",
+        "Re-verify key signature after attestation",
+        LATEST_STEP,
+    ]
+    if [name for name, _ in images_steps if name in required] != required:
+        return ["build-images.yml secure-build must run push, signing, validation and attestation before promoting latest, in order"]
+    names = [name for name, _ in images_steps]
+    return [
+        f"build-images.yml {name!r} must use the default success gate, found {line.strip()!r}"
+        for name, step in images_steps[names.index(required[0]) : names.index(LATEST_STEP) + 1]
+        for line in step
+        if re.match(r"^        ['\"]?(?:if|continue-on-error)['\"]?\s*:", line)
+    ]
+
+
 def check(forky_text: str, images_text: str) -> list[str]:
     errors: list[str] = []
     lines = forky_text.splitlines()
@@ -609,6 +638,7 @@ def check(forky_text: str, images_text: str) -> list[str]:
         errors.append("build-images.yml has no secure-build job")
         return errors
     images_steps = steps(images_job)
+    errors += latest_promotion_errors(images_steps)
     for omitted in OMITTED_STEPS:
         if omitted not in dict(images_steps):
             errors.append(f"build-images.yml secure-build no longer has the omitted step {omitted!r}; update this test")
@@ -858,6 +888,17 @@ def self_test(forky_text: str, images_text: str) -> int:
         if not check(mutate(forky_text), images_text):
             print(f"{PREFIX} FAIL self-test mutation passed: {name}", file=sys.stderr)
             failures += 1
+    gate_cases = (
+        (LATEST_STEP, "if: ${{ !cancelled() }}"),
+        ("Verify pushed secure image", "continue-on-error: true"),
+    )
+    for step, key in gate_cases:
+        marker = f"      - name: {step}\n"
+        mutated = sub(marker, f"{marker}        {key}\n")(images_text)
+        mutant_steps = steps(job_block(mutated.splitlines(), "secure-build") or [])
+        if not any(key in error and step in error for error in latest_promotion_errors(mutant_steps)):
+            print(f"{PREFIX} FAIL self-test did not reject {step}: {key}", file=sys.stderr)
+            failures += 1
     # A step added to secure-build that forky-publish lacks must fail too.
     images_mutated = images_text.replace(
         "      - name: Install ORAS\n",
@@ -897,7 +938,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         elif not check(_mutate_promote_cosign_release(alt_forky), alt_images):
             print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an alternate pin", file=sys.stderr)
             failures += 1
-    return len(cases) + 4 if failures == 0 else -failures
+    return len(cases) + len(gate_cases) + 4 if failures == 0 else -failures
 
 
 def main() -> int:

@@ -45,7 +45,9 @@ bootc-secure-rotation-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,
 bootc-secure-spike-test.sh	ci	test-bootc-secure.yml,validate.yml
 bootc-secure-static-test.sh	ci	validate.yml
 bootc-secure-update-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
+bootc-update-held-rollback-test.sh	ci	validate.yml
 bootc-update-test.sh	unwired	-
+bootc-update-timer-preset-test.sh	ci	validate.yml
 bootstrap-mkosi-test.sh	ci	validate.yml
 brew-installer-retry-test.sh	ci	validate.yml
 build-workflow-permissions-test.py	ci	validate.yml

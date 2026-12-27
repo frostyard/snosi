@@ -19,14 +19,18 @@ trap cleanup EXIT
 
 write_layout() { # path ESP-path [second-ESP-path]
     local path=$1 esp=$2 second=${3:-}
+    # PATH,TYPE,PARTTYPE,PKNAME without NAME or --tree gives a flat list.
+    # Put the other disk's ESP first so picking the first ESP is not enough.
     jq -n --arg esp "$esp" --arg second "$second" '
+        def esp($path; $disk):
+            {path: $path, type: "part", pkname: $disk, parttype: "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"};
         {blockdevices: [
-            {path: "/dev/vda", type: "disk", children: [
-                {path: "/dev/vda1", type: "part", pkname: "vda", parttype: "ca7d7ccb-63ed-4c53-861c-1742536059cc"},
-                {path: "/dev/vda2", type: "part", parttype: "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"},
-                {path: $esp, type: "part", pkname: "vda", parttype: "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"}
-            ]}
-        ]} | if $second != "" then .blockdevices[0].children += [{path: $second, type: "part", pkname: "vda", parttype: "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"}] else . end' >"$path"
+            {path: "/dev/vdb", type: "disk", pkname: null, parttype: null},
+            esp("/dev/vdb1"; "vdb"),
+            {path: "/dev/vda", type: "disk", pkname: null, parttype: null},
+            {path: "/dev/vda1", type: "part", pkname: "vda", parttype: "4f68bce3-e8cd-4db1-96e7-fbcaf984b709"},
+            esp($esp; "vda")
+        ]} | if $second != "" then .blockdevices += [esp($second; "vda")] else . end' >"$path"
 }
 
 setup_fixture() {
@@ -270,7 +274,7 @@ test_rollback() {
 
 test_missing_or_ambiguous_esp() {
     setup_fixture
-    jq '.blockdevices[0].children |= map(select(.path != "/dev/vda3"))' "$WORK/layout.json" >"$WORK/missing.json"
+    jq '.blockdevices |= map(select(.path != "/dev/vda3"))' "$WORK/layout.json" >"$WORK/missing.json"
     mv "$WORK/missing.json" "$WORK/layout.json"
     SNOSI_TEST_MOUNTED_ESP=1 assert_failure_keeps_stage "missing colocated ESP"
     cleanup; WORK=""
@@ -281,10 +285,25 @@ test_missing_or_ambiguous_esp() {
     cleanup; WORK=""
 }
 
-test_temporary_mount() {
+test_temporary_mount() { # flat|nested
+    local shape=$1
     setup_fixture
-    if run_reconciler; then pass "unmounted ESP is reconciled through a temporary mount"; else fail "unmounted ESP is reconciled through a temporary mount"; fi
-    if grep -q -- '-o rw /dev/vda3' "$WORK/log" && [[ ! -e "$WORK/run/esp" ]]; then pass "temporary ESP mount is removed"; else fail "temporary ESP mount is removed"; fi
+    if [[ $shape == nested ]]; then
+        # Also accept tree output, such as lsblk --tree with these columns.
+        jq '.blockdevices |= (. as $nodes | map(select(.type == "disk") |
+            (.path | split("/") | last) as $disk |
+            .children = [$nodes[] | select(.pkname == $disk)]))' \
+            "$WORK/layout.json" >"$WORK/tree.json"
+        mv "$WORK/tree.json" "$WORK/layout.json"
+    fi
+    if run_reconciler; then pass "$shape lsblk: unmounted ESP is reconciled"; else fail "$shape lsblk: unmounted ESP is reconciled"; fi
+    if grep -Fqx -- "-o rw /dev/vda3 $WORK/run/esp" "$WORK/log"; then
+        pass "$shape lsblk: mounts the ESP beside encrypted root"
+    else
+        fail "$shape lsblk: mounts the ESP beside encrypted root"
+    fi
+    [[ ! -e "$WORK/run/esp" && ! -L "$WORK/run/esp" ]] &&
+        pass "$shape lsblk: temporary ESP mount is removed" || fail "$shape lsblk: temporary ESP mount is removed"
     cleanup; WORK=""
 }
 
@@ -471,7 +490,8 @@ test_interrupted_write
 test_failed_durability_sync
 test_rollback
 test_missing_or_ambiguous_esp
-test_temporary_mount
+test_temporary_mount flat
+test_temporary_mount nested
 test_secure_boot_disabled_without_second_stage
 test_secure_boot_enabled_without_second_stage
 test_secure_boot_unsupported_without_second_stage
