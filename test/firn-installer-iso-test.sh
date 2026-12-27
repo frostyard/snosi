@@ -18,13 +18,28 @@ grep -Fqx 'SandboxTrees=%D/shared/bootc-secure/package-manager' \
     exit 1
 }
 
-conf="$root/shared/firn-installer/mkosi.conf"
-pinned=$(grep -Fxc 'Packages=frostyard-firn=0.13.3' "$conf" || true)
-any=$(grep -cE '^(Packages=|[[:space:]]+)frostyard-firn([[:space:]=/]|$)' "$conf" || true)
-if [[ $pinned -ne 1 || $any -ne 1 ]]; then
-    echo 'Firn ISO must install exactly one Packages=frostyard-firn=0.13.3' >&2
+installer="$root/shared/firn-installer"
+profile="$root/mkosi.profiles/firn-installer"
+conf="$installer/mkosi.conf"
+# Keep the profile's package lists in the two known files. Do not let
+# local mkosi drop-ins silently add another version of a pinned package.
+local_conf_dirs=$(find "$profile" "$installer" -name mkosi.conf.d -print)
+if [[ -n $local_conf_dirs ]]; then
+    printf 'Firn ISO must not have profile-local mkosi.conf.d paths:\n%s\n' "$local_conf_dirs" >&2
     exit 1
 fi
+
+# Tokenize package selectors, including comma lists and continuations. Do
+# not allow competing pins, even in a different list or with a qualifier.
+selectors=$(sed -E '/^[[:blank:]]*[#;]/d; s/#.*//; s/^[[:blank:]]*(Packages|VolatilePackages)[[:blank:]]*=//' \
+    "$root/mkosi.conf" "$profile/mkosi.conf" "$conf" | tr '[:blank:],"\047' '\n')
+for pkg in frostyard-firn frostyard-firn-gui; do
+    if ! grep -Fxq "Packages=$pkg=0.14.0" "$conf" ||
+        [[ $(grep -E "^$pkg([=:/]|$)" <<< "$selectors") != "$pkg=0.14.0" ]]; then
+        echo "Firn ISO must request exactly one selector for $pkg: $pkg=0.14.0" >&2
+        exit 1
+    fi
+done
 
 # ADR-0019: every download shares the ISO's bytes, so the build's SSH host
 # keys must not ship (test/no-private-keys-test.sh checks that the profile
@@ -68,12 +83,41 @@ grep -Fqx 'for tool in mkfs.fat mkfs.ext4 mkfs.btrfs btrfs mkfs.xfs; do' \
     exit 1
 }
 
-# Both GUI toolkits stay until the firn-gui pin moves to the MyGo 1.0 release
-# (#1471): GTK 3 for the pinned 0.13.3 GUI, GTK 4 for the MyGo 1.0 GUI. The
-# postinst checks both toolkits' sonames.
+# The live ISO can inspect and release confirmed LVM groups, never auto-activate
+# them or assemble MD arrays. The postinst also checks the installed payload.
+lvm_conf="$root/shared/firn-installer/tree/etc/lvm/lvmlocal.conf"
+grep -Fxq 'Packages=lvm2' "$conf" || {
+    echo 'Firn ISO must ship lvm2 for existing volume groups' >&2
+    exit 1
+}
+# Keep this override small and literal: an extra assignment or stanza can
+# change the effective policy. The postinst also asks lvmconfig directly.
+if ! diff -u - <(sed -E 's/#.*//; s/^[[:blank:]]+//; s/[[:blank:]]+$//; /^$/d' "$lvm_conf") <<'EOF'
+global {
+event_activation = 0
+}
+activation {
+auto_activation_volume_list = []
+}
+EOF
+then
+    echo 'Firn ISO must ship only the LVM settings that disable automatic activation' >&2
+    exit 1
+fi
+if [[ $(readlink "$root/shared/firn-installer/tree/etc/systemd/system/blk-availability.service") != /dev/null ]]; then
+    echo 'Firn ISO must mask blk-availability.service to prevent shutdown deactivation' >&2
+    exit 1
+fi
+if grep -Eq '^mdadm([=:/]|$)' <<< "$selectors"; then
+    echo 'Firn ISO must not install mdadm' >&2
+    exit 1
+fi
+
+# Keep the existing GTK 3 and GTK 4 payload (#1471). The postinst checks
+# both toolkits' sonames.
 for pkg in libgtk-3-0t64 libgtk-4-1; do
     grep -qE "^(Packages=|[[:space:]]+)$pkg([[:space:]=/]|$)" "$conf" || {
-        echo "Firn ISO must install $pkg while its firn-gui pin needs both GTK toolkits" >&2
+        echo "Firn ISO must keep $pkg in the GTK payload" >&2
         exit 1
     }
 done
@@ -83,15 +127,6 @@ for so in libgtk-3.so.0 libgtk-4.so.1; do
         exit 1
     }
 done
-
-# The graphical entry's frontend pins the same release as frostyard-firn
-# (docs/adr/0022-installer-graphical-and-console-boot-entries.md).
-gui_pinned=$(grep -Fxc 'Packages=frostyard-firn-gui=0.13.3' "$conf" || true)
-gui_any=$(grep -cE '^(Packages=|[[:space:]]+)frostyard-firn-gui([[:space:]=/]|$)' "$conf" || true)
-if [[ $gui_pinned -ne 1 || $gui_any -ne 1 ]]; then
-    echo 'Firn ISO must install exactly one Packages=frostyard-firn-gui=0.13.3' >&2
-    exit 1
-fi
 
 # GRUB offers both frontends plus opt-in speech; console stays the default.
 # The two graphical entries differ only in the explicit speech argument.
@@ -215,6 +250,28 @@ if grep -qE '^Condition' "$gui_unit" ||
     exit 1
 fi
 
+# Reject extra [Service] sections and drop-ins rather than trying to
+# merge them. A later block or drop-in can overwrite the llvmpipe setting.
+if [[ $(grep -cE '^[[:space:]]*\[Service\][[:space:]]*$' "$gui_unit") != 1 ]]; then
+    echo 'firn-gui.service must have exactly one [Service] section' >&2
+    exit 1
+fi
+gui_dropins=$(find "$installer/tree" "$profile" \( \
+    -name firn-gui.service.d -o -name firn-.service.d -o -name service.d \) -print)
+if [[ -n $gui_dropins ]]; then
+    printf 'Firn ISO must not have drop-ins for firn-gui.service:\n%s\n' "$gui_dropins" >&2
+    exit 1
+fi
+
+# Within the one section, forbid reassignment, resets, environment files
+# and unsets rather than emulating systemd's environment rules.
+service=$(sed -n '/^\[Service\]$/,/^\[/{ /^[[:blank:]]*[#;]/!p; }' "$gui_unit")
+if [[ $(grep -F 'LP_NUM_THREADS' <<< "$service") != 'Environment=LP_NUM_THREADS=0' ]] ||
+    grep -Eq '^[[:blank:]]*(EnvironmentFile|UnsetEnvironment)[[:blank:]]*=|^[[:blank:]]*Environment[[:blank:]]*=[[:blank:]]*(\\)?$' <<< "$service"; then
+    echo 'firn-gui.service must set only Environment=LP_NUM_THREADS=0 for llvmpipe without overrides' >&2
+    exit 1
+fi
+
 grep -Fqx 'exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk' \
     "$root/shared/firn-installer/tree/usr/lib/firn/firn-gui-session" || {
     echo 'Firn ISO graphical session must run firn-gui --kiosk under cage' >&2
@@ -222,22 +279,23 @@ grep -Fqx 'exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk' \
 }
 
 # The graphical speech path needs the live packages, a private session bus
-# and Orca started where Cage has set WAYLAND_DISPLAY. Ordinary boots leave
-# the bridge off; keep it out of the service-wide environment.
+# and Xwayland for keyboard events. Keep speech settings out of the
+# service-wide environment, which is also used for ordinary boots.
 speech_unit="$root/shared/firn-installer/tree/etc/systemd/system/speech-dispatcherd.service"
 if [[ $(readlink "$speech_unit") != /dev/null ]]; then
     echo 'Firn ISO must keep the system Speech Dispatcher masked' >&2
     exit 1
 fi
-for pkg in dbus-daemon at-spi2-core libglib2.0-bin python3 orca speech-dispatcher \
+for pkg in dbus-daemon at-spi2-core libglib2.0-bin python3 orca xwayland speech-dispatcher \
     speech-dispatcher-espeak-ng pipewire pipewire-bin wireplumber alsa-ucm-conf firmware-sof-signed; do
     grep -qE "^(Packages=|[[:space:]]+)$pkg$" "$conf" || {
         echo "Firn ISO speech needs $pkg" >&2
         exit 1
     }
 done
-if grep -q 'Environment=NO_AT_BRIDGE' "$gui_unit"; then
-    echo 'Firn ISO must let the session launcher control the accessibility bridge' >&2
+if ! grep -Fxq 'Environment=GDK_BACKEND=wayland' "$gui_unit" ||
+    grep -Eq '^Environment=.*(NO_AT_BRIDGE|FIRN_SCREEN_READER)=' "$gui_unit"; then
+    echo 'Firn ISO must default to Wayland and keep speech settings in the speech launcher' >&2
     exit 1
 fi
 if ! grep -Fxq DisableAutoSpawn "$root/shared/firn-installer/tree/etc/speech-dispatcher/clients/90-firn.conf"; then
@@ -247,8 +305,9 @@ fi
 python3 "$root/test/firn-installer-session-test.py"
 
 # Keep the living test contract aligned with the pinned kiosk integration.
-for claim in 'Packages=frostyard-firn=0.13.3' \
-    'Packages=frostyard-firn-gui=0.13.3' "runs \`firn-gui --kiosk\` under cage"; do
+for claim in 'Packages=frostyard-firn=0.14.0' \
+    'Packages=frostyard-firn-gui=0.14.0' "runs \`firn-gui --kiosk\` under cage" \
+    'Environment=LP_NUM_THREADS=0'; do
     grep -Fq "$claim" "$root/docs/design/testing.md" || {
         echo "docs/design/testing.md must document the Firn ISO contract: $claim" >&2
         exit 1

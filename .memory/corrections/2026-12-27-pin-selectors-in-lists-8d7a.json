@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "test/firn-installer-iso-test.sh",
+  "correction": "Searching only at the start of package or continuation lines misses competing pins later in the same list. Check the selector tokens and require one exact pin per frontend.",
+  "evidence": "The pinned mkosi summary showed two versions per frontend after adding the older selectors to an existing package list. The ISO static guard now rejects that mutation.",
+  "promoted_to": ""
+}

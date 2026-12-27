@@ -42,6 +42,41 @@ for tool in mkfs.fat mkfs.ext4 mkfs.btrfs btrfs mkfs.xfs; do
     }
 done
 
+# Probe volume groups without activating them. Releasing an active group
+# is an explicit install step after confirmation, not a boot action.
+for tool in pvs vgchange; do
+    PATH=/usr/sbin:/usr/bin command -v "$tool" >/dev/null || {
+        echo "ERROR: $tool missing -- the installer needs it for existing LVM volume groups" >&2
+        exit 1
+    }
+done
+if ! lvm_policy=$(PATH=/usr/sbin:/usr/bin lvmconfig --type full global/event_activation activation/auto_activation_volume_list) ||
+    [[ $lvm_policy != $'event_activation=0\nauto_activation_volume_list=[]' ]]; then
+    echo 'ERROR: effective LVM settings must disable event activation and allow no auto-activation' >&2
+    exit 1
+fi
+
+# Debian enables blk-availability; its ExecStop can deactivate whole VGs.
+# A mask wins even when dpkg has left a sysinit.target.wants link behind.
+if [[ $(systemctl --root=/ is-enabled blk-availability.service 2>/dev/null || true) != masked ]]; then
+    echo 'ERROR: blk-availability.service must be masked on the installer' >&2
+    exit 1
+fi
+# Reject any other shipped unit or drop-in that directly calls the bulk
+# helper or asks LVM to deactivate volumes. Monitoring (`--monitor`) is safe.
+stop_storage='^[[:blank:]]*Exec[^=]*=.*(blkdeactivate|((vgchange|lvchange)[[:blank:]]+.*)(-a[[:blank:]]*n|--activate[=[:blank:]]+n)([[:blank:]]|$))'
+if unsafe=$(grep -rEn --include='*.service' --include='*.conf' --exclude=blk-availability.service \
+    "$stop_storage" /etc/systemd/system /usr/lib/systemd/system); then
+    printf 'ERROR: unconfirmed storage deactivation in an installer unit:\n%s\n' "$unsafe" >&2
+    exit 1
+elif [[ $? -ne 1 ]]; then
+    exit 1
+fi
+if PATH=/usr/sbin:/usr/bin command -v mdadm >/dev/null; then
+    echo 'ERROR: mdadm is on the medium -- it would assemble old RAID arrays at boot' >&2
+    exit 1
+fi
+
 # The graphical entry's frontend and compositor: Packages=frostyard-firn-gui
 # and Packages=cage (or a `just _firn-gui-binary` dev build of firn-gui).
 # Without them the graphical entry would only ever fall back to the TUI.
@@ -54,7 +89,7 @@ done
 chmod 0755 /usr/libexec/firn-gui/firn-gui
 
 # The speech entry needs the reader, session bus, audio route and local voice.
-for f in /usr/bin/{python3,orca,dbus-run-session,gdbus,pipewire,pw-cli,wireplumber,wpctl,speech-dispatcher} \
+for f in /usr/bin/{python3,orca,Xwayland,dbus-run-session,gdbus,pipewire,pw-cli,wireplumber,wpctl,speech-dispatcher} \
     /usr/libexec/at-spi-bus-launcher /usr/lib/speech-dispatcher-modules/sd_espeak-ng \
     /usr/lib/firn/firn-gui-speech; do
     [[ -x "$f" ]] || { echo "ERROR: $f missing -- the speech boot entry needs it" >&2; exit 1; }
@@ -67,17 +102,16 @@ compgen -G '/usr/lib/*-linux-gnu/espeak-ng-data/phondata' >/dev/null || {
 # firn-gui dlopens its native libraries, so neither apt nor the dynamic
 # linker checks them at build time. Missing GLib/GTK/Cairo libraries make it
 # exit at start, and a missing Pango makes it draw no text at all, with no
-# error. These are the sonames firn-gui's UI toolkit (mygo) opens: GTK 3 for
-# the pinned 0.13.3 release, and GTK 4.14+ (its GDK is part of libgtk-4) for
-# the unreleased MyGo 1.0 GUI (#1471). The Packages= block in mkosi.conf
-# supplies them.
+# error. Firn 0.14.0 uses GTK 4.14+ (GDK is part of libgtk-4). Also check
+# the existing GTK 3 payload retained in this bump (#1471). The Packages=
+# block in mkosi.conf supplies the sonames.
 for so in libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 \
     libgdk-3.so.0 libgtk-3.so.0 libgtk-4.so.1 libcairo.so.2 \
     libgdk_pixbuf-2.0.so.0 libpango-1.0.so.0 libpangocairo-1.0.so.0 \
     libpangoft2-1.0.so.0 libharfbuzz.so.0 libfontconfig.so.1 \
     libepoxy.so.0; do
     compgen -G "/usr/lib/*-linux-gnu/$so" >/dev/null || {
-        echo "ERROR: $so missing -- firn-gui loads it at runtime (see the firn-gui Packages= block in shared/firn-installer/mkosi.conf)" >&2
+        echo "ERROR: $so missing from the ISO graphics payload (see shared/firn-installer/mkosi.conf)" >&2
         exit 1
     }
 done

@@ -13,11 +13,12 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.13.3` and
-`Packages=frostyard-firn-gui=0.13.3` (published by firn's release via
-repogen). CI needs no sibling firn checkout. Both frontends pin the same
-release, which provides firn-gui's `--kiosk` mode. The image postinst still
-fails the build loudly if
+`mkosi.conf` installs `Packages=frostyard-firn=0.14.0` and
+`Packages=frostyard-firn-gui=0.14.0` from [Frostyard APT's trixie main
+component](https://repository.frostyard.org/debian/dists/trixie/main/binary-amd64/Packages.gz).
+CI needs no sibling Firn checkout. The two pins select the same release;
+its graphical frontend uses GTK 4 and provides `--kiosk`. The postinst
+fails the image build if
 `/usr/bin/firn`, `/usr/libexec/firn-gui/firn-gui`, cage, or a library or
 font firn-gui loads at runtime is missing: `frostyard-firn-gui` declares no
 dependencies, so `mkosi.conf` lists its graphics stack explicitly.
@@ -27,7 +28,11 @@ For dev testing of *unreleased* firn, the `just firn-installer` /
 `_firn-gui-binary` first, which build from a sibling checkout into the
 gitignored `tree/usr/bin/firn` and `tree/usr/libexec/firn-gui/firn-gui`
 (ExtraTrees then overrides the packaged binaries; a checkout without the
-`gui/` module keeps the packaged firn-gui):
+`gui/` module keeps the packaged firn-gui). These recipes still resolve
+both APT pins; binaries in the tree do not bypass package resolution.
+If the pinned debs are unavailable, drop the two pins only in a disposable
+build checkout and supply the `/usr/bin/firn-gui` symlink to
+`../libexec/firn-gui/firn-gui`. With published pins, run:
 
 ```sh
 # FIRN_SRC defaults to ../firn relative to this repo's root;
@@ -94,9 +99,14 @@ serial-only server, a VM without a display, a GPU no kernel driver
 supports) it exits 77 and `firn-gui.service` hands tty1 to the TUI at once.
 A clean exit (Quit or Close) or three crashes within the 60-second start
 window also hand tty1 to the TUI. firn-gui runs as root under cage, so it
-skips pkexec, and it draws on the CPU where there is no GPU acceleration.
-The session runs `cage -d -s -- /usr/bin/firn-gui --kiosk`; kiosk mode
-requests fullscreen and removes the window controls.
+skips pkexec. GTK 4 can draw on the CPU. The ISO does not explicitly
+include Mesa's Vulkan drivers; do not assume GPU acceleration.
+The ordinary entry runs `cage -d -s -- /usr/bin/firn-gui --kiosk`; both
+graphical entries use Firn's fullscreen kiosk mode without window controls.
+`firn-gui.service` sets `Environment=LP_NUM_THREADS=0` for both entries to
+avoid a race between llvmpipe workers and virtio-gpu frame copies. In the
+reported virtio-gpu comparison, 36 of 40 screens stayed stale without the
+setting, versus 0 of 40 with it.
 
 The graphics stack costs RAM on every boot, because all entries share one
 initramfs. Measured against the TUI-only ISO: 121 more packages, +292 MiB of
@@ -138,6 +148,28 @@ output; prefer a single connected output for testing. The ISO includes
 Intel SOF firmware for supported built-in audio; if built-in audio stays
 silent, try wired USB audio. The graphical entry selected by **G** does
 not start Orca. The console and no-display fallback do not provide speech.
+
+In the speech entry only, Orca and Firn use X11 through cage's Xwayland:
+Orca otherwise misses keyboard events from the GTK 4 client. To avoid
+speaking passwords, the launcher disables Orca key echo (including for
+non-password fields), honoring `XDG_DATA_HOME` for the Orca settings, and
+sets `FIRN_SCREEN_READER=1` for Firn only. Firn
+keeps passphrase and password fields masked and omits **Show passwords**;
+confirmation fields and mismatch messages are still available. The ordinary
+GUI uses Wayland and does not change its password display controls.
+
+## Existing LVM and RAID metadata
+
+The ISO ships `lvm2` so Firn can inspect existing volume groups with `pvs`
+and deactivate a group with `vgchange` only after the user confirms the
+release. The live `lvmlocal.conf` disables both event-based activation and
+automatic volume activation. The ISO masks `blk-availability.service` so
+shutdown cannot deactivate other volume groups through that unit. The ISO
+does not ship `mdadm`, so userspace
+does not automatically assemble old MD arrays with that tool. Firn refuses a
+target that requires stopping an already active MD array when `mdadm` is
+missing. The postinst checks the effective LVM values, the mask, and the
+tools in the built rootfs.
 
 ## SSH host keys
 

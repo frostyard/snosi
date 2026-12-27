@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "shared/firn-installer/tree/usr/lib/systemd/system/firn-gui.service",
+  "correction": "Do not leave llvmpipe workers enabled for the live graphical kiosk. Under cage, they can finish rendering after virtio-gpu copies the frame; set Environment=LP_NUM_THREADS=0 in the graphical service.",
+  "evidence": "Reported A/B comparison of the cage kiosk on virtio-gpu: 36 of 40 screens stayed stale with default llvmpipe threading, compared with 0 of 40 with LP_NUM_THREADS=0. Run test/firn-installer-iso-test.sh --static to check that the graphical service sets the variable; this test does not render frames.",
+  "promoted_to": "AGENTS.md"
+}

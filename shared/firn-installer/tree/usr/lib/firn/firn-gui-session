@@ -15,8 +15,8 @@
 #   - A machine with no usable display (a serial-only server, a VM with
 #     -vga none, a GPU no kernel DRM driver supports): no card ever appears.
 #     Waiting a bounded time and giving up keeps the console fallback quick.
-# firn-gui picks OpenGL or CPU drawing itself (llvmpipe and display-only
-# DRM drivers draw on the CPU), so no GPU acceleration is needed.
+# No GPU acceleration is required: firn-gui's GTK 4 renderer can draw on
+# the CPU via Cairo. Cage still needs a usable DRM display device.
 set -eu
 
 log() { echo "firn-gui-session: $*" >&2; }
@@ -38,8 +38,8 @@ done
 # -s: allow VT switching, as on the TUI kiosk's console.
 # --kiosk: request fullscreen and remove the window controls in firn-gui.
 if grep -Eq '(^|[[:space:]])firn\.speech=1([[:space:]]|$)' /proc/cmdline; then
-    # Cage sets WAYLAND_DISPLAY for its child. Start Orca from that child,
-    # not from the unit (before the display exists). The private session bus
+    # Cage sets DISPLAY for its child. The speech launcher selects X11
+    # there, so Orca can use Xwayland. The private session bus
     # ends with Cage; systemd cleans up all remaining processes in the unit.
     unset NO_AT_BRIDGE
     export XDG_SESSION_TYPE=wayland

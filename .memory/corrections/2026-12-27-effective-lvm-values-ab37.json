@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "shared/firn-installer/postinst/mkosi.postinst.chroot",
+  "correction": "Finding a safe value in lvmlocal.conf does not prove it is effective. Query the installed LVM configuration and keep the tracked override limited to the two intended settings.",
+  "evidence": "Debian lvmconfig --type full reported a later event_activation=1 and a nonempty auto_activation_volume_list even when the earlier safe assignments were present. The ISO static guard rejects the duplicate assignments.",
+  "promoted_to": ""
+}

@@ -175,25 +175,42 @@ label, and the on-disk copy each product composition installs and checks.
 untested/waived status, historical status markers and the no-R2-deletion
 boundary; it never accesses R2. It runs in `make verify` as well as its
 existing `validate.yml` step.
-`test/firn-installer-iso-test.sh --static` checks Firn's Forky sandbox,
-that the ISO installs exactly one `Packages=frostyard-firn=0.13.3` and
-`Packages=frostyard-firn-gui=0.13.3`, that it runs `firn-gui --kiosk` under cage,
-and that it carries the package behind every filesystem
-Firn offers (ext4, btrfs, xfs and the FAT ESP; the postinst also checks each
-`mkfs` binary), that it removes the build's SSH host keys and generates them
-at boot, and the boot-entry contract of
+`test/firn-installer-iso-test.sh --static` checks Firn's Forky sandbox and the
+exact `Packages=frostyard-firn=0.14.0` and `Packages=frostyard-firn-gui=0.14.0`
+pins. It rejects competing selectors in the root `mkosi.conf`, the profile's
+`mkosi.conf`, and the shared installer fragment, and forbids installer-local
+`mkosi.conf.d` paths. It checks that the ISO runs `firn-gui --kiosk` under cage,
+ships the tools for the offered filesystems (ext4, btrfs, xfs and the FAT ESP),
+and replaces build-time SSH host keys with keys generated at boot. It also
+checks the boot-entry contract of
 [ADR-0022](../adr/0022-installer-graphical-and-console-boot-entries.md):
 console as the timed default, each tty1 frontend wanted only by its target,
-and a condition-free `firn-gui.service` whose every exit hands tty1 to the
-TUI. The `s` entry opts into speech with `firn.speech=1`. The guard checks
-that it reuses the graphical target and has the live speech packages.
-Launcher fixtures check that the speech route runs its launcher under Cage
-inside `dbus-run-session`, and that the launcher sets the AT-SPI
-`ScreenReaderEnabled` flag and starts Orca with speech and Firn in kiosk
-mode. The fixtures
-also check audio startup order, inherited descriptor cleanup, and that a
-stubborn dispatcher cannot hold up Cage exit. They do not run an actual
-compositor or show whether the first screen is spoken or audio is audible.
+and a condition-free `firn-gui.service` that hands tty1 to the TUI on clean
+exit, no display, or exhausted retries. It also checks that the TUI shows
+recovery instructions on tty1 when its own retries are exhausted (#1510).
+The guard checks `Environment=LP_NUM_THREADS=0` in the graphical unit's
+only `[Service]` section without reassignments, resets, unsets or
+environment files. It forbids unit-specific, dash-prefix and all-service
+drop-in paths in the installer tree and profile. The environment setting
+disables llvmpipe workers to avoid a race with virtio-gpu frame copies; the
+static check does not test rendering. The `s` entry opts into speech with
+`firn.speech=1`. The guard checks that it reuses the graphical target and
+has the live speech packages, including Xwayland. It also checks for `lvm2`,
+the sole allowed `lvmlocal.conf` override, the `blk-availability.service`
+mask, and no `mdadm` package entry. The postinst uses `lvmconfig` to check
+the effective values, verifies that the shutdown service is masked and
+rejects other direct deactivation commands in shipped units. It checks for
+`pvs` and `vgchange` and rejects an installed `mdadm` even if a dependency
+pulled it in.
+Launcher fixtures check that only the speech route runs its launcher under
+Cage inside `dbus-run-session`. They check the AT-SPI `ScreenReaderEnabled`
+flag, X11 for both Orca and Firn in that route, Orca's key-echo setting
+in a nondefault `XDG_DATA_HOME` before Orca starts, and
+`FIRN_SCREEN_READER=1` for the Firn child only.
+The ordinary route retains Wayland. The fixtures also check audio startup
+order, inherited descriptor cleanup, and that a stubborn dispatcher cannot
+hold up Cage exit. They do not exercise actual rendering, password speech,
+audible output, or LVM behavior on real disks.
 The removed native install live mode is not a bootc proof.
 `test/firn-gui-scope-test.sh` keeps `frostyard-firn-gui`, Firn's
 disk-erasing graphical installer, on the ISO: outside `shared/firn-installer/`

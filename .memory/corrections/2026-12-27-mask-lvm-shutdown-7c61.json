@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "shared/firn-installer/tree/etc/systemd/system/blk-availability.service",
+  "correction": "Shipping lvm2 without auto-activation still leaves Debian’s bulk shutdown deactivation enabled. Mask blk-availability.service on the installer; releasing existing volumes is a confirmed Firn action, not a kiosk shutdown action.",
+  "evidence": "Debian trixie lvm2 2.03.31-2 installs blk-availability.service with ExecStop=/usr/sbin/blkdeactivate and WantedBy=sysinit.target. In a scratch root, systemctl --root is-enabled reported enabled with the wants link and masked after installing the /dev/null mask.",
+  "promoted_to": "AGENTS.md"
+}
