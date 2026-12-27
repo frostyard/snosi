@@ -44,9 +44,12 @@ oneshot in the same extension, so the trigger arrives with the new Incus. Its
 script compares the content of the binary that the main process of
 `incus.service` runs (`/proc/<pid>/exe`) with the merged one:
 
-- `incus.service` has no main process, or its main process does not run the
-  incusd binary: do nothing. The link `/proc/<pid>/exe` tells, not the process
-  name: the shell wrapper that starts incusd is also called `incusd`.
+- `incus.service` is not `active`: do nothing. A stopped service stays stopped,
+  and one that is starting is not restarted: it is `activating` until
+  `incusd waitready` returns.
+- Its main process does not run the incusd binary: do nothing. The link
+  `/proc/<pid>/exe` tells, not the process name: the shell wrapper that starts
+  incusd is also called `incusd`.
 - The content is the same: do nothing.
 - It differs: `systemctl --no-block try-restart incus.service`, and nothing else.
 
@@ -77,6 +80,11 @@ not refresh, so it does not reach the unit.
   failed with `schema version '78' is more recent than expected '77'`. The
   revision 8 case follows from the hook and was not run.
 - The refresh returns before the restart is complete.
+- A refresh to another version that lands while `incus.service` is starting does
+  not restart it. If the old incusd already runs by then, it stays, and
+  `incus exec` into a container can fail, until `incus.service` next restarts. The
+  next live updex refresh also restarts it, because it compares again. If the
+  wrapper has not started incusd yet, the new one starts.
 - A base image with a systemd older than 262 ignores the key: the user restarts
   `incus.service` by hand, as before.
 - `incus-user.service` and `incus-lxcfs.service` keep their old binaries until

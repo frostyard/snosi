@@ -17,12 +17,23 @@ root=${INCUS_SYSEXT_ROOT:-}
 merged=$root/usr/incus/bin/incusd
 
 pid=$(systemctl show --property=MainPID --value incus.service)
-# Skip unless the main process runs the incusd binary. MainPID is 0, which has no
-# /proc entry, when the service does not run. While its shell wrapper has not yet
-# execed incusd, no old daemon runs: the exec takes the merged binary. Do not ask
-# for the process name: the wrapper is a script that is also called incusd. The
-# link reads /incus/bin/incusd, without /usr, once the refresh has detached the
-# old overlay, and ends in " (deleted)" when the file is gone.
+
+# Only an active service: try-restart also restarts one that is starting, and
+# incus.service is "activating" until its "incusd waitready" returns. An incusd
+# from before the refresh then stays until the next restart, or the next live
+# updex refresh, which runs this again. Read after the PID, so that a restart in
+# between cannot pair a new daemon's PID with the old daemon's state.
+state=$(systemctl show --property=ActiveState --value incus.service)
+if [[ $state != active ]]; then
+    echo "incus.service is $state, not restarting"
+    exit 0
+fi
+
+# Only if the main process runs the incusd binary. Do not ask for the process
+# name: the shell wrapper that starts incusd is also called incusd, and without
+# ExecStartPost= the service is active while the wrapper still runs. The link
+# reads /incus/bin/incusd, without /usr, once the refresh has detached the old
+# overlay, and ends in " (deleted)" when the file is gone.
 exe=$(readlink "/proc/$pid/exe") || exe=
 if [[ ${exe% (deleted)} != */incus/bin/incusd ]]; then
     echo "incus.service is not running incusd, nothing to restart"

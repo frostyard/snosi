@@ -46,11 +46,11 @@ merged="$work/root/usr/incus/bin/incusd"
 mkdir -p "$work/bin" "$(dirname "$merged")"
 cat >"$work/bin/systemctl" <<'STUB'
 #!/bin/bash
-if [[ $* == "show --property=MainPID --value incus.service" ]]; then
-    echo "$FAKE_MAINPID"
-else
-    echo "$*" >>"$FAKE_CALLS"
-fi
+case $* in
+"show --property=MainPID --value incus.service") echo "$FAKE_MAINPID" ;;
+"show --property=ActiveState --value incus.service") echo "$FAKE_STATE" ;;
+*) echo "$*" >>"$FAKE_CALLS" ;;
+esac
 STUB
 chmod +x "$work/bin/systemctl"
 
@@ -93,10 +93,10 @@ merge() { # what is appended to the binary: another "version"
     cp "$BASH" "$merged"
     printf '%s' "${1:-}" >>"$merged"
 }
-run() { # main pid -> sets status, calls
+run() { # main pid, ActiveState -> sets status, calls
     : >"$work/calls"
     status=0
-    FAKE_MAINPID=$1 FAKE_CALLS="$work/calls" INCUS_SYSEXT_ROOT="$work/root" \
+    FAKE_MAINPID=$1 FAKE_STATE=$2 FAKE_CALLS="$work/calls" INCUS_SYSEXT_ROOT="$work/root" \
         PATH="$work/bin:$PATH" "$script" >"$work/out" 2>&1 || status=$?
     calls=$(<"$work/calls")
 }
@@ -105,29 +105,36 @@ untouched() { [[ $status == 0 && -z $calls ]]; }
 
 start_incusd
 merge other-version
-run "$daemon"
+run "$daemon" active
 check "another incusd was merged: restarts incus.service only, without waiting" restarted
 
 rm "$binary"
-run "$daemon"
+run "$daemon" active
 check "the old binary is gone from disk: still restarts" restarted
 
 start_incusd
 merge
-run "$daemon"
+run "$daemon" active
 check "the same incusd in a new file: no restart" untouched
 
 merge other-version
-run 0
+run 0 inactive
 check "incus.service is not running: not started" untouched
 
 start_daemon "$wrapper"
-run "$daemon"
+run "$daemon" active
 check "the wrapper, also called incusd, has not started it yet: no restart" untouched
+
+# The wrapper has started incusd, and ExecStartPost= (waitready) still runs.
+start_incusd
+run "$daemon" activating
+check "another incusd was merged during startup: no restart" untouched
+run "$daemon" active
+check "startup is over, at the next refresh: restarts" restarted
 
 start_incusd
 rm "$merged"
-run "$daemon"
+run "$daemon" active
 unreadable() { [[ $status != 0 && -z $calls ]]; }
 check "no merged incusd to compare with: fails without a restart" unreadable
 
