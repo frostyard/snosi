@@ -54,13 +54,21 @@ fi
 STUB
 chmod +x "$work/bin/systemctl"
 
-start_daemon() { # program name: run a copy of sleep under this name
+# The fake daemon is a copy of bash that blocks in a builtin. Do not copy a
+# coreutils program: where coreutils is one multi-call binary (Ubuntu's uutils),
+# it picks the program by its name and exits under another one.
+mkfifo "$work/hold"
+start_daemon() { # program name: run the fake daemon under this name
     stop_daemon
-    cp "$(command -v sleep)" "$work/old/$1"
-    "$work/old/$1" 300 &
+    cp "$BASH" "$work/old/$1"
+    # Opened read-write, the FIFO never gives a line or an end of file.
+    # shellcheck disable=SC2016 # the copy expands $1
+    "$work/old/$1" -c 'read -r _ <>"$1"' "$1" "$work/hold" &
     daemon=$!
     local i
     for ((i = 0; i < 100; i++)); do
+        # Gone already: its own error is on stderr.
+        kill -0 "$daemon" 2>/dev/null || break
         [[ $(cat "/proc/$daemon/comm") == "$1" ]] && return 0
         sleep 0.05
     done
@@ -69,7 +77,7 @@ start_daemon() { # program name: run a copy of sleep under this name
 }
 merge() { # what is appended to the binary: another "version"
     rm -f "$merged"
-    cp "$(command -v sleep)" "$merged"
+    cp "$BASH" "$merged"
     printf '%s' "${1:-}" >>"$merged"
 }
 run() { # main pid -> sets status, calls
