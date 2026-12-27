@@ -1,0 +1,21 @@
+#!/bin/bash
+# Set the image's factory logo in the ucf-managed file installed by gdm3.
+set -euo pipefail
+: "${BUILDROOT:?BUILDROOT must name the assembled image}"
+
+defaults="$BUILDROOT/etc/gdm3/greeter.dconf-defaults"
+stock="logo='/usr/share/images/vendor-logos/logo-text-version-64.png'"
+snow="logo='/usr/share/snow/branding/login-logo.svg'"
+
+# generate-config compiles /usr/share/gdm/dconf in filename order, including
+# 90-debian-settings -> /etc/gdm3/greeter.dconf-defaults. Change the original
+# factory value, not its precedence: bootc preserves locally edited /etc.
+if ! grep -Fxq "$stock" "$defaults" || [[ ! -f "$BUILDROOT/usr/share/snow/branding/login-logo.svg" ]]; then
+    echo 'Snow greeter: expected the Debian factory logo setting and the shipped Snow logo' >&2
+    exit 1
+fi
+sed -i "/^\[org\/gnome\/login-screen\]$/,/^\[/ s|^logo='/usr/share/images/vendor-logos/logo-text-version-64\.png'$|$snow|" "$defaults"
+if ! grep -Fxq "$snow" "$defaults"; then
+    echo 'Snow greeter: could not set the factory logo in [org/gnome/login-screen]' >&2
+    exit 1
+fi

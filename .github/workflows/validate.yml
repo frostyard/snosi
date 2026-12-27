@@ -175,6 +175,10 @@ jobs:
         # Center Flatpak. No root, network, or image build.
         run: ./test/system-monitor-launcher-test.sh
 
+      - name: Validate Snow greeter branding
+        # Root-free fixture: check the factory logo and administrator precedence.
+        run: python3 ./test/snow-greeter-branding-test.py
+
       - name: Validate the Snow GTK theme
         # Static guard (ADR-0034 and ADR-0048): the vendored copy of core's
         # design tokens matches its pin; every colour the Snow theme writes
