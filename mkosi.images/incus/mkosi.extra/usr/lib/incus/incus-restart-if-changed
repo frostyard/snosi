@@ -17,16 +17,13 @@ root=${INCUS_SYSEXT_ROOT:-}
 merged=$root/usr/incus/bin/incusd
 
 pid=$(systemctl show --property=MainPID --value incus.service)
-if [[ $pid == 0 ]]; then
-    echo "incus.service is not running, nothing to restart"
-    exit 0
-fi
-
-# Until incus.service's shell wrapper execs incusd, no old daemon runs: the
-# exec takes the merged binary. The process can also end while we look.
+# Skip unless the main process is incusd. MainPID is 0, which has no /proc entry,
+# when the service does not run. While its shell wrapper has not yet execed
+# incusd, no old daemon runs: the exec takes the merged binary. The process can
+# also end while we look.
 comm=$(cat "/proc/$pid/comm" 2>/dev/null) || comm=
 if [[ $comm != incusd ]]; then
-    echo "incus.service is starting or stopping, nothing to restart"
+    echo "incus.service is not running incusd, nothing to restart"
     exit 0
 fi
 
