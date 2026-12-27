@@ -366,7 +366,7 @@ still enable a known unit that the administrator disabled. Direct preset
 targets that systemd reports as masked are skipped. It keeps history, the
 last manifest, and the removal list in `/etc/snosi/preset-reconcile/`, so
 bootc carries them forward with the enablement links during an upgrade and
-uses the older copies on rollback. Removed links are reported, not deleted.
+uses the older copies on rollback. Removed links are reported, not deleted; the one exception is the removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`), which stays and is not reported.
 
 Without a deployment-local snapshot, reconciliation uses the legacy
 snapshot and removal report in `/var/lib/snosi` if present, without updating

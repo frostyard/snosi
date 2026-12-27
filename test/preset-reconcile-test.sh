@@ -51,10 +51,13 @@ setup() {
 ctl() { "$real_systemctl" --root="$root" "${scope_args[@]}" "$@"; }
 run() { REAL_SYSTEMCTL="$real_systemctl" TEST_ROOT="$root" PATH="$work/bin:$PATH" bash "$root/reconcile"; }
 report_removals() {
-    # Stub the unrelated live /etc diff; keep the real removal-list reader.
-    sed -e 's#^/usr/bin/snosi-etc-diff #true #' \
+    # Use the real diff with scratch /etc trees. Enablement links carried
+    # forward by bootc exist only in live /etc and are not M/D drift.
+    mkdir -p "$root/pristine-etc"
+    sed -e "s#^/usr/bin/snosi-etc-diff #\"$repo/mkosi.images/base/mkosi.extra/usr/bin/snosi-etc-diff\" #" \
         -e "s#=/etc/snosi#=$root/etc/snosi#" \
-        -e "s#=/var/lib#=$root/var/lib#" "$drift_report" | bash
+        -e "s#=/var/lib#=$root/var/lib#" "$drift_report" |
+        SNOSI_ETC_DIFF_LIVE_ETC="$root/etc" SNOSI_ETC_DIFF_PRISTINE_ETC="$root/pristine-etc" bash
 }
 unit() {
     printf '[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=%s\n' "$2" > "$vendor/$scope/$1"
@@ -227,6 +230,41 @@ if [[ -e "$legacy_dir/etc-drift.report" ]]; then
     echo "not ok - $scenario/$scope: no removals on this upgrade; ignore the stale /var list" >&2
     rc=1
 fi
+
+# An upgrade carries Bazaar's old global Wants link even though the new
+# image no longer ships the unit. That retirement alone must not report drift.
+setup retired-bazaar user
+wants=graphical-session.target.wants
+cp "$vendor/user/default.target" "$vendor/user/graphical-session.target"
+unit bazaar.service graphical-session.target
+unit other.service graphical-session.target
+unit local.service graphical-session.target
+write_manifest "$wants/bazaar.service" "$wants/other.service"
+ctl preset bazaar.service other.service
+ctl enable local.service
+run
+rm "$vendor/user/bazaar.service"
+write_manifest "$wants/other.service"
+run
+report_removals
+if [[ -e "$legacy_dir/etc-drift.report" || -e "$legacy_dir/etc-drift.hash" ]]; then
+    echo "not ok - $scenario/$scope: retired Bazaar link must not report drift" >&2
+    rc=1
+else
+    echo "ok - $scenario/$scope: retired Bazaar link did not report drift"
+fi
+expect_state local.service enabled
+
+# An unrelated policy removal in the same target must still be reported.
+: > "$manifest"
+run
+report_removals
+if ! cmp -s "$legacy_dir/etc-drift.report" <(printf 'P\tuser %s/other.service\n' "$wants"); then
+    echo "not ok - $scenario/$scope: drift report must keep other user policy removals" >&2
+    rc=1
+fi
+expect_state other.service enabled
+expect_state local.service enabled
 
 # A persistent failure must not block other units or the removal report,
 # nor re-enable a successfully preset unit after an administrator disables it.
