@@ -43,7 +43,7 @@ check() { # description command...
 }
 
 merged="$work/root/usr/incus/bin/incusd"
-mkdir -p "$work/bin" "$work/old" "$(dirname "$merged")"
+mkdir -p "$work/bin" "$(dirname "$merged")"
 cat >"$work/bin/systemctl" <<'STUB'
 #!/bin/bash
 if [[ $* == "show --property=MainPID --value incus.service" ]]; then
@@ -57,23 +57,36 @@ chmod +x "$work/bin/systemctl"
 # The fake daemon is a copy of bash that blocks in a builtin. Do not copy a
 # coreutils program: where coreutils is one multi-call binary (Ubuntu's uutils),
 # it picks the program by its name and exits under another one.
+# The fake wrapper is a script, as in the package, and also called incusd: its
+# process has that name but runs the shell.
+# The daemon's path has no /usr, as the kernel shows it after a refresh has
+# detached the overlay on /usr that it was started from.
+binary="$work/old/incus/bin/incusd"
+wrapper="$work/old/incus/lib/systemd/incusd"
+mkdir -p "$(dirname "$binary")" "$(dirname "$wrapper")"
 mkfifo "$work/hold"
-start_daemon() { # program name: run the fake daemon under this name
+# Opened read-write, the FIFO never gives a line or an end of file.
+printf '#!/bin/bash\nread -r _ <>"$1"\n' >"$wrapper"
+chmod +x "$wrapper"
+start_daemon() { # command...: run it as the main process
     stop_daemon
-    cp "$BASH" "$work/old/$1"
-    # Opened read-write, the FIFO never gives a line or an end of file.
-    # shellcheck disable=SC2016 # the copy expands $1
-    "$work/old/$1" -c 'read -r _ <>"$1"' "$1" "$work/hold" &
+    "$@" "$work/hold" &
     daemon=$!
     local i
     for ((i = 0; i < 100; i++)); do
         # Gone already: its own error is on stderr.
         kill -0 "$daemon" 2>/dev/null || break
-        [[ $(cat "/proc/$daemon/comm") == "$1" ]] && return 0
+        [[ $(cat "/proc/$daemon/comm") == incusd ]] && return 0
         sleep 0.05
     done
     echo "the fake daemon did not start" >&2
     exit 1
+}
+start_incusd() {
+    rm -f "$binary"
+    cp "$BASH" "$binary"
+    # shellcheck disable=SC2016 # the copy expands $1
+    start_daemon "$binary" -c 'read -r _ <>"$1"' incusd
 }
 merge() { # what is appended to the binary: another "version"
     rm -f "$merged"
@@ -90,16 +103,16 @@ run() { # main pid -> sets status, calls
 restarted() { [[ $status == 0 && $calls == "--no-block try-restart incus.service" ]]; }
 untouched() { [[ $status == 0 && -z $calls ]]; }
 
-start_daemon incusd
+start_incusd
 merge other-version
 run "$daemon"
 check "another incusd was merged: restarts incus.service only, without waiting" restarted
 
-rm "$work/old/incusd"
+rm "$binary"
 run "$daemon"
 check "the old binary is gone from disk: still restarts" restarted
 
-start_daemon incusd
+start_incusd
 merge
 run "$daemon"
 check "the same incusd in a new file: no restart" untouched
@@ -108,11 +121,11 @@ merge other-version
 run 0
 check "incus.service is not running: not started" untouched
 
-start_daemon sh-wrapper
+start_daemon "$wrapper"
 run "$daemon"
-check "the wrapper has not started incusd yet: no restart" untouched
+check "the wrapper, also called incusd, has not started it yet: no restart" untouched
 
-start_daemon incusd
+start_incusd
 rm "$merged"
 run "$daemon"
 unreadable() { [[ $status != 0 && -z $calls ]]; }

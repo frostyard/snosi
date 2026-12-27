@@ -44,8 +44,9 @@ oneshot in the same extension, so the trigger arrives with the new Incus. Its
 script compares the content of the binary that the main process of
 `incus.service` runs (`/proc/<pid>/exe`) with the merged one:
 
-- `incus.service` has no main process, or its main process is not incusd: do
-  nothing.
+- `incus.service` has no main process, or its main process does not run the
+  incusd binary: do nothing. The link `/proc/<pid>/exe` tells, not the process
+  name: the shell wrapper that starts incusd is also called `incusd`.
 - The content is the same: do nothing.
 - It differs: `systemctl --no-block try-restart incus.service`, and nothing else.
 

@@ -17,12 +17,14 @@ root=${INCUS_SYSEXT_ROOT:-}
 merged=$root/usr/incus/bin/incusd
 
 pid=$(systemctl show --property=MainPID --value incus.service)
-# Skip unless the main process is incusd. MainPID is 0, which has no /proc entry,
-# when the service does not run. While its shell wrapper has not yet execed
-# incusd, no old daemon runs: the exec takes the merged binary. The process can
-# also end while we look.
-comm=$(cat "/proc/$pid/comm" 2>/dev/null) || comm=
-if [[ $comm != incusd ]]; then
+# Skip unless the main process runs the incusd binary. MainPID is 0, which has no
+# /proc entry, when the service does not run. While its shell wrapper has not yet
+# execed incusd, no old daemon runs: the exec takes the merged binary. Do not ask
+# for the process name: the wrapper is a script that is also called incusd. The
+# link reads /incus/bin/incusd, without /usr, once the refresh has detached the
+# old overlay, and ends in " (deleted)" when the file is gone.
+exe=$(readlink "/proc/$pid/exe") || exe=
+if [[ ${exe% (deleted)} != */incus/bin/incusd ]]; then
     echo "incus.service is not running incusd, nothing to restart"
     exit 0
 fi
