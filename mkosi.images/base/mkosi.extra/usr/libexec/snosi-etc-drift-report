@@ -30,6 +30,9 @@ trap 'rm -f "$tmp"' EXIT
 
 if [[ -s "$PRESET_REMOVALS" ]]; then
     while IFS= read -r line; do
+        # Bazaar no longer has a login unit. Its old global Wants link is
+        # inert; don't notify about this intentional retirement.
+        [[ "$line" == 'user graphical-session.target.wants/bazaar.service' ]] && continue
         [[ -n "$line" ]] && printf 'P\t%s\n' "$line" >> "$tmp"
     done < "$PRESET_REMOVALS"
 fi
