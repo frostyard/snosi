@@ -33,3 +33,6 @@
 /usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders.cache
 # Reload PID 1 after a merge so the units start in the same boot (snosi#1189)
 /usr/lib/extension-release.d/extension-release.incus
+# Restart incusd when a refresh brings in another one
+/usr/lib/incus/incus-restart-if-changed
+/usr/lib/systemd/system/incus-restart-if-changed.service

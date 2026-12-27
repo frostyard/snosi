@@ -423,6 +423,11 @@ jobs:
         # CODER_ACCESS_URL gate fixtures; no root, network, or image build.
         run: ./test/coder-sysext-test.sh
 
+      - name: Validate the incusd restart after a sysext refresh
+        # A real process as incusd and a systemctl stub, plus the wiring
+        # (ADR-0047). No root, network, or image build.
+        run: ./test/incus-restart-if-changed-test.sh
+
       - name: Validate Sunshine package dependencies
         # Fixture check for Sunshine's .deb dependencies. No root, network, or build.
         run: ./test/sunshine-package-dependencies-test.sh

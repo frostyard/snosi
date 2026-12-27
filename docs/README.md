@@ -65,6 +65,7 @@ states intent; the categories below hold the record.
 - [adr/0044-retire-unused-server-sysexts.md](adr/0044-retire-unused-server-sysexts.md) — **Accepted:** stop building and offering the lodge, porterd and maild sysexts; preserve installed state and keep notesd unchanged
 - [adr/0045-sign-sbom-before-promoting-latest.md](adr/0045-sign-sbom-before-promoting-latest.md) — **Accepted:** amends ADR-0008: SBOM upload and signing, provenance attestation, and key signature re-verification precede `latest` promotion
 - [adr/0046-preset-new-unit-names-on-upgrade.md](adr/0046-preset-new-unit-names-on-upgrade.md) — **Accepted:** amends ADR-0002: enable-only upgrade presets apply to new unit names per scope, not new links for known names; the first upgrade seeds history from the previous snapshot and removal report
+- [adr/0047-restart-incusd-when-a-refresh-changes-it.md](adr/0047-restart-incusd-when-a-refresh-changes-it.md) — **Accepted:** amends ADR-0026: after a sysext refresh the incus extension restarts `incus.service`, only when it runs another incusd than the merged one; never `incus.socket` or `incus-startup.service`
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 
 ### Design

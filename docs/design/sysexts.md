@@ -448,6 +448,7 @@ GNOME surface, user daemon, CLI, icons and notices enter the image.
 - `usr/lib/tmpfiles.d/incus.conf` — Factory config injection + runtime dirs + xz alternatives links
 - `required-paths.txt` pins `libepoxy.so.0`, `libopus.so.0`, `libgstreamer-1.0.so.0` and `libgtk-3.so.0` in addition to the incus payload: the deb bundles its own `/usr/incus/bin/qemu-system-x86_64` (incusd's wrapper puts `/usr/incus/bin` first on `PATH`, so it, not Debian's qemu, is what gets probed) and the delta must carry that binary's GTK3/media closure itself — see "A Sysext Delta Is Only Valid Against the Base It Was Built On"
 - `usr/lib/extension-release.d/extension-release.incus` — `EXTENSION_RELOAD_MANAGER=1`, so `systemd-sysext` reloads PID 1 after a merge and the units start in the same boot, for example after `updex features enable incus --now` (snosi#1189; [ADR-0026](../adr/0026-sysexts-with-system-units-reload-the-manager.md)). The build guard `sysext-reload-manager-guard.sh` requires it. `SYSEXT_REVISION=6` republishes it at the same package version; remove it when the package version bumps
+- `usr/lib/systemd/system/incus-restart-if-changed.service` + `usr/lib/incus/incus-restart-if-changed` — `EXTENSION_RESTART_UNITS=` in `extension-release.incus` makes `systemd-sysext` run this oneshot after every merge and refresh. It compares the binary the running incusd was started from (`/proc/<pid>/exe`) with the merged `/usr/incus/bin/incusd` and queues `systemctl try-restart incus.service` only when they differ, because an old daemon cannot use the new binary for `incus exec` ([ADR-0047](../adr/0047-restart-incusd-when-a-refresh-changes-it.md)). It never touches `incus.socket` or `incus-startup.service`: that would stop the instances. `journalctl -u incus-restart-if-changed.service` shows each decision. `test/incus-restart-if-changed-test.sh` pins it. `SYSEXT_REVISION=8` republishes it at the same incus version
 
 ### k3s
 - `mkosi.postinst.chroot` — Downloads the pinned k3s static binary (bare binary on k3s-io/k3s GitHub releases, no deb/apt repo) via `verified_download()`, then builds a minimal stub deb around it (`dpkg-deb -Znone`, version read from the same `sysext-checksums.json` entry) and installs with `dpkg -i` so the shared postoutput script can resolve `KEYPACKAGE=k3s` from the merged dpkg database like every other sysext. The pinned sha256 is upstream's own published `sha256sum-amd64.txt` value, and the URL percent-encodes the `+` in the release tag (`v1.36.2%2Bk3s1`)
@@ -1007,10 +1008,15 @@ updex first links a new revision. The revision takes effect when
   again), or reboot. A plain `systemd-sysext refresh` by hand that removes
   the last extension also reads the key before it unmerges, and reloads.
 - **Running daemons.** The reload loads the new unit files but restarts no
-  running unit: no sysext sets `EXTENSION_RESTART_UNITS=`. A daemon that
-  runs during the refresh keeps its old binary until it restarts. Run
-  `systemctl restart <unit>`, or reboot, to run the new version. A unit that
-  the reload starts runs the new binary.
+  running unit. A daemon that runs during the refresh keeps its old binary
+  until it restarts. Run `systemctl restart <unit>`, or reboot, to run the
+  new version. A unit that the reload starts runs the new binary. Incus is
+  the exception: the incus sysext restarts `incus.service` when the refresh
+  changed incusd
+  ([ADR-0047](../adr/0047-restart-incusd-when-a-refresh-changes-it.md)). Do
+  not name a daemon in `EXTENSION_RESTART_UNITS=`: systemd-sysext restarts the
+  named units on every refresh, also when nothing changed, starts them when
+  they are stopped, and waits for them during the boot merge.
 - **Next boot.** `updex features update --no-refresh`, the
   `updex-update.timer` run (it uses `--no-refresh`) and a run that warns
   `refresh skipped: …; it takes effect at the next boot` only link the

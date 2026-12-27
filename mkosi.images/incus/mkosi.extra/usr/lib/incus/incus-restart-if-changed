@@ -1,0 +1,48 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# incus-restart-if-changed: restart incusd when a sysext refresh replaced its
+# binary under it.
+#
+# A running incusd runs /usr/incus/bin/incusd again as "incusd forkexec" for
+# every "incus exec". After a refresh to another Incus version that is the new
+# binary, and the old daemon's call to it fails. Restarting incus.service fixes
+# it and leaves instances running. Restarting incus.socket or
+# incus-startup.service would stop them: never add either here.
+#
+# incus-restart-if-changed.service runs this on every refresh and boot merge.
+set -euo pipefail
+
+root=${INCUS_SYSEXT_ROOT:-}
+merged=$root/usr/incus/bin/incusd
+
+pid=$(systemctl show --property=MainPID --value incus.service)
+if [[ $pid == 0 ]]; then
+    echo "incus.service is not running, nothing to restart"
+    exit 0
+fi
+
+# Until incus.service's shell wrapper execs incusd, no old daemon runs: the
+# exec takes the merged binary. The process can also end while we look.
+comm=$(cat "/proc/$pid/comm" 2>/dev/null) || comm=
+if [[ $comm != incusd ]]; then
+    echo "incus.service is starting or stopping, nothing to restart"
+    exit 0
+fi
+
+# /proc/PID/exe opens the binary the daemon runs, also after its overlay is
+# unmounted. Compare content: every refresh makes a new mount and new inodes.
+rc=0
+cmp --silent "/proc/$pid/exe" "$merged" || rc=$?
+case $rc in
+0) echo "incusd has not changed, not restarting" ;;
+1)
+    # --no-block: a stopping incusd waits up to 5 minutes for running
+    # operations, and systemd-sysext waits for this unit.
+    echo "incusd has changed, restarting incus.service"
+    systemctl --no-block try-restart incus.service
+    ;;
+*)
+    echo "cannot compare the running incusd with $merged, not restarting" >&2
+    exit 1
+    ;;
+esac

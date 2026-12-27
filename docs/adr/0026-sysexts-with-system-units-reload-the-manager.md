@@ -1,6 +1,6 @@
 # 0026 — Sysexts with system units reload the manager
 
-- **Status:** Accepted
+- **Status:** Accepted; the running-daemon consequence is amended for incus by [ADR-0047](0047-restart-incusd-when-a-refresh-changes-it.md)
 - **Date:** 2026-10-30
 
 ## Context

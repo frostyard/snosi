@@ -10,3 +10,9 @@
 # every sysext with a system unit. See docs/design/sysexts.md and
 # docs/adr/0026-sysexts-with-system-units-reload-the-manager.md.
 EXTENSION_RELOAD_MANAGER=1
+# After a merge or refresh, systemd-sysext (262 and later) reads this key from
+# the new extension and restarts the unit, which restarts incus.service only
+# when it runs another incusd than the merged one. Never name incus.service here:
+# systemd-sysext would restart it on every refresh, and start it when it is
+# stopped. See docs/adr/0047-restart-incusd-when-a-refresh-changes-it.md.
+EXTENSION_RESTART_UNITS=incus-restart-if-changed.service
