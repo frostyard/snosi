@@ -55,17 +55,19 @@ script compares the content of the binary that the main process of
 
 The unit has `DefaultDependencies=no` and no ordering after another unit,
 because the boot merge waits for it before `sysinit.target`. incusd does not
-run at that point, so the boot merge never restarts it. The update timer does
-not refresh, so it does not reach the unit.
+run at that point, so the boot merge never restarts it. The update timer
+downloads, verifies and links a new revision for the next boot. It does not
+refresh, so it does not run the unit.
 
 ## Consequences
 
 - `incus exec` works again after a refresh to another version, without a command
   from the user.
 - The restart ends running `incus exec` sessions and image downloads. incusd
-  waits up to `core.shutdown_timeout` (5 minutes by default) for operations it
-  cannot cancel, and refuses most new requests until it is back. Instances keep
-  running.
+  waits for operations it cannot cancel as long as `core.shutdown_timeout`
+  allows (5 minutes by default), and `TimeoutStopSec=330s` in `incus.service`
+  limits the stop as well. It refuses most new requests until it is back.
+  Instances keep running.
 - The refresh returns before the restart is complete.
 - A refresh to another version that lands while `incus.service` is starting does
   not restart it. If the old incusd already runs by then, it stays, and
