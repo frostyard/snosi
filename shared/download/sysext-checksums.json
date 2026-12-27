@@ -10,9 +10,9 @@
     "version": "2026.11.2"
   },
   "obsidian": {
-    "url": "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.15.1/obsidian_1.15.1_amd64.deb",
-    "sha256": "f77b6dfc8c040214f2febad2b1b9b051b6a838a47b0f4fb90a31cfcb79b8fcec",
-    "version": "1.15.1"
+    "url": "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.16.2/obsidian_1.16.2_amd64.deb",
+    "sha256": "e9423adc37eda5fd60abb335a4c3b5e008c204ec90dfb59b7ab68dc557bcaeaf",
+    "version": "1.16.2"
   },
   "localsend": {
     "url": "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-x86-64.deb",
@@ -30,9 +30,9 @@
     "version": "4.151.0"
   },
   "coder": {
-    "url": "https://github.com/coder/coder/releases/download/v2.39.7/coder_2.39.7_linux_amd64.deb",
-    "sha256": "7c083bd15cf0db64639b015d24a842f7e0c0844db8371d3a0182a71e92f3231a",
-    "version": "2.39.7"
+    "url": "https://github.com/coder/coder/releases/download/v2.39.9/coder_2.39.9_linux_amd64.deb",
+    "sha256": "3d5d0a860df8ef7cd68cb74fd31ad265c3652b5931db5733bc99ca8ccab1014d",
+    "version": "2.39.9"
   },
   "github-copilot": {
     "url": "https://github.com/github/app/releases/download/v1.8.0/GitHub-Copilot-linux-x64.deb",
@@ -40,9 +40,9 @@
     "version": "1.8.0"
   },
   "gitdesktop": {
-    "url": "https://github.com/theBGuy/GitDesktop/releases/download/v0.17.1/GitDesktop_0.17.1_amd64.deb",
-    "sha256": "51667d7fbb89b26cc9fe49c047a91ab212838a19b22fedeb2ac6380d89ba1f5a",
-    "version": "0.17.1"
+    "url": "https://github.com/theBGuy/GitDesktop/releases/download/v0.18.1/GitDesktop_0.18.1_amd64.deb",
+    "sha256": "1f23c1d26014da463e8fe4473162ddc2836bb81f90213b6bab9a8af2e12054e2",
+    "version": "0.18.1"
   },
   "k3s": {
     "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/k3s",
@@ -50,19 +50,19 @@
     "version": "1.37.4+k3s1"
   },
   "lemonade": {
-    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.51.5/lemonade-server_2026.51.5-debian13_amd64.deb",
-    "sha256": "5e5476d3adea0ee020f179b13f74f95e3edf4b2531745e3ff78855ef3aa8816b",
-    "version": "2026.51.5"
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.52.0/lemonade-server_2026.52.0-debian13_amd64.deb",
+    "sha256": "28aeeb20eb12bdc3d3a640a212b7d80165c97d54be10b14ee55f05b69cbecbc6",
+    "version": "2026.52.0"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.93.0/OpenBot-0.93.0-x86_64.AppImage",
-    "sha256": "4346363a3f105ad979d7c241325b2aaee8f68f30d8e6c0ffc82b042f66dd90ac",
-    "version": "0.93.0"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.96.5/OpenBot-0.96.5-x86_64.AppImage",
+    "sha256": "c2818897d3953b3f64c77fbf917a037ed7ffec1730367c530d093fbf6a5e5a9d",
+    "version": "0.96.5"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.22.2/Paseo-0.22.2-amd64.deb",
-    "sha256": "ba5e6e2dba43b0c151e37c8a5f12726a3bbdd71b50049d691fca2060f6901f8b",
-    "version": "0.22.2"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.22.4/Paseo-0.22.4-amd64.deb",
+    "sha256": "a1e5c3cf3b61016972f3cb2a5ce069d389ce8221ef200bf184ff50d7218f5c75",
+    "version": "0.22.4"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.10.0/frostyard-notesd_0.10.0_amd64.deb",
@@ -84,8 +84,8 @@
     "version": "2026.914.233613"
   },
   "t3code": {
-    "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.17/T3-Code-0.1.17-amd64.deb",
-    "sha256": "d6aedf0ced4587e54fe2742e71de649cad8388d94be1e6ac663a8798ef797507",
-    "version": "0.1.17"
+    "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.18/T3-Code-0.1.18-amd64.deb",
+    "sha256": "177b6ca73a4383200121d9f120a6d1120274c203c673d6f61b0d7e38d6a2c0c5",
+    "version": "0.1.18"
   }
 }
