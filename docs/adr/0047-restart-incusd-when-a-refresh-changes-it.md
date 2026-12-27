@@ -66,19 +66,6 @@ not refresh, so it does not reach the unit.
   waits up to `core.shutdown_timeout` (5 minutes by default) for operations it
   cannot cancel, and refuses most new requests until it is back. Instances keep
   running.
-- Incus 7.8 upgrades the database when it first starts, and 7.7 then refuses to
-  start. A rollback from 7.8 to 7.7 fails at a different time for each 7.7
-  extension, because systemd-sysext reads the key from the extension it merges:
-  - **7.7 published before this change (revision 7 and older):** it has no key,
-    so the refresh restarts nothing and the 7.8 daemon keeps running. 7.7 fails
-    when `incus.service` next starts, at a restart or a boot.
-  - **7.7 with this change (revision 8):** the refresh restarts
-    `incus.service`, so 7.7 fails at the refresh.
-
-  The database failure was reproduced in the same container: with the published
-  7.7 merged again after 7.8 had run, a `systemctl restart incus.service` by hand
-  failed with `schema version '78' is more recent than expected '77'`. The
-  revision 8 case follows from the hook and was not run.
 - The refresh returns before the restart is complete.
 - A refresh to another version that lands while `incus.service` is starting does
   not restart it. If the old incusd already runs by then, it stays, and
@@ -89,6 +76,30 @@ not refresh, so it does not reach the unit.
   `incus.service` by hand, as before.
 - `incus-user.service` and `incus-lxcfs.service` keep their old binaries until
   they restart. Restarting lxcfs breaks running containers.
+
+### Known limits
+
+- **One extra restart is possible.** The script reads the state of
+  `incus.service`, compares the binaries, and then queues the restart. These are
+  separate steps. If the service was active at the first step and starts again
+  while the script compares, the `try-restart` can restart a daemon that is only
+  just starting. That is one restart too many: nothing repeats it.
+- **A rollback from 7.8 to 7.7 takes the Incus API down.** Incus 7.8 upgrades the
+  database when it first starts, and 7.7 refuses to start on it. To go back to
+  7.7, restore the Incus database from before the update; without that copy,
+  only 7.8 works. When the API goes down depends on the 7.7 extension, because
+  systemd-sysext reads the key from the extension it merges:
+  - **7.7 with this change (revision 8):** at once, because the refresh restarts
+    `incus.service`.
+  - **7.7 published before this change (revision 7 and older):** it has no key,
+    so the refresh restarts nothing and the 7.8 daemon keeps running. 7.7 fails
+    when `incus.service` next starts, at a restart or a boot.
+
+  The database failure was reproduced in the same container: with the published
+  7.7 merged again after 7.8 had run, a `systemctl restart incus.service` by hand
+  failed with `schema version '78' is more recent than expected '77'`. The
+  revision 8 case follows from the key and was not run, and neither was restoring
+  the database.
 
 ## Alternatives considered
 
