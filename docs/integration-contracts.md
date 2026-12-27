@@ -100,13 +100,19 @@ not a digest failure, including during unlock. `snosi-health` does not count
 this outcome as a failed update
 or use it to infer that the running image was rolled back.
 
-On exit zero, the stager's final output line ends in ` [snosi-result=<token>]`.
-This describes the invocation, not the check record or what will boot:
+On exit zero, the stager's final human-readable line ends in one or more
+` [snosi-result=<token>]` tags. These describe the invocation, not the check
+record or what will boot. A new deployment that was both downloaded and
+unlocked is reported as ` [snosi-result=new] [snosi-result=unlocked]`. If a
+queued rollback stops the check after a new download was verified but before
+unlock was confirmed, the line ends in ` [snosi-result=new] [snosi-result=going-back]`.
+If unlock was also confirmed, `unlocked` appears before `going-back`. A failed
+or interrupted invocation emits no result tags.
 
 | Token | Meaning |
 | --- | --- |
-| `new` | This run staged and unlocked a new deployment. |
-| `unlocked` | This run unlocked the verified deployment already staged. |
+| `new` | This run staged a new deployment and verified it while it was still download-only. This does not mean it can boot. |
+| `unlocked` | This run unlocked a verified download-only deployment, new or previously staged, and confirmed it can apply at restart. |
 | `nothing-new` | This run neither staged nor unlocked a deployment (already running, already staged unlocked, or no bootc image spec). |
 | `held` | The pulled image matches the rollback deployment and was not staged. |
 | `going-back` | The stager stopped on a queued rollback. An unlocked stage, if present, still takes precedence for the next boot. |

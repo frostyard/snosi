@@ -326,7 +326,9 @@ and `/run/snosi/update-staged`. The motd and desktop notifier consume these
 records; `snosi-update-status` reads the check result and live bootc state.
 The stager atomically replaces `update-check` with the observed rollback and
 staged versions, stage lock and rollback queue flags. The last output line on
-exit zero carries a `snosi-result` token for that run, not a deployment status.
+exit zero carries `snosi-result` tags for that run, not a deployment status.
+`new` (downloaded) and `unlocked` (may now start) are separate facts; failed
+or interrupted runs emit no result tags.
 See [the update state contract](docs/integration-contracts.md#bootc-status-and-update-state).
 Base also ships the root command
 `/usr/bin/snosi-stream`, which moves a machine between the 2 streams of its

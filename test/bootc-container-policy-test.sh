@@ -409,7 +409,7 @@ STUB
             grep -Fqx 'staged_version=' "$work/run/update-check" &&
             grep -Fqx "staged_locked=$flag" "$work/run/update-check" &&
             grep -Fqx "rollback_queued=$flag" "$work/run/update-check" &&
-            [[ $(tail -n1 "$work/output") != *'[snosi-result='* ]] &&
+            ! grep -Fq '[snosi-result=' "$work/output" &&
             ! grep -Fq -- "$text" "$work/run/update-check" &&
             grep -Fq -- "$text" "$work/output"; then
         pass "a failed stage records error_class=$expected without the error text"
@@ -457,6 +457,10 @@ printf '%s\n' "$*" >>"$FIXTURE_STATE/bootc-calls"
 case $1 in
 status)
     if grep -qF -- '--from-downloaded' "$FIXTURE_STATE/bootc-calls"; then
+        if [[ ${FAIL_STATUS_AFTER_UNLOCK:-} == yes ]]; then
+            echo 'bootc status unavailable after unlock' >&2
+            exit 1
+        fi
         printf '%s\n' "$BOOTC_STATUS_UNLOCKED"
     elif grep -qF -- '--download-only' "$FIXTURE_STATE/bootc-calls"; then
         printf '%s\n' "$BOOTC_STATUS_LOCKED"
@@ -474,7 +478,12 @@ upgrade|switch)
         printf '%s\n' "$1" >"$FIXTURE_STATE/operation"
         exit "${BOOTC_STAGE_RC:-0}"
         ;;
-    *' --from-downloaded '*) exit "${BOOTC_UNLOCK_RC:-0}" ;;
+    *' --from-downloaded '*)
+        if [[ ${TERM_AT:-} == unlock ]]; then
+            kill -TERM "$STAGER_PID"
+        fi
+        exit "${BOOTC_UNLOCK_RC:-0}"
+        ;;
     esac
     ;;
 *) exit 1 ;;
@@ -508,7 +517,7 @@ image)
                 printf '%s\n' "$PULLED_CONFIG_ID"
             fi
             ;;
-        *'org.opencontainers.image.version'*) printf '%s\n' 20260814141627 ;;
+        *'org.opencontainers.image.version'*) printf '%s\n' "${PULLED_VERSION:-20260814141627}" ;;
         *) exit 1 ;;
         esac
         ;;
@@ -516,6 +525,9 @@ image)
     esac
     ;;
 pull)
+    if [[ ${TERM_AT:-} == pull ]]; then
+        kill -TERM "$STAGER_PID"
+    fi
     if [[ ${QUEUE_ROLLBACK_ON:-} == pull || ${QUEUE_ROLLBACK_ON:-} == pull-failed ]]; then
         touch "$FIXTURE_STATE/rollback-queued"
     fi
@@ -573,7 +585,8 @@ run_stager() { # work before locked unlocked [env...]
         BOOTC_STATUS_UNLOCKED="$unlocked" FIXTURE_STATE="$work/state" \
         PULLED_MANIFEST="$manifest" PULLED_CONFIG_ID="$config_id" \
         SNOSI_STAGED_PACKAGES_LIB="$PROJECT_ROOT/mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh" \
-        SNOSI_RUN_DIR="$work/run" "$UPDATER" >"$work/output" 2>&1
+        SNOSI_RUN_DIR="$work/run" \
+        bash -c 'export STAGER_PID=$$; exec "$@"' bash "$UPDATER" >"$work/output" 2>&1
     CASE_RC=$?
     set -e
 }
@@ -623,14 +636,18 @@ assert_two_phase_stage() { # bootc-calls-file description
     fi
 }
 
-has_result() { # output expected-result
-    [[ $(tail -n1 "$1") == *" [snosi-result=$2]" ]] &&
-        [[ $(grep -Fc ' [snosi-result=' "$1") == 1 ]]
+has_result() { # output expected-results...
+    local output=$1 expected
+    shift
+    printf -v expected ' [snosi-result=%s]' "$@"
+    [[ $(tail -n1 "$output") == *"$expected" ]] &&
+        [[ $(grep -oE ' \[snosi-result=[^]]*\]' "$output" | tr -d '\n') == "$expected" ]]
 }
 
-run_updater_digest_fixture() { # description booted staged-before staged-after expected-outcome expected-operation result
+run_updater_digest_fixture() { # description booted staged-before staged-after expected-outcome expected-operation results...
     local description=$1 booted=$2 staged_before=$3 staged_after=$4
-    local expected_outcome=$5 expected_operation=$6 result=$7 work before locked unlocked rc operation version=
+    local expected_outcome=$5 expected_operation=$6 work before locked unlocked rc operation version=
+    shift 6
     local staged_by_bootc=${staged_after:-$staged_before}
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
@@ -648,7 +665,7 @@ run_updater_digest_fixture() { # description booted staged-before staged-after e
             grep -Fqx "staged_version=$version" "$work/run/update-check" &&
             grep -Fqx 'staged_locked=false' "$work/run/update-check" &&
             grep -Fqx 'rollback_queued=false' "$work/run/update-check" &&
-            has_result "$work/output" "$result" &&
+            has_result "$work/output" "$@" &&
             ! grep -q '^error_class=' "$work/run/update-check" && \
             [[ "$operation" == "$expected_operation" ]]; then
         if [[ $expected_outcome == staged ]]; then
@@ -682,8 +699,40 @@ run_updater_digest_fixture "updater recognizes the pulled manifest as current" \
     "$manifest" '' '' current '' nothing-new
 run_updater_digest_fixture "updater recognizes the pulled manifest as already staged" \
     "$old" "$manifest" "$manifest" staged '' nothing-new
-run_updater_digest_fixture "updater verifies a newly staged manifest and reports success" \
-    "$old" '' "$manifest" staged upgrade new
+run_updater_digest_fixture "updater reports having downloaded and unlocked a new deployment separately" \
+    "$old" '' "$manifest" staged upgrade new unlocked
+
+run_stager_no_image_fixture() {
+    local work
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    run_stager "$work" '{}' '' ''
+    if [[ $CASE_RC -eq 0 && ! -e $work/state/podman-calls && ! -e $work/run/update-check ]] &&
+            has_result "$work/output" nothing-new; then
+        pass 'stager reports nothing-new without a bootc image spec'
+    else
+        fail "stager reports nothing-new without a bootc image spec (rc=$CASE_RC; output: $(<"$work/output"))"
+    fi
+}
+run_stager_no_image_fixture
+
+run_stager_bad_remote_version_fixture() {
+    local work before check
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$manifest" '' containers-storage false)
+    run_stager "$work" "$before" '' '' PULLED_VERSION=$'old\nerror_class=injected'
+    check="$work/run/update-check"
+    if [[ $CASE_RC -eq 0 ]] && grep -Fqx 'outcome=current' "$check" &&
+            grep -Fqx 'remote_version=' "$check" && ! grep -q '^error_class=' "$check"; then
+        pass 'stager rejects multiline remote version metadata without adding another key'
+    else
+        fail "stager rejects multiline remote version metadata (rc=$CASE_RC; check: $(tr '\n' '|' <"$check"))"
+    fi
+}
+run_stager_bad_remote_version_fixture
 
 run_stager_held_fixture() {
     local work before
@@ -860,8 +909,12 @@ run_stager_rollback_write_failure_fixture
 # Even if the staged image is still present, the stager must not unlock it.
 run_stager_rollback_after_stage_fixture() { # staged-after-command [stage-exit]
     local remaining=$1 stage_rc=${2:-0} work before locked unlocked
+    local -a results=(going-back)
     local description="stager preserves a rollback that removes a just-staged deployment"
-    [[ -z $remaining ]] || description='stager does not unlock a retained stage after rollback is queued'
+    if [[ -n $remaining ]]; then
+        description='stager reports a verified new download but does not unlock it after rollback is queued'
+        results=(new going-back)
+    fi
     [[ $stage_rc -eq 0 ]] || description='stager honors rollback after the stage command fails'
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
@@ -874,7 +927,7 @@ run_stager_rollback_after_stage_fixture() { # staged-after-command [stage-exit]
     run_stager "$work" "$before" "$locked" "$unlocked" BOOTC_STAGE_RC="$stage_rc"
     if [[ $CASE_RC -eq 0 && ! -e $work/run/update-staged ]] &&
             grep -Fqx 'outcome=rollback-queued' "$work/run/update-check" &&
-            has_result "$work/output" going-back &&
+            has_result "$work/output" "${results[@]}" &&
             ! grep -q '^error_class=' "$work/run/update-check" &&
             grep -Eq '^switch .*--download-only' "$work/state/bootc-calls" &&
             ! grep -Fq -- '--from-downloaded' "$work/state/bootc-calls"; then
@@ -889,22 +942,32 @@ run_stager_rollback_after_stage_fixture '' 1
 
 # Exercise both unlock callers: a fresh stage and a previously locked one.
 # A rollback that removes the stage during unlock is not a digest mismatch.
-run_stager_rollback_during_unlock_fixture() { # staged-before unlock-exit
-    local previous=$1 unlock_rc=$2 work before locked unlocked
+run_stager_rollback_during_unlock_fixture() { # staged-before unlock-exit [staged-after]
+    local previous=$1 unlock_rc=$2 remaining=${3:-} work before locked unlocked
+    local -a results=()
     local description="stager honors rollback during unlock of a fresh stage (unlock exit=$unlock_rc)"
-    [[ -z $previous ]] || description="stager honors rollback during unlock of a previously locked deployment (unlock exit=$unlock_rc)"
+    if [[ -n $previous ]]; then
+        description="stager honors rollback during unlock of a previously locked deployment (unlock exit=$unlock_rc)"
+    else
+        results+=(new)
+    fi
+    if [[ -n $remaining ]]; then
+        description+=' (stage retained)'
+        [[ $unlock_rc -ne 0 ]] || results+=(unlocked)
+    fi
+    results+=(going-back)
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
     before=$(staged_status "$old" "$previous" containers-storage true)
     locked=$(staged_status "$old" "$manifest" containers-storage true)
-    unlocked=$(staged_status "$old" '' containers-storage false | jq '.status.rollbackQueued = true')
+    unlocked=$(staged_status "$old" "$remaining" containers-storage false | jq '.status.rollbackQueued = true')
     printf 'digest=%s\n' "$replacement" >"$work/run/update-staged"
 
     run_stager "$work" "$before" "$locked" "$unlocked" BOOTC_UNLOCK_RC="$unlock_rc"
     if [[ $CASE_RC -eq 0 && ! -e $work/run/update-staged ]] &&
             grep -Fqx 'outcome=rollback-queued' "$work/run/update-check" &&
-            has_result "$work/output" going-back &&
+            has_result "$work/output" "${results[@]}" &&
             ! grep -q '^error_class=' "$work/run/update-check" &&
             grep -Fqx 'upgrade --quiet --from-downloaded' "$work/state/bootc-calls" &&
             ! grep -Eq 'staged deployment (changed during unlock|is still download-only)' "$work/output"; then
@@ -916,6 +979,9 @@ run_stager_rollback_during_unlock_fixture() { # staged-before unlock-exit
 run_stager_rollback_during_unlock_fixture '' 0
 run_stager_rollback_during_unlock_fixture "$manifest" 0
 run_stager_rollback_during_unlock_fixture '' 1
+run_stager_rollback_during_unlock_fixture '' 0 "$manifest"
+run_stager_rollback_during_unlock_fixture "$manifest" 0 "$manifest"
+run_stager_rollback_during_unlock_fixture '' 1 "$manifest"
 
 # A tag that another root process replaces while bootc stages: the locked
 # deployment is the replacement, not the verified image. It must stay locked,
@@ -1003,6 +1069,68 @@ run_stager_locked_already_staged_fixture() {
     fi
 }
 run_stager_locked_already_staged_fixture
+
+# Terminate the real stager from a stub while the parent is waiting. Exercise
+# the uninitialized result, a pending download, and a previously locked stage.
+run_stager_term_fixture() { # step staged-before
+    local step=$1 previous=$2 work before locked calls timing='pull'
+    if [[ $step == unlock ]]; then
+        timing="unlock of a ${previous:+previously }staged deployment"
+    fi
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" "$previous" containers-storage true)
+    locked=$(staged_status "$old" "$manifest" containers-storage true)
+    printf 'outcome=current\n' >"$work/run/update-check"
+    run_stager "$work" "$before" "$locked" "$locked" TERM_AT="$step"
+    if [[ $step == pull ]]; then
+        calls=$(grep -c '^pull ' "$work/state/podman-calls" || true)
+    else
+        calls=$(grep -cF -- 'upgrade --quiet --from-downloaded' "$work/state/bootc-calls" || true)
+    fi
+    if [[ $CASE_RC -eq 143 && $calls == 1 && ! -e $work/run/update-staged &&
+            $(<"$work/run/update-check") == 'outcome=current' ]] &&
+            ! grep -Fq '[snosi-result=' "$work/output"; then
+        pass "SIGTERM during $timing emits no result tag"
+    else
+        fail "SIGTERM during $timing emits no result tag (rc=$CASE_RC; output: $(<"$work/output"))"
+    fi
+}
+run_stager_term_fixture pull ''
+run_stager_term_fixture unlock ''
+run_stager_term_fixture unlock "$manifest"
+
+run_stager_failed_unlock_fixture() { # failure (command or status)
+    local failure=$1 work before locked check flag=true version=20260814141626 rollback_version=20260812120000
+    local -a env=(BOOTC_UNLOCK_RC=1)
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" '' containers-storage false)
+    locked=$(staged_status "$old" "$manifest" containers-storage true |
+        jq --arg version "$rollback_version" '.status.rollback.image.version = $version')
+    if [[ $failure == status ]]; then
+        env=(FAIL_STATUS_AFTER_UNLOCK=yes)
+        flag='' version='' rollback_version=''
+    fi
+    run_stager "$work" "$before" "$locked" "$locked" "${env[@]}"
+    check="$work/run/update-check"
+    if [[ $CASE_RC -ne 0 && ! -e $work/run/update-staged ]] &&
+            grep -Fqx 'upgrade --quiet --from-downloaded' "$work/state/bootc-calls" &&
+            grep -Fqx 'outcome=failed' "$check" &&
+            grep -Fqx "staged_locked=$flag" "$check" &&
+            grep -Fqx "staged_version=$version" "$check" &&
+            grep -Fqx "rollback_version=$rollback_version" "$check" &&
+            grep -Fqx "rollback_queued=${flag:+false}" "$check" &&
+            ! grep -Fq '[snosi-result=' "$work/output"; then
+        pass "failed unlock ($failure) records no success tags or stale observations"
+    else
+        fail "failed unlock ($failure) records no success tags or stale observations (rc=$CASE_RC; check: $(tr '\n' '|' <"$check"); output: $(<"$work/output"))"
+    fi
+}
+run_stager_failed_unlock_fixture command
+run_stager_failed_unlock_fixture status
 
 # The stager runs as root and root can carry dotfiles and environment that
 # point at a permissive policy. None of them may change its own pull: the
@@ -1127,6 +1255,7 @@ run_update_status_fixture() { # live rollback version JSON, expected version, st
 }
 run_update_status_fixture '"20260812120000"' '20260812120000' false
 run_update_status_fixture null unknown true
+run_update_status_fixture '"old\nPrevious version: injected"' unknown false
 
 run_live_policy_proof() {
     local live_home host_policy update_policy wrong_key_policy wrong_identity_policy unsigned_policy wrong_key log

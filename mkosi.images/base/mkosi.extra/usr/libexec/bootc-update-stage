@@ -27,13 +27,32 @@ readonly BOOTC_POLICY=/usr/lib/snosi/containers/bootc-policy.json
 RUN_DIR=${SNOSI_RUN_DIR:-/run/snosi}
 CHECK="$RUN_DIR/update-check"
 check_status=null
+downloaded=false
+confirmed_unlocked=false
 run_result=""
 run_message=""
 
 # The last line is still readable in older ChairLift versions, which show it
 # verbatim after a check finds the system current.
 print_result() { # token message
-    printf '%s [snosi-result=%s]\n' "$2" "$1"
+    local token=$1 message=$2 prefix="" tags=""
+    if [[ $downloaded == true ]]; then
+        prefix='Downloaded and verified a new deployment. '
+        tags=' [snosi-result=new]'
+    fi
+    if [[ $confirmed_unlocked == true && $token == going-back ]]; then
+        prefix+='Unlocked the staged deployment. '
+        tags+=' [snosi-result=unlocked]'
+    fi
+    printf '%s%s%s [snosi-result=%s]\n' "$prefix" "$message" "$tags" "$token"
+}
+
+# Only explicit completion paths may report success. In particular, Bash can
+# enter the EXIT trap with status zero when killed during an external command.
+complete_run() { # token message
+    run_result=$1
+    run_message=$2
+    exit 0
 }
 
 # Serialize stager runs. The staged deployment is shared state: this run checks
@@ -178,8 +197,8 @@ classify_error() {
     fi
 }
 
-# Decode every staged digest used by this run here, and never use one when
-# rollbackQueued is true. A rollback can remove a staged deployment even
+# Decode every staged digest used by this run here. A queued rollback takes
+# precedence over any stage or unlock. It can remove a staged deployment even
 # during the unlock, so a missing digest is not always a stage failure.
 read_stage_status() { # status
     local fields
@@ -192,21 +211,25 @@ read_stage_status() { # status
 record_queued_rollback() {
     rm -f "$RUN_DIR/update-staged" || return 1
     write_check rollback-queued || return 1
-    run_result=going-back
-    run_message='A rollback is queued; stopping the update check.'
 }
+
+readonly rollback_message='A rollback is queued; stopping the update check.'
 
 stop_for_queued_rollback() {
     if [[ $rollback_queued == true ]]; then
         record_queued_rollback || return 1
-        exit 0
+        complete_run going-back "$rollback_message"
     fi
 }
 
-refresh_stage_status() {
+observe_stage_status() {
     local latest_status
     latest_status=$(cap bootc status --format json) || return 1
-    read_stage_status "$latest_status" || return 1
+    read_stage_status "$latest_status"
+}
+
+refresh_stage_status() {
+    observe_stage_status || return 1
     stop_for_queued_rollback
 }
 
@@ -214,13 +237,17 @@ refresh_stage_status() {
 # capture from ADR-0014). On error, check for a concurrent rollback once
 # more before recording a failure: the bootc command itself can have failed.
 pkg_temp=""
+interrupted=false
 finish() {
     local rc=$? error_class latest_status
-    if (( rc != 0 )); then
+    if (( rc != 0 )) && [[ $interrupted == false ]]; then
         error_class=$(classify_error)
     fi
     [[ -z $err_log ]] || rm -f "$err_log"
     [[ -z $pkg_temp ]] || rm -f "$pkg_temp"
+    if [[ $interrupted == true ]]; then
+        return
+    fi
     if (( rc != 0 )); then
         if ! latest_status=$(bootc status --format json 2>/dev/null) ||
                 ! read_stage_status "$latest_status"; then
@@ -229,24 +256,25 @@ finish() {
             check_status=null staged_locked="" rollback_queued=""
         fi
         if [[ $rollback_queued == true ]] && record_queued_rollback; then
-            print_result "$run_result" "$run_message"
+            print_result going-back "$rollback_message"
             exit 0
         fi
         write_check failed "$error_class"
-    else
+    elif [[ -n $run_result ]]; then
         print_result "$run_result" "$run_message"
     fi
 }
 trap finish EXIT
+trap 'interrupted=true; exit 129' HUP
+trap 'interrupted=true; exit 130' INT
+trap 'interrupted=true; exit 143' TERM
 
 status=$(cap bootc status --format json)
 
 image=$(jq -r '.spec.image.image // empty' <<<"$status")
 if [[ -z "$image" ]]; then
     # Not a bootc-managed system (e.g. an nbc A/B install): nothing to do.
-    run_result=nothing-new
-    run_message="No bootc image spec; not a bootc-managed system. Nothing to do."
-    exit 0
+    complete_run nothing-new "No bootc image spec; not a bootc-managed system. Nothing to do."
 fi
 read_stage_status "$status"
 stop_for_queued_rollback
@@ -269,7 +297,11 @@ write_staged_semaphore() {
 unlock_staged() { # digest
     local digest=$1
     cap bootc upgrade --quiet --from-downloaded || return 1
-    refresh_stage_status || return 1
+    observe_stage_status || return 1
+    if [[ $staged == "$digest" && $staged_locked == false ]]; then
+        confirmed_unlocked=true
+    fi
+    stop_for_queued_rollback || return 1
     if [[ "$staged" != "$digest" ]]; then
         echo "ERROR: staged deployment changed during unlock: staged is '${staged:-none}', expected $digest" >&2
         return 1
@@ -329,9 +361,7 @@ remote_version=$(podman image inspect \
 # current image look perpetually out of date.
 if [[ "$pulled" == "$booted" ]]; then
     write_check current
-    run_result=nothing-new
-    run_message="Already running $image ($pulled); nothing to stage."
-    exit 0
+    complete_run nothing-new "Already running $image ($pulled); nothing to stage."
 fi
 # held-rollback is decided BEFORE the packages.txt capture: a rollback-equal
 # pull is never staged, so ADR-0014's "skip the copy" applies. (Checked ahead
@@ -342,9 +372,7 @@ if [[ -n "$rollback" && "$pulled" == "$rollback" ]]; then
     # "Target image has the same fs-verity digest as the existing rollback
     # deployment"). Use `bootc rollback` deliberately if that is intended.
     write_check held-rollback
-    run_result=held
-    run_message="$image ($pulled) equals the rollback deployment; not re-staging automatically."
-    exit 0
+    complete_run held "$image ($pulled) equals the rollback deployment; not re-staging automatically."
 fi
 
 # Capture the pulled image's package list to a private temp file BEFORE any
@@ -357,20 +385,21 @@ if ! pkg_temp="$(capture_pulled_packages "$pulled_id")"; then
     exit 1
 fi
 
+complete_unlock() {
+    complete_run unlocked "Unlocked the staged deployment for $image ($pulled); it will apply at the next reboot."
+}
+
 refresh_stage_status
 if [[ "$pulled" == "$staged" ]]; then
     # A previous run can stage the deployment locked and then fail or be
     # interrupted before the unlock. Leave it locked and it never applies, so
     # unlock it here before reporting anything.
-    run_result=nothing-new
-    run_message="$image ($pulled) is already staged; will apply at next reboot."
-    if [[ "$staged_locked" == true ]]; then
+    was_locked=$staged_locked
+    if [[ "$was_locked" == true ]]; then
         echo "Unlocking the download-only deployment already staged for $image."
         if ! unlock_staged "$pulled"; then
             exit 1
         fi
-        run_result=unlocked
-        run_message="Unlocked the staged deployment for $image ($pulled); it will apply at the next reboot."
     fi
     # Publish the sidecar FIRST: this branch is what repairs a prior run that
     # staged but failed to publish it (ADR-0014). Then re-assert the semaphore
@@ -378,7 +407,10 @@ if [[ "$pulled" == "$staged" ]]; then
     publish_pkg_sidecar "$pulled" "$pkg_temp"
     write_staged_semaphore "$pulled"
     write_check staged
-    exit 0
+    if [[ $was_locked == true ]]; then
+        complete_unlock
+    fi
+    complete_run nothing-new "$image ($pulled) is already staged; will apply at next reboot."
 fi
 
 # Refuse early when the local tag no longer points at the image the strict
@@ -415,8 +447,14 @@ fi
 
 # Verify bootc staged the image the strict policy accepted AND that it left the
 # deployment locked. Both failure modes here have been observed to be SILENT
-# (exit 0), so do not trust the exit code alone.
-refresh_stage_status
+# (exit 0), so do not trust the exit code alone. Preserve the download fact
+# if a concurrent rollback leaves the verified locked deployment in place,
+# but stop for the rollback before attempting any unlock.
+observe_stage_status
+if [[ $staged == "$pulled" && $staged_locked == true ]]; then
+    downloaded=true
+fi
+stop_for_queued_rollback
 if [[ "$staged" != "$pulled" ]]; then
     echo "ERROR: staged image is not the verified image; left locked, it will not apply: staged deployment is '${staged:-none}', expected $pulled" >&2
     exit 1
@@ -441,5 +479,4 @@ write_check staged
 # prune dangling transfer images to keep podman storage bounded.
 podman image prune -f >/dev/null || true
 
-run_result=new
-run_message="Update staged; it will apply at the next reboot."
+complete_unlock
