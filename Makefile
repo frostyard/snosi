@@ -39,6 +39,7 @@ verify:
 	./test/snosi-stream-test.sh
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/docs-bootc-switch-test.py
+	python3 ./test/snow-greeter-branding-test.py
 	python3 ./test/retirement-plan-test.py
 
 check: verify

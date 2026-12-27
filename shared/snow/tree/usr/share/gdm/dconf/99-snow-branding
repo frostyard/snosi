@@ -1,0 +1,4 @@
+# GDM compiles this directory at startup. Sort after 90-debian-settings
+# to replace only Debian's logo, not the rest of its greeter defaults.
+[org/gnome/login-screen]
+logo='/usr/share/snow/branding/login-logo.svg'
