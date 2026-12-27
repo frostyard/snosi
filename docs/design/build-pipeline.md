@@ -268,8 +268,14 @@ final image inherits the chunked layers with only `/boot` overlaid, and a
 second digest probe must agree. No post-assembly chunk pass is permitted.
 The assembler runs ukify inside the pinned candidate, offline, with
 read-only credential binds, a public-only writable work area and no retained
-private material. See the
-[compatibility contract](../bootc-secure-assembly-compatibility.md) for
+private material. ukify embeds the candidate's `/usr/lib/os-release` as `.osrel`.
+bootc 1.17.5 makes the BLS title from `PRETTY_NAME` plus `VERSION_ID`,
+and records `VERSION_ID` separately as the entry version. Snow's finalizer
+includes its numeric `IMAGE_VERSION` in `PRETTY_NAME` so a user can tell
+which Snow build to select when rolling back. Neither the suite version
+(`VERSION_ID`, used by updex) nor the image identity fields change. This
+labels newly built deployments; it does not relabel an existing entry.
+See the [compatibility contract](../bootc-secure-assembly-compatibility.md) for
 revalidation triggers and [secure operations](../bootc-secure-operations.md)
 for support/evidence limits. The Frostyard bootc/libostree package pair that
 this adapter binds is pinned exactly per suite in

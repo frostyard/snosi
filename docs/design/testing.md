@@ -23,18 +23,19 @@ and the two hash-pinned copies of core scripts), `scripts/shellcheck.sh`
 or shebang, outside `saved-unused/`; `validate.yml`'s shell-lint job runs the
 same script, which fails when the running ShellCheck differs from the
 `mise.toml` pin),
-`node --test test/*.test.mjs`, and the policy tests
+and `node --test test/*.test.mjs`. It runs the policy tests
 `policy-as-code-test.py`, `risk-paths-test.py`, `pr-triage-dispatch-test.py`,
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
-`forky-publish-workflow-test.py` and `retirement-plan-test.py`, the fixture tests
-`bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh` and
-`preset-vendor-pin-test.sh` and `snow-greeter-branding-test.py`, plus
-`cosign-format-test.py` and `docs-bootc-switch-test.py`,
-which requires every documented `bootc switch` command to be the 2nd step of
-an `&&` chain: a strict-policy Podman pull, then a switch of the same image
-with `--transport containers-storage`, then optionally `systemctl reboot`, as the
-last command of its code block, so it fails closed as `bootc-update-stage`
-does. It does not change the checkout. `workflow-pins-test.py` enforces core ADR-0021 for every
+`forky-publish-workflow-test.py`, and `retirement-plan-test.py`. The fixture
+suite includes `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh`,
+`snow-boot-menu-name-test.sh`, `preset-vendor-pin-test.sh`, and
+`snow-greeter-branding-test.py`. The gate also runs `cosign-format-test.py`
+and `docs-bootc-switch-test.py`. The latter requires every documented
+`bootc switch` command to be the 2nd step of an `&&` chain: a strict-policy
+Podman pull, then a switch of the same image with `--transport containers-storage`,
+then optionally `systemctl reboot`. The chain must be the last command of its
+code block so it fails closed as `bootc-update-stage` does. The gate does not
+change the checkout. `workflow-pins-test.py` enforces core ADR-0021 for every
 workflow in `.github/workflows/`: a 40-character commit SHA with a `# vX.Y.Z`
 or `# vX.Y` release comment on each remote action and 1 SHA for each
 OWNER/REPO across all workflows (core ADR-0090), one top-level `permissions:` of `{}` or

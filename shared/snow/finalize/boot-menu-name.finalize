@@ -1,0 +1,15 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+# Snowfield shares this composition, but only Snow changes its title.
+[[ ${IMAGE_ID:?} == snow ]] || exit 0
+# Published image versions are numeric. Leave local unversioned or custom
+# non-numeric builds alone rather than injecting arbitrary text into os-release.
+[[ ${IMAGE_VERSION:-} =~ ^[0-9]+$ ]] || exit 0
+
+# ukify embeds this file as .osrel. bootc builds the title from PRETTY_NAME
+# and VERSION_ID, not IMAGE_VERSION. Keep VERSION_ID for suite selection.
+os_release=${BUILDROOT:?}/usr/lib/os-release
+grep -q '^PRETTY_NAME=' "$os_release"
+sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Snow Linux (build $IMAGE_VERSION)\"/" "$os_release"
