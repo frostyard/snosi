@@ -403,7 +403,8 @@ STUB
     if [[ $rc -ne 0 ]] && grep -Fqx 'outcome=failed' "$work/run/update-check" &&
             [[ $(grep -c '^error_class=' "$work/run/update-check") == 1 ]] &&
             grep -Fqx "error_class=$expected" "$work/run/update-check" &&
-            [[ $keys == 'outcome checked_at image running_version remote_version error_class ' ]] &&
+            [[ $keys == 'outcome checked_at image running_version remote_version rollback_version error_class ' ]] &&
+            grep -Fqx 'rollback_version=' "$work/run/update-check" &&
             ! grep -Fq -- "$text" "$work/run/update-check" &&
             grep -Fq -- "$text" "$work/output"; then
         pass "a failed stage records error_class=$expected without the error text"
@@ -669,6 +670,34 @@ run_updater_digest_fixture "updater recognizes the pulled manifest as already st
 run_updater_digest_fixture "updater verifies a newly staged manifest and reports success" \
     "$old" '' "$manifest" staged upgrade
 
+# The version comes from the rollback deployment, not the booted image or
+# the remote image. Absent and unusable versions still produce an empty key.
+run_rollback_version_fixture() { # rollback-json expected-version description
+    local work status check
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    status=$(staged_status "$manifest" '' containers-storage false |
+        jq --argjson rollback "$1" '
+            .status.rollback = $rollback | .status.booted.image.version = "20260813120000"')
+    run_stager "$work" "$status" '' ''
+    check="$work/run/update-check"
+    if [[ $CASE_RC -eq 0 ]] && grep -Fqx 'outcome=current' "$check" &&
+            [[ $(grep -c '^rollback_version=' "$check" || true) == 1 ]] &&
+            grep -Fqx "rollback_version=$2" "$check" && ! grep -q '^error_class=' "$check"; then
+        pass "$3"
+    else
+        fail "$3 (rc=$CASE_RC; check: $(tr '\n' '|' <"$check"))"
+    fi
+}
+run_rollback_version_fixture '{"image":{"version":"20260812120000"}}' '20260812120000' \
+    'check records the version of the rollback deployment'
+run_rollback_version_fixture null '' 'check records an empty rollback_version without a rollback deployment'
+run_rollback_version_fixture '{"image":{"imageDigest":"sha256:rollback"}}' '' \
+    'check records an empty rollback_version without version metadata'
+run_rollback_version_fixture '{"image":{"version":"old\nerror_class=other"}}' '' \
+    'check rejects multiline rollback metadata without adding another key'
+
 # A queued rollback takes precedence over a newer digest, even when the
 # rollback was queued after the first status read, while Podman was pulling.
 run_stager_rollback_queued_fixture() { # timing transport staged-before [booted]
@@ -688,7 +717,7 @@ run_stager_rollback_queued_fixture() { # timing transport staged-before [booted]
     make_stager_fixture "$work"
     before=$(staged_status "$booted" "$staged_before" "$transport" true |
         jq --arg rollback "$replacement" '.status.rollback.image.imageDigest = $rollback')
-    queued=$(jq '.status.rollbackQueued = true' <<<"$before")
+    queued=$(jq '.status.rollbackQueued = true | .status.rollback.image.version = "20260812120000"' <<<"$before")
     [[ $at != before ]] || before=$queued
     locked=$(staged_status "$old" "$manifest" "$transport" true)
     unlocked=$(staged_status "$old" "$manifest" "$transport" false)
@@ -702,6 +731,7 @@ run_stager_rollback_queued_fixture() { # timing transport staged-before [booted]
     fi
     if [[ $CASE_RC -eq 0 && $calls_ok -eq 1 ]] &&
             grep -Fqx 'outcome=rollback-queued' "$work/run/update-check" &&
+            grep -Fqx 'rollback_version=20260812120000' "$work/run/update-check" &&
             ! grep -q '^error_class=' "$work/run/update-check" &&
             [[ ! -e $work/run/update-staged ]] &&
             ! grep -Eq '^(upgrade|switch)( |$)' "$work/state/bootc-calls"; then

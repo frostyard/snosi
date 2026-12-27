@@ -324,6 +324,8 @@ rollback alone and records `rollback-queued` instead of staging or unlocking
 an update. It checks the staged digest and writes `/run/snosi/update-check`
 and `/run/snosi/update-staged`. The motd and desktop notifier consume these
 records; `snosi-update-status` reads the check result and live bootc state.
+`update-check` includes `rollback_version=` from bootc status, so unprivileged
+apps can read the last observed rollback version without querying bootc.
 Base also ships the root command
 `/usr/bin/snosi-stream`, which moves a machine between the 2 streams of its
 own product (`ghcr.io/frostyard/<product>:latest` for trixie, `:forky` for

@@ -74,9 +74,15 @@ The sole shipped stager writes two key/value files under `/run/snosi/`:
 ```text
 update-check: outcome=current|staged|held-rollback|rollback-queued|failed
               checked_at=<timestamp>, image=<ref>, running_version=<label>, remote_version=<label>
+              rollback_version=<label or empty>
               error_class=network|registry|signature|disk_space|lock|other   (outcome=failed only)
 update-staged: image=<ref>, digest=sha256:<hex>, staged_at=<timestamp>
 ```
+
+`rollback_version` comes from `.status.rollback.image.version` in the last
+bootc status read by the stager. It is empty if there is no rollback deployment
+or no usable version. Unprivileged apps can read it without running
+`bootc status` as root. It is a snapshot from the check, not live state.
 
 `rollback-queued` means bootc has already queued a rollback for the next
 boot. The stager does not stage or unlock an update when it sees this state,
