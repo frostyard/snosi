@@ -1,6 +1,6 @@
 # 0034 — Theme Snow's GTK applications and wallpaper from the Frostyard design system
 
-- **Status:** Accepted
+- **Status:** Accepted; the libadwaita layer and its delivery via skel are amended by [ADR-0048](0048-let-libadwaita-follow-the-desktop-style.md)
 - **Date:** 2026-11-09
 
 ## Context

@@ -176,13 +176,13 @@ jobs:
         run: ./test/system-monitor-launcher-test.sh
 
       - name: Validate the Snow GTK theme
-        # Static guard (ADR-0034): the vendored copy of core's design tokens
-        # matches its pin; every colour the Snow theme writes is one of
-        # those tokens; the libadwaita layer, loaded at user priority, sets
-        # only colour variables and two allowlisted fixed-grey rules; the
-        # skel gtk.css only imports that layer; the gschema defaults name
-        # the shipped theme, an installed font and the day/night wallpaper,
-        # whose SVGs equal the generator's output and paint only tokens.
+        # Static guard (ADR-0034 and ADR-0048): the vendored copy of core's
+        # design tokens matches its pin; every colour the Snow theme writes
+        # is one of those tokens; the legacy libadwaita import target stays
+        # comment-only and Snow's skel ships no GTK 4 user stylesheet.
+        # The gschema defaults name the shipped theme, an installed font and
+        # the day/night wallpaper, whose SVGs equal the generator's output
+        # and paint only tokens.
         # GTK 3 flat buttons stay transparent in backdrop. No root, network,
         # GTK, or image build.
         run: python3 ./test/snow-gtk-theme-test.py
