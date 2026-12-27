@@ -43,9 +43,14 @@ order; inspect `mkosi summary` and run `check-profile-dependencies.sh` when
 changing profile includes. `shared/composition/var-audit.finalize` applies
 per-product `/var` outcome maps (ADR-0001).
 
-Snow and Snowfield ship a GDM greeter drop-in under `/usr/share/gdm/dconf/`
-that replaces the Debian logo with a Snow Linux wordmark. GDM applies it
-when it compiles the greeter defaults at startup; no login policy changes.
+Snow and Snowfield set the factory GDM logo in `/etc/gdm3/greeter.dconf-defaults`
+at image build time. The Snow Linux wordmark uses SVG outlines, so it does not
+depend on the installed fonts. Trixie and Forky GDM compile this file via
+`/usr/share/gdm/dconf/90-debian-settings` at startup; Snow does not ship a later
+logo override. Administrators can set `logo` under `[org/gnome/login-screen]`
+in the same file (use `logo=''` to hide it). Bootc carries locally edited
+files forward on update, even if the edit was to another greeter setting.
+No login policy changes.
 
 Snow and Snowfield support the screen-reader switches in both GDM and the
 GNOME session. Their package set explicitly supplies the AT-SPI accessibility

@@ -28,8 +28,8 @@ same script, which fails when the running ShellCheck differs from the
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
 `forky-publish-workflow-test.py` and `retirement-plan-test.py`, the fixture tests
 `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh` and
-`preset-vendor-pin-test.sh`, `cosign-format-test.py`, and
-`docs-bootc-switch-test.py`,
+`preset-vendor-pin-test.sh` and `snow-greeter-branding-test.py`, plus
+`cosign-format-test.py` and `docs-bootc-switch-test.py`,
 which requires every documented `bootc switch` command to be the 2nd step of
 an `&&` chain: a strict-policy Podman pull, then a switch of the same image
 with `--transport containers-storage`, then optionally `systemctl reboot`, as the
@@ -224,6 +224,13 @@ login key (`AutomaticLogin`, `TimedLogin`) on a line that is not a comment,
 with or without an `=`. The retired live-ISO
 `shared/snow/tree/etc/gdm3/daemon.conf` set `AutomaticLogin=snow`; the Firn
 installer creates the only user an installed system has.
+`test/snow-greeter-branding-test.py` checks that the Snow wordmark uses SVG
+outlines and that the Snow image finalizer changes only GDM's factory logo.
+It also checks that the administrator's logo, including an explicitly empty
+one, wins. To check Debian's actual startup layout, pass `--gdm-root` with
+an extracted `gdm3` package for each suite and run with `dconf-cli` available.
+This mode uses `dconf compile` against the package's keyfiles and locks,
+following the links and directory used by GDM's `generate-config` script.
 `test/xfs-healer-preset-test.sh` keeps the root instance of forky's
 `xfs_healer@.service` disabled
 ([#1326](https://github.com/frostyard/snosi/issues/1326)): its
