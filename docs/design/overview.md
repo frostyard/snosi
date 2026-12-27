@@ -134,24 +134,21 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 
 Snow and Snowfield ship the Snow theme, built only from the colour tokens of
 frostyard/core's design system
-([ADR-0034](../adr/0034-snow-gtk-theme.md)). It has three layers under
+([ADR-0034](../adr/0034-snow-gtk-theme.md)). It ships two GTK stylesheets under
 `shared/snow/tree/usr/share/themes/Snow/`:
 
 | Layer | File | Reaches |
 |---|---|---|
-| libadwaita colours | `libadwaita/gtk.css` | libadwaita apps, through each user's `~/.config/gtk-4.0/gtk.css` |
 | GTK 3 theme | `gtk-3.0/gtk.css` | GTK 3 apps, through `gtk-theme='Snow'` |
 | GTK 4 theme | `gtk-4.0/gtk.css` | GTK 4 apps without libadwaita (GTK's dark built-in theme) |
 
-libadwaita ignores `gtk-theme`, so a new account gets
-`/etc/skel/.config/gtk-4.0/gtk.css`, a single `@import` of the libadwaita
-layer. GTK loads that file at user priority, where any rule beats the
-application's own. The layer therefore sets only colour variables, their
-named colours and two one-property rules for libadwaita's fixed greys
-(`banner`, `toast`). Existing accounts keep stock colours until the user
-copies the skel file. Flatpak applications are not recoloured; they follow
-the dark scheme and blue accent through the portal. The
-`zz0-01-snowlinux-desktop.gschema.override` defaults are
+Libadwaita ignores `gtk-theme` and uses its own light and dark palettes
+([ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). New
+accounts receive no GTK 4 user stylesheet. Existing accounts may still
+import `/usr/share/themes/Snow/libadwaita/gtk.css`; the file is kept with no
+rules so the import succeeds and the app follows the selected style. Flatpak
+apps still receive the colour-scheme and accent settings through the portal.
+The `zz0-01-snowlinux-desktop.gschema.override` defaults are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and
 the font `Inter Variable 11` from `fonts-inter-variable`.
 
@@ -168,16 +165,14 @@ by hand.
 core's tokens. `test/snow-gtk-theme-test.py` rejects:
 
 - a theme colour or wallpaper paint that is not a token;
-- any other rule in the libadwaita layer;
-- a named colour that differs from its variable;
-- a skel file that does more than import the layer;
+- a missing or active legacy libadwaita import target;
+- a GTK 4 user stylesheet in `/etc/skel`;
 - a font setting whose package is missing;
 - a wallpaper SVG that differs from the generator's output, or that
   `snow.xml` and the gschema defaults do not name.
 
 To change a colour, change the token in core first, copy the file again,
-update the pin and regenerate the wallpaper. Recheck the layer against
-libadwaita's `defaults-dark.css` when libadwaita moves.
+update the pin and regenerate the wallpaper.
 
 ## First login
 
