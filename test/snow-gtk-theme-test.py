@@ -4,8 +4,6 @@
 
 Snow and Snowfield ship the Snow theme from shared/snow/tree:
   usr/share/themes/Snow/{index.theme,gtk-3.0,gtk-4.0,libadwaita}
-  etc/skel/.config/gtk-4.0/gtk.css   (a new account's import of the
-                                      libadwaita layer)
 and select it in zz0-01-snowlinux-desktop.gschema.override.
 
 This test checks that:
@@ -13,12 +11,9 @@ This test checks that:
      frostyard/core's design tokens at the pinned commit;
   2. every colour the theme writes is one of those tokens (an alpha may
      change, the colour may not);
-  3. the libadwaita layer, which GTK loads at user priority where a rule
-     beats every theme and app rule regardless of specificity, holds only
-     :root variables, @define-color lines and the two allowlisted rules for
-     libadwaita's fixed greys, and each named colour equals its variable;
-  4. the skel file only imports the shipped libadwaita layer, so the colours
-     update with the image;
+  3. the old libadwaita import target still ships but sets no CSS, so an
+     existing account with the old import follows libadwaita in both styles;
+  4. new accounts get no GTK 4 user stylesheet from skel;
   5. the gschema override names the shipped theme and a font the image
      installs;
   6. GTK 3 flat buttons stay transparent in backdrop and disabled states;
@@ -26,7 +21,7 @@ This test checks that:
      is the current output of artwork/wallpaper/generate_snow_wallpaper.py,
      paints only design-token colours, and is the pair that snow.xml and
      the gschema override name.
-Checks 2, 3 and 7 also run on bad fixtures, and check 6's resolver runs on a
+Checks 2 and 7 also run on bad fixtures, and check 6's resolver runs on a
 fixture with the old backdrop rule, so the guard is shown to fail.
 
 No root, no network, no GTK, no image build.
@@ -57,12 +52,8 @@ WALLPAPER_GENERATOR = REPO / "artwork/wallpaper/generate_snow_wallpaper.py"
 CORE_COMMIT = "67fc05436bb7b58be1781ed1a55bef765607da7f"
 TOKENS_SHA256 = "7c3026520376af0091b7d05f5213499e458cd6befcce118d39235e3de520e624"
 
-SKEL_IMPORT = '@import url("file:///usr/share/themes/Snow/libadwaita/gtk.css");'
 GTK3_BASE = 'resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css'
 GTK4_BASE = 'resource:///org/gtk/libgtk/theme/Default/Default-dark.css'
-# libadwaita 1.7 paints these two with a fixed grey instead of a variable;
-# each allowlisted rule may set only the one property named here.
-ALLOWED_RULES = {"banner": "--banner-color", "toast": "background"}
 # The interface font family -> the package that ships it.
 FONT_PACKAGES = {"Inter Variable": "fonts-inter-variable"}
 
@@ -127,45 +118,6 @@ def svg_off_palette(svg, palette):
         if not found or any(rgb not in palette for rgb, _ in found):
             bad.add(value)
     return sorted(bad)
-
-
-def layer_problems(css):
-    """Rule-shape problems in a libadwaita layer (check 3)."""
-    problems = []
-    body = strip_comments(css)
-    defines = {}
-    for match in re.finditer(r"@define-color\s+([a-z_]+)\s+([^;]+);", body):
-        defines[match.group(1)] = " ".join(match.group(2).split())
-    body = re.sub(r"@define-color\s+[a-z_]+\s+[^;]+;", "", body)
-    if "@import" in body:
-        problems.append("imports another stylesheet")
-    variables = {}
-    for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", body):
-        selector = " ".join(match.group(1).split())
-        declarations = [d.strip() for d in match.group(2).split(";") if d.strip()]
-        names = [d.split(":", 1)[0].strip() for d in declarations]
-        if selector == ":root":
-            for declaration in declarations:
-                name, _, value = declaration.partition(":")
-                name = name.strip()
-                if not name.startswith("--"):
-                    problems.append(f":root sets {name}, not a variable")
-                variables[name] = " ".join(value.split())
-        elif selector in ALLOWED_RULES:
-            if names != [ALLOWED_RULES[selector]]:
-                problems.append(f"{selector} sets {names}, only {ALLOWED_RULES[selector]} is allowed")
-        else:
-            problems.append(f"selector {selector!r} is not :root or an allowlisted rule")
-    leftover = re.sub(r"([^{}]+)\{([^{}]*)\}", "", body).strip()
-    if leftover:
-        problems.append(f"unparsed text {leftover[:40]!r}")
-    for name, value in defines.items():
-        variable = "--" + name.replace("_", "-")
-        if variable not in variables:
-            problems.append(f"@define-color {name} has no {variable} variable")
-        elif variables[variable] != value:
-            problems.append(f"@define-color {name} {value} differs from {variable} {variables[variable]}")
-    return problems
 
 
 def split_selectors(text):
@@ -283,8 +235,7 @@ def main():
     check("the pinned tokens yield a palette", len(palette) >= 20, f"{len(palette)} colours")
 
     # Theme layout
-    expected = ["index.theme", "gtk-3.0/gtk.css", "gtk-3.0/gtk-dark.css", "gtk-4.0/gtk.css",
-                "libadwaita/gtk.css"]
+    expected = ["index.theme", "gtk-3.0/gtk.css", "gtk-3.0/gtk-dark.css", "gtk-4.0/gtk.css"]
     for rel in expected:
         check(f"Snow ships {rel}", (THEME / rel).is_file())
     index = (THEME / "index.theme").read_text()
@@ -297,8 +248,7 @@ def main():
           strip_comments(gtk4).strip() == f'@import url("{GTK4_BASE}");')
 
     # 2. every theme colour is a token
-    sheets = sorted(THEME.rglob("*.css")) + [SKEL]
-    for sheet in sheets:
+    for sheet in sorted(THEME.rglob("*.css")):
         rel = sheet.relative_to(REPO)
         bad = off_palette(sheet.read_text(), palette)
         check(f"{rel} uses only design-token colours", not bad, ", ".join(bad))
@@ -308,31 +258,12 @@ def main():
     check("token colours with any alpha pass the palette check",
           not off_palette("a { color: #47b8ef; border-color: rgba(162, 222, 255, .18); }", palette))
 
-    # 3. the libadwaita layer only recolours
-    problems = layer_problems(LIBADWAITA.read_text())
-    check("the libadwaita layer holds only variables, named colours and allowlisted rules",
-          not problems, "; ".join(problems))
-    fixtures = {
-        "a widget selector": ":root { --x: #47b8ef; } button { border-radius: 4px; }",
-        "a non-variable :root property": ":root { color: #47b8ef; }",
-        "an allowlisted rule with another property": "toast { background: #17445e; border: none; }",
-        "a named colour that differs from its variable":
-            ":root { --accent-bg-color: #47b8ef; } @define-color accent_bg_color #168bd0;",
-        "a named colour without a variable": "@define-color accent_bg_color #47b8ef;",
-        "an import": '@import url("other.css"); :root { --x: #47b8ef; }',
-    }
-    for name, css in fixtures.items():
-        check(f"the layer check rejects {name}", bool(layer_problems(css)))
-    check("the layer check accepts a minimal valid layer",
-          not layer_problems(":root { --accent-bg-color: #47b8ef; }\n"
-                             "@define-color accent_bg_color #47b8ef;\n"
-                             "banner { --banner-color: #b6d0df; }"))
+    # 3. existing home-directory imports resolve, but cannot override Adwaita
+    check("the legacy libadwaita import target ships and applies no CSS",
+          LIBADWAITA.is_file() and not strip_comments(LIBADWAITA.read_text()).strip())
 
-    # 4. the skel file only imports the shipped layer
-    skel = strip_comments(SKEL.read_text()).strip()
-    check("the skel gtk.css only imports the libadwaita layer", skel == SKEL_IMPORT, skel[:80])
-    imported = re.search(r'file://(/[^"]+)', SKEL_IMPORT).group(1)
-    check(f"the imported {imported} ships in the snow tree", (TREE / imported.lstrip("/")).is_file())
+    # 4. new accounts do not get a user-level GTK 4 override
+    check("skel ships no GTK 4 user stylesheet", not (SKEL.exists() or SKEL.is_symlink()))
 
     # 5. the defaults name the shipped theme and an installed font
     override = OVERRIDE.read_text()
