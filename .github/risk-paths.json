@@ -16,7 +16,7 @@
     { "glob": "**/dracut.conf.d/**", "level": "L1", "why": "tpm: shipped dracut configuration, including the TPM and LUKS modules of the initramfs" },
     { "glob": "**/dracut/modules.d/**", "level": "L1", "why": "tpm: custom dracut modules in the initramfs" },
     { "glob": "shared/native-ab/keys/**", "level": "L1", "why": "signing: the MOK certificate, PCR public key and ISO keyring that publication and Firn check against" },
-    { "glob": "shared/sysext/keys/**", "level": "L1", "why": "signing: the public keyring that verifies signed sysexts" },
+    { "glob": "shared/sysext/keys/**", "level": "L1", "why": "signing: sysext keyring guidance and any sysext trust material added here" },
     { "glob": "**/import-pubring.{gpg,pgp}", "level": "L1", "why": "signing: a systemd import keyring that verifies downloaded images and sysexts" },
     { "glob": "mkosi.sandbox/etc/apt/keyrings/frostyard.gpg", "level": "L1", "why": "signing: the Frostyard repository key, shipped as /usr/lib/systemd/import-pubring.pgp" },
     { "glob": "mkosi.images/base/mkosi.conf", "level": "L1", "why": "signing: installs the Frostyard repository key as /usr/lib/systemd/import-pubring.{gpg,pgp}, which verifies sysext manifests" },

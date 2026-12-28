@@ -286,7 +286,7 @@ required_coverage = {
     "shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-nvpcr-mask/module-setup.sh": "tpm",
     "shared/bootc-secure/tree/usr/lib/dracut/dracut.conf.d/36-nvpcr-mask.conf": "tpm",
     "shared/native-ab/keys/mok-2026.crt": "signing",
-    "shared/sysext/keys/import-pubring.gpg": "signing",
+    "shared/sysext/keys/README.md": "signing",
     "mkosi.sandbox/etc/apt/keyrings/frostyard.gpg": "signing",
     "mkosi.images/base/mkosi.conf": "signing",
     "cosign.pub": "signing",
