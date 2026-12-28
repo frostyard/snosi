@@ -7,8 +7,7 @@
 #  - every source file is valid and every bootc product profile is mapped
 #  - snow and snowfield share one set, sundog has its own, floe has none
 #  - the label value is the file's compact JSON (same bytes as `jq -c`)
-#  - the generated legacy list is in sync with snow.json, and label refuses
-#    to print while it is stale
+#  - the seed IDs come from the validated Snow set
 #  - check-image accepts the right label and rejects a missing, extra,
 #    mismatched or malformed one, and input that is not an image inspection
 #  - install ships each set at /usr/share/frostyard/<IMAGE_ID>.core-flatpaks.json
@@ -139,8 +138,7 @@ spec.loader.exec_module(cf)
 cf.check_set({"version": 1, "flatpaks": [{"id": "org.example.my-app", "name": "App"}]}, "fixture")
 PY
 
-# validate catches an unmapped product profile, an unmapped file and a stale
-# legacy list, using a scratch copy of the repository layout.
+# Check mapping and seed inputs in a scratch copy of the repository layout.
 scratch() {
     rm -rf "$tmp/repo"
     mkdir -p "$tmp/repo/mkosi.profiles"
@@ -156,14 +154,16 @@ cp "$root/flatpaks/sundog.json" "$tmp/repo/flatpaks/orphan.json"
 refuse "validate rejects a file mapped to no product" "$tmp/repo/flatpaks/core-flatpaks.py" validate
 scratch
 jq '.flatpaks |= .[:-1]' "$root/flatpaks/snow.json" > "$tmp/repo/flatpaks/snow.json"
-refuse "validate rejects a stale legacy list" "$tmp/repo/flatpaks/core-flatpaks.py" validate
-refuse "label refuses to print while the legacy list is stale" "$tmp/repo/flatpaks/core-flatpaks.py" label sundog
-"$tmp/repo/flatpaks/core-flatpaks.py" generate-legacy
-check "generate-legacy brings it back in sync" "$tmp/repo/flatpaks/core-flatpaks.py" validate
-check "label prints again once in sync" "$tmp/repo/flatpaks/core-flatpaks.py" label sundog
-jq -e '.core | length > 0 and all(.[]; has("id") and has("name"))' "$root/flatpaks/legacy/firn-core-flatpaks.json" >/dev/null &&
-    ok "legacy list has the {core:[{name,id}]} shape" ||
-    fail "legacy list has the {core:[{name,id}]} shape"
+check "validate accepts a changed Snow list without regeneration" "$tmp/repo/flatpaks/core-flatpaks.py" validate
+expected_ids=$(jq -r '.flatpaks[].id' "$tmp/repo/flatpaks/snow.json")
+actual_ids=$("$tmp/repo/flatpaks/core-flatpaks.py" ids snow)
+[[ $actual_ids == "$expected_ids" ]] &&
+    ok "seed reads app IDs from the changed Snow list" ||
+    fail "seed reads app IDs from the changed Snow list"
+printf '{}
+' > "$tmp/repo/flatpaks/snow.json"
+refuse "seed rejects an invalid Snow list" "$tmp/repo/flatpaks/core-flatpaks.py" ids snow
+refuse "label refuses to print while Snow's list is invalid" "$tmp/repo/flatpaks/core-flatpaks.py" label sundog
 
 # install writes each image's on-disk copy from the same source file as its
 # label; check-tree is the build's post-output check against the image tree.
@@ -204,9 +204,9 @@ refuse "check-tree rejects a file that differs from its source" "$tool" check-tr
 rm "$(tree_file sundog)"
 refuse "check-tree rejects a missing file" "$tool" check-tree sundog "$tmp/tree-sundog"
 scratch
-jq '.flatpaks |= .[:-1]' "$root/flatpaks/snow.json" > "$tmp/repo/flatpaks/snow.json"
-refuse "install refuses while the legacy list is stale" "$tmp/repo/flatpaks/core-flatpaks.py" install sundog "$tmp/tree-stale"
-[[ ! -e "$tmp/tree-stale" ]] && ok "a refused install writes nothing" || fail "a refused install writes nothing"
+printf '{}\n' > "$tmp/repo/flatpaks/snow.json"
+refuse "install refuses while a source is invalid" "$tmp/repo/flatpaks/core-flatpaks.py" install sundog "$tmp/tree-invalid"
+[[ ! -e "$tmp/tree-invalid" ]] && ok "a refused install writes nothing" || fail "a refused install writes nothing"
 
 # Every product composition must write the file and check the output tree
 # (snowfield builds from the snow composition).
