@@ -50,49 +50,52 @@ Firn bootc install as that evidence.
 
 ## Download and verify Firn
 
-Download the single installer ISO:
-
-```bash
-curl -fL \
-  https://repository.frostyard.org/isos/native/v1/snosi-installer-latest-x86-64.iso \
-  -o snosi-installer.iso
-```
-
 The stable URL redirects without caching to the immutable, versioned ISO named
-by the signed checksum index. Verify both the signing-key fingerprint and the
-ISO before writing installation media:
+by the signed checksum index. Download and check the ISO in one block:
 
 ```bash
-base=https://repository.frostyard.org/isos/native/v1
+(
+  set -e
+  base=https://repository.frostyard.org/isos/native/v1
 
-curl -fL "$base/SHA256SUMS" -o SHA256SUMS
-curl -fL "$base/SHA256SUMS.gpg" -o SHA256SUMS.gpg
-curl -fL \
-  https://raw.githubusercontent.com/frostyard/snosi/main/shared/native-ab/keys/import-pubring.gpg \
-  -o snosi-native-update-pubring.gpg
+  curl -fL "$base/snosi-installer-latest-x86-64.iso" -o snosi-installer.iso
+  curl -fL "$base/SHA256SUMS" -o SHA256SUMS
+  curl -fL "$base/SHA256SUMS.gpg" -o SHA256SUMS.gpg
+  curl -fL \
+    https://raw.githubusercontent.com/frostyard/snosi/main/shared/native-ab/keys/import-pubring.gpg \
+    -o snosi-native-update-pubring.gpg
 
-fingerprint="$(
-  gpg --batch --show-keys --with-colons snosi-native-update-pubring.gpg |
-    awk -F: '$1 == "fpr" { print $10; exit }'
-)"
-test "$fingerprint" = F37282A35CB6BDFEBFC8FE775A2EAC5C8216FD68
+  keys="$(gpg --batch --show-keys --with-colons --fingerprint snosi-native-update-pubring.gpg)"
+  fingerprint="$(
+    printf '%s\n' "$keys" | awk -F: '
+      $1 == "pub" { primary = 1 }
+      $1 == "fpr" && primary { print $10; primary = 0 }
+    '
+  )"
+  if [ "$fingerprint" != F37282A35CB6BDFEBFC8FE775A2EAC5C8216FD68 ]; then
+    printf '%s\n' 'Wrong signing key fingerprint. Do not use this ISO.' >&2
+    exit 1
+  fi
 
-gpgv --keyring ./snosi-native-update-pubring.gpg \
-  SHA256SUMS.gpg SHA256SUMS
-expected="$(
-  awk '$2 ~ /^snosi-installer_[0-9]{14}_x86-64\.iso$/ {
-    print $1
-    exit
-  }' SHA256SUMS
-)"
-test -n "$expected"
-printf '%s  %s\n' "$expected" snosi-installer.iso |
-  sha256sum -c -
+  gpgv --keyring ./snosi-native-update-pubring.gpg SHA256SUMS.gpg SHA256SUMS
+  expected="$(
+    awk '$2 ~ /^snosi-installer_[0-9]{14}_x86-64\.iso$/ { print $1; exit }' SHA256SUMS
+  )"
+  if [ -z "$expected" ]; then
+    printf '%s\n' 'No installer checksum found. Do not use this ISO.' >&2
+    exit 1
+  fi
+
+  printf '%s  %s\n' "$expected" snosi-installer.iso | sha256sum -c -
+)
 ```
 
-Stop if the fingerprint, OpenPGP signature, or SHA-256 check fails. Firn also
-verifies the selected bootc payload against the committed Cosign key and exact
-repository identity before writing it.
+Continue only if the block ends with `snosi-installer.iso: OK`. If any
+command fails, do not write the ISO. Run the whole block again to download
+and check fresh files.
+
+Firn also verifies the selected bootc payload against the committed Cosign
+key and exact repository identity before writing it.
 
 ## Write and boot the installer
 
@@ -107,21 +110,43 @@ such as `/dev/sdb`, not a partition such as `/dev/sdb1`.
    ```
 
 2. Unmount every mounted partition on that USB drive.
-3. Set `ISO` and `DISK`, inspect the device again, and write the image:
+3. Write the ISO from a terminal. Replace `/dev/REPLACE-ME` with the path to
+   your USB drive. This permanently erases the selected disk. At the prompt,
+   check that the size, model, and serial match your USB drive and that none
+   of its partitions are mounted. Type the displayed device path only if
+   those checks pass. Otherwise, press Enter to cancel. Do not reconnect
+   drives between checking and writing.
 
    ```bash
-   ISO=snosi-installer.iso
-   DISK=/dev/sdX  # replace with the whole disposable USB device
+   (
+     set -e
+     ISO=snosi-installer.iso
+     DISK=/dev/REPLACE-ME  # replace with the whole USB device
 
-   test -f "$ISO"
-   test -b "$DISK"
-   lsblk -o NAME,PATH,SIZE,MODEL,SERIAL,TRAN,MOUNTPOINTS "$DISK"
-   sudo dd if="$ISO" of="$DISK" bs=4M status=progress conv=fsync
-   sync
+     if ! test -f "$ISO" || ! test -b "$DISK"; then
+       printf '%s\n' 'Need the ISO file and a USB block device. Nothing written.' >&2
+       exit 1
+     fi
+     device_type="$(lsblk -dn -o TYPE -- "$DISK")"
+     if [ "$device_type" != disk ]; then
+       printf '%s\n' 'Select a whole disk, not a partition. Nothing written.' >&2
+       exit 1
+     fi
+
+     lsblk -o NAME,PATH,SIZE,MODEL,SERIAL,TRAN,MOUNTPOINTS -- "$DISK"
+     printf 'Type %s to erase it, or press Enter to cancel: ' "$DISK"
+     if ! IFS= read -r confirmed </dev/tty || [ "$confirmed" != "$DISK" ]; then
+       printf '%s\n' 'Canceled. Nothing written.' >&2
+       exit 1
+     fi
+
+     sudo dd if="$ISO" of="$DISK" bs=4M status=progress conv=fsync
+     sync
+   )
    ```
 
-   `dd` permanently overwrites the selected device. Continue only when the
-   `lsblk` identity is the disposable USB drive.
+   `dd` ends with a byte count. Wait for the command to finish before you
+   remove the drive.
 
 4. Reboot, open the firmware's one-time boot menu, and select the UEFI entry
    for the USB drive. Do not select the disk you intend to install onto.
