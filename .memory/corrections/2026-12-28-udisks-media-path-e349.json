@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Snow and Snowfield removable media",
+  "correction": "Debian Trixie builds UDisks with --enable-fhs-media and mounts removable media under /media. Forky omits that flag and uses /run/media; keep the directories separate in the Snow tree shared by both suites.",
+  "evidence": "Debian udisks2 source package debian/rules in 2.10.1-12.1+deb13u2 and 2.12.1-1; Trixie Snow VM mount table before and after the vendor unit replacement.",
+  "promoted_to": "docs/design/overview.md"
+}

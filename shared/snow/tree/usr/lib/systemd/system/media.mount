@@ -1,0 +1,16 @@
+# Trixie UDisks mounts removable drives under /media; Forky uses /run/media.
+# Keep the paths separate so Files only sees one copy of each drive.
+# Keep the base unit name so existing enablement also works after an update.
+[Unit]
+DefaultDependencies=no
+Before=local-fs.target sysinit.target
+After=var.mount
+
+[Mount]
+What=tmpfs
+Where=/media
+Type=tmpfs
+Options=mode=0755,nosuid,nodev
+
+[Install]
+WantedBy=local-fs.target
