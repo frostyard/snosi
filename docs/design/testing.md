@@ -29,7 +29,9 @@ and `node --test test/*.test.mjs`. It runs the policy tests
 `forky-publish-workflow-test.py`, and `retirement-plan-test.py`. The fixture
 suite includes `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh`,
 `snow-boot-menu-name-test.sh`, `preset-vendor-pin-test.sh`, and
-`snow-greeter-branding-test.py`. The gate also runs `cosign-format-test.py`
+`snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
+download-and-verify and USB-write blocks in `docs/installing.md` with
+simulated downloads, signature results, and disk writes. The gate also runs `cosign-format-test.py`
 and `docs-bootc-switch-test.py`. The latter requires every documented
 `bootc switch` command to be the 2nd step of an `&&` chain: a strict-policy
 Podman pull, then a switch of the same image with `--transport containers-storage`,

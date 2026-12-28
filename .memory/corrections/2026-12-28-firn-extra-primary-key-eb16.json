@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Firn install copy-block tests",
+  "correction": "Include a keyring fixture whose first primary key matches and whose second primary key must cause rejection. Check the documented disk placeholder before substituting the fixture device.",
+  "evidence": "Review of 54eef0cd: test/docs-firn-install-test.py did not distinguish matching the first fingerprint from rejecting an additional primary key. The simulated two-key case fails with first-fingerprint matching.",
+  "promoted_to": ""
+}

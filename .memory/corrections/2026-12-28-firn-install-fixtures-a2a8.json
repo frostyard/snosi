@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "docs/installing.md",
+  "correction": "Run the documented Firn commands in CI with fixtures. Failed verification must return without a checksum OK, and writing must wait for the exact disk confirmation.",
+  "evidence": "Review of b13f3227: make ci passed with the old guide restored. test/docs-firn-install-test.py fails against that guide and when the verification block loses its fail-fast guard.",
+  "promoted_to": ""
+}
