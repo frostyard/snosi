@@ -370,16 +370,7 @@ still enable a known unit that the administrator disabled. Direct preset
 targets that systemd reports as masked are skipped. It keeps history, the
 last manifest, and the removal list in `/etc/snosi/preset-reconcile/`, so
 bootc carries them forward with the enablement links during an upgrade and
-uses the older copies on rollback. Removed links are reported, not deleted; the one exception is the removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`), which stays and is not reported.
-
-The link of `systemd-pcrlock-make-policy.service` is not reported either,
-because `shared/bootc-secure/tree` masks that unit. Its policy is unused:
-disks unlock with the signed PCR 11 policy, and the secure image contract sets
-`pcrlock` to an empty value. The saved policy names PCR values that differ
-between trixie and forky, so the unit failed at every boot after a switch. The
-mask leaves a policy from an earlier image in the TPM and in
-`/var/lib/systemd/pcrlock.json`; `sudo /usr/lib/systemd/systemd-pcrlock remove-policy`
-removes both.
+uses the older copies on rollback. Removed links stay, and `snosi-etc-drift-report` reports them, except links that it skips because they have no effect, such as the removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`).
 
 Without a deployment-local snapshot, reconciliation uses the legacy
 snapshot and removal report in `/var/lib/snosi` if present, without updating
@@ -396,6 +387,15 @@ not target mappings, build output or package files. It rejects paths at or
 under the unread `usr/lib/user-tmpfiles.d` directory and rules under any
 `user-tmpfiles.d/` that name `.config/containers`. The retired rule was
 deleted, not moved: per-user policy would hide the system policy ([policy-scope plan, Phase 3](../plans/2026-10-29-container-policy-scope-plan.md#phase-3--retire-rootless-provisioning-done)).
+
+`shared/bootc-secure/tree` masks `systemd-pcrlock-make-policy.service`, and the
+drift report skips its old enablement link. The policy of that unit is unused:
+disks unlock with the signed PCR 11 policy, and the secure image contract sets
+`pcrlock` to an empty value. The saved policy can name PCR values that the other
+suite does not have, and the unit can then fail at every boot after a switch. The
+mask leaves a policy from an earlier image in the TPM and in
+`/var/lib/systemd/pcrlock.json`; `sudo /usr/lib/systemd/systemd-pcrlock remove-policy`
+removes both.
 
 `snosi-kargs` builds one MOK-signed, append-only global ESP cmdline addon for
 secure bootc installations. It is measured into PCR 12 and excluded from the
