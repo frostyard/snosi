@@ -8,14 +8,18 @@
 #
 # When it runs, always from main (the native-build environment allows only
 # main):
-#   - on every push that build-images.yml builds, on the same `build`
-#     repository dispatch, and once a day because Debian testing changes
-#     without us: all 4 products
+#   - on every push that build-images.yml builds, and once a day because
+#     Debian testing changes without us: all 4 products
 #   - on a manual dispatch: the 1 product of the `profile` input
+# It does not take the `build` repository dispatch of build-images.yml: a token
+# with only `contents: write` can send one, and a manual dispatch needs
+# `actions: write` (ADR-0050).
 #
-# This is a separate workflow so that forky never stops or delays trixie: no
-# trixie job needs a job of this file, and they share no concurrency group. A
-# forky failure is a red run of this workflow only.
+# This is a separate workflow: a forky failure is a red run of this workflow
+# only. No trixie job needs a job of this file, and they share no concurrency
+# group. They do share the organisation's limit on parallel jobs. Forky builds
+# hold at most 4 of them, 1 for each product, and a stuck build stops after 45
+# minutes; when the limit is reached, trixie can wait for one of them.
 #
 # TEST IMAGES ONLY, with no support claim. Deliberately:
 #   - published only under immutable `forky-<14 digits>` tags in the product
@@ -81,9 +85,6 @@ on:
       - ".github/workflows/risk-paths.yml"
       - ".github/workflows/test-bootc-secure.yml"
       - ".github/workflows/validate.yml"
-  repository_dispatch:
-    types:
-      - build
   schedule:
     # 10:30 UTC: clear of the nightly checks and the dependency checks.
     - cron: "30 10 * * *"
@@ -112,6 +113,16 @@ on:
 
 permissions: {}
 
+# Automatic runs take turns, and a waiting run is never replaced: GitHub
+# replaces in the order in which runs arrive, so an older commit could push out
+# a newer one. A run whose turn comes while a newer one waits selects no
+# product and ends (ADR-0050). Each dispatch has a group of its own here and
+# waits only in the group of its product below.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'automatic' }}
+  queue: max
+  cancel-in-progress: false
+
 env:
   REPO_NAME: snosi
 
@@ -123,18 +134,48 @@ jobs:
     # manual dispatch, all 4 for an automatic run. Any other value fails, so
     # nothing publishes. A source_tag without promote=true also fails, so a
     # publish run never ignores it. The inputs reach the script only through
-    # env, never by expression interpolation into the script. No checkout, no
-    # token, no secret.
+    # env, never by expression interpolation into the script. No checkout and
+    # no secret; the token only reads runs and commits.
     if: >-
       github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      actions: read
+      contents: read
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
       profile: ${{ steps.select.outputs.profile }}
     steps:
+      - name: Look for a newer waiting run
+        # Superseded: another automatic run has not finished and its commit
+        # contains this one, or it is a later run of the same commit. The order
+        # of the commits decides, not the order of arrival. An error builds: a
+        # build too many does no harm.
+        id: newer
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          superseded=false
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/forky-publish.yml/runs?branch=main&per_page=100" \
+            --jq '.workflow_runs[] | select(.event != "workflow_dispatch" and .status != "completed") | "\(.run_number) \(.head_sha)"') || runs=
+          while read -r number sha; do
+            [[ -n $sha && $number != "$GITHUB_RUN_NUMBER" ]] || continue
+            if [[ $sha == "$GITHUB_SHA" ]]; then
+              [[ $number -gt $GITHUB_RUN_NUMBER ]] || continue
+            else
+              order=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$sha" --jq .status) || continue
+              [[ $order == ahead ]] || continue
+            fi
+            superseded=true
+            echo "- Superseded by run $number at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+            break
+          done <<< "$runs"
+          echo "superseded=$superseded" >> "$GITHUB_OUTPUT"
+
       - name: Select the products
         id: select
         env:
@@ -142,6 +183,7 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           PROMOTE: ${{ inputs.promote }}
           SOURCE_TAG: ${{ inputs.source_tag }}
+          SUPERSEDED: ${{ steps.newer.outputs.superseded }}
         run: |
           set -euo pipefail
           if [[ $PROMOTE != true && -n $SOURCE_TAG ]]; then
@@ -150,6 +192,8 @@ jobs:
           fi
           if [[ $EVENT_NAME == workflow_dispatch ]]; then
             products=("$PROFILE")
+          elif [[ $SUPERSEDED == true ]]; then
+            products=()
           else
             products=(floe snow snowfield sundog)
           fi
@@ -167,26 +211,30 @@ jobs:
           done
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
-          echo "- Selected forky products: \`${products[*]}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Selected forky products: \`${products[*]:-none}\`" >> "$GITHUB_STEP_SUMMARY"
 
   forky-publish:
     needs: select
     if: >-
       github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main' &&
-      !inputs.promote
-    # 1 build at a time for each product. A newer run replaces a run that
-    # still waits, so superseded work stops before it starts. A build that has
-    # started always finishes: GitHub cannot limit a cancel to the steps
+      !inputs.promote &&
+      needs.select.outputs.matrix != '[]'
+    # 1 build at a time for each product, in turn with a dispatch. A build that
+    # has started always finishes: GitHub cannot limit a cancel to the steps
     # before the push, and a cancel after it can leave an unsigned tag
     # (ADR-0050).
     concurrency:
       group: ${{ github.workflow }}-${{ matrix.profile }}-publish
+      queue: max
       cancel-in-progress: false
     environment: native-build
     runs-on: ubuntu-latest
-    # A hung mkosi/apt otherwise burns the 6-hour default.
-    timeout-minutes: 180
+    # The 2 long steps before the push have their own limit of 45 minutes, so
+    # that a hang there ends before the push and frees the runner. On
+    # 2026-12-28 no build of forky or trixie had needed more than 32 minutes in
+    # 1 of these steps, or 61 minutes in all. This limit is for the rest.
+    timeout-minutes: 120
     permissions:
       contents: read
       packages: write
@@ -195,6 +243,8 @@ jobs:
     env:
       SNOSI_BOOTC_SECURE_SUITE: forky
     strategy:
+      # A failed product must never cancel another one between push and
+      # signature.
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.select.outputs.matrix) }}
@@ -268,6 +318,7 @@ jobs:
         uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
 
       - name: Build Image
+        timeout-minutes: 45
         run: |
           sudo TMPDIR="$TMPDIR" mkosi --release forky --profile ${{ matrix.profile }} \
             --dependency= \
@@ -311,6 +362,7 @@ jobs:
           }
 
       - name: Package image
+        timeout-minutes: 45
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           MAX_LAYERS: 128
@@ -641,6 +693,7 @@ jobs:
     # both write different tags (ADR-0041).
     concurrency:
       group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote
+      queue: max
       cancel-in-progress: false
     environment: native-build
     runs-on: ubuntu-latest

@@ -362,10 +362,11 @@ malformed name each fail.
 [ADR-0038](../adr/0038-publish-signed-forky-test-images.md) and
 [ADR-0039](../adr/0039-publish-forky-test-images-of-every-product.md): the
 required `profile` choice input with exactly the 4 products, a `select` job
-(main gate, `permissions: {}`, no action, no secret) whose fixed table equals
+(main gate, a token that only reads, no action, no secret) whose fixed table equals
 the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
-4 on an automatic run and fails on any other value (the self-test runs that
-script), no `inputs.` reference outside the select step's `env:`,
+4 on an automatic run, none when a newer automatic run waits, and fails on any
+other value (the self-test runs both scripts of the job, with recorded GitHub
+answers), no `inputs.` reference outside the select step's `env:`,
 the triggers of
 [ADR-0050](../adr/0050-publish-forky-images-automatically.md) with a push filter
 that ignores nothing `build-images.yml` builds on, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
@@ -384,10 +385,15 @@ check, the order plan summary, signature, version check and move, the move
 as its only registry write, and no `latest` in its steps. It also holds the
 `concurrency:` block of each writing job: 1 group made of the workflow, the
 product and the mode, with `cancel-in-progress: false`
-([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md)).
+([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md)),
+the group in which automatic runs take turns, `queue: max` on each of them,
+`fail-fast: false` and the time limits of the build. It holds the
+`forky-freshness` job of `nightly-compliance.yml` to its text and runs
+`check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
+second page of runs, a run that failed for 1 product, superseded runs.
 Its self-test mutates the workflow and requires each mutation to fail; the
-mutations include 1 group for the workflow, a group without the product, a group
-without the mode and `cancel-in-progress: true`. It also checks that in
+mutations include a waiting run that can be replaced, a group without the
+product, a group without the mode and `cancel-in-progress: true`. It also checks that in
 `build-images.yml` the steps from the immutable push through `latest` promotion use
 Actions' default success gate, with validation and attestation before
 promotion ([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)).

@@ -408,8 +408,9 @@ ADR-0039). With `promote=true` it builds nothing and moves only `:forky` to
 a `source_tag` digest after its signature and version checks; a lab N+1 PASS
 on that digest comes first, and a rollback is a re-point, never a GHCR
 delete (ADR-0040). Its job concurrency groups are per product and
-mode (ADR-0041), and a started build always finishes. `nightly-compliance.yml`
-fails after 3 days without a passed automatic run. The `notesd` sysext pins an attested `.deb` file;
+mode (ADR-0041), a started build always finishes, and a run ends without
+building when a newer automatic one waits. `nightly-compliance.yml` fails when
+no automatic run has published a product for 3 days. The `notesd` sysext pins an attested `.deb` file;
 `shared/download/verify-attestations.sh` checks its GitHub build-provenance
 attestation at pin time and in both suite jobs of `build.yml`
 ([ADR-0024](docs/adr/0024-verify-attestations-of-first-party-sysext-debs.md)).

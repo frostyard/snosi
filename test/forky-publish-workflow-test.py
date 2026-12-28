@@ -8,16 +8,17 @@ dispatch, or moves the moving `:forky` tag of 1 product to an already
 published forky test image. It must:
 
   0. take a required choice input `profile` with exactly the 4 products, and
-     map it in a `select` job (main gate, no permissions, no checkout, no
-     secret) to exactly 1 matrix entry on a dispatch and to all 4 on any
-     other event, from a fixed table equal to the build-images.yml
-     secure-build matrix; take a boolean `promote` (default false) and a
+     map it in a `select` job (main gate, a token that only reads, no
+     checkout, no secret) to exactly 1 matrix entry on a dispatch and to all 4
+     on any other event, from a fixed table equal to the build-images.yml
+     secure-build matrix, and to none when a newer automatic run waits; take a boolean `promote` (default false) and a
      string `source_tag` (default ""), and refuse a non-empty source_tag
      without promote in `select`; the inputs reach a script only through env,
-     never by interpolation into a run: script. The self-test also runs the
-     select script;
-  1. run only on a push to main, the `build` repository dispatch, 1 daily
-     schedule and workflow_dispatch, only from main, in the native-build
+     never by interpolation into a run: script. The self-test also runs both
+     scripts of the job;
+  1. run only on a push to main, 1 daily schedule and workflow_dispatch, never
+     on a repository dispatch, which a token without actions: write can send
+     (ADR-0050), only from main, in the native-build
      environment, with SNOSI_BOOTC_SECURE_SUITE=forky for the whole job; the
      push ignores only what build-images.yml ignores, and builds on every
      other change that build-images.yml builds on (ADR-0050);
@@ -38,16 +39,23 @@ published forky test image. It must:
      check of that digest and the :forky move, in this order; the move is the
      only registry write, and no step names latest;
   6. set 1 concurrency group on each writing job, made of the workflow, the
-     product and the mode (publish or promote), with cancel-in-progress false,
-     and none for the workflow: different products, and publish and promote,
-     run in parallel, 2 runs of the same product and mode run 1 at a time, and
-     a newer run replaces only a run that still waits (ADR-0041, ADR-0050).
+     product and the mode (publish or promote), and 1 for the workflow, made
+     of all automatic runs or of 1 dispatch. No group cancels a started job
+     (cancel-in-progress false) or replaces a waiting one (queue max): GitHub
+     replaces in the order of arrival, not of the commits (ADR-0041,
+     ADR-0050);
+  7. keep fail-fast false, so that a failed product cannot cancel another one
+     between push and signature, and stop a hung build before the push.
+
+It also holds the forky-freshness job of nightly-compliance.yml to its text and
+runs its script against recorded API answers (ADR-0050).
 
 The parse is line based on purpose, as in workflow-pins-test.py: CI python may
 not ship PyYAML. The self-test mutates the real workflow and requires each
 mutation to fail, so every check can fail.
 """
 
+import datetime
 import json
 import os
 import re
@@ -61,6 +69,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 FORKY = WORKFLOWS / "forky-publish.yml"
 BUILD_IMAGES = WORKFLOWS / "build-images.yml"
+NIGHTLY = WORKFLOWS / "nightly-compliance.yml"
+FRESHNESS = ROOT / "shared/bootc-secure/ci/check-forky-freshness.sh"
 MAKEFILE = ROOT / "Makefile"
 VALIDATE = WORKFLOWS / "validate.yml"
 COMMAND = "python3 ./test/forky-publish-workflow-test.py"
@@ -75,7 +85,7 @@ SELECT_ENV = "          PROFILE: ${{ inputs.profile }}"
 PROMOTE_ENV = "          PROMOTE: ${{ inputs.promote }}"
 SOURCE_TAG_ENV = "          SOURCE_TAG: ${{ inputs.source_tag }}"
 SOURCE_TAG_REFUSAL = "if [[ $PROMOTE != true && -n $SOURCE_TAG ]]; then"
-EVENTS = {"push", "repository_dispatch", "schedule", "workflow_dispatch"}
+EVENTS = {"push", "schedule", "workflow_dispatch"}
 PUBLISH_GATE = "github.event_name != 'pull_request'"
 PROMOTE_GATE = "github.event_name == 'workflow_dispatch'"
 # build-images.yml may ignore these and forky-publish.yml not: its own file
@@ -87,7 +97,36 @@ PUSH_ONLY_IMAGES_IGNORES = {
 }
 PUBLISH_GROUP = "      group: ${{ github.workflow }}-${{ matrix.profile }}-publish"
 PROMOTE_GROUP = "      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote"
+QUEUE = "      queue: max"
 NO_CANCEL = "      cancel-in-progress: false"
+RUN_CONCURRENCY = [
+    "  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'automatic' }}",
+    "  queue: max",
+    "  cancel-in-progress: false",
+]
+NOT_SUPERSEDED = "needs.select.outputs.matrix != '[]'"
+STRATEGY = ["      fail-fast: false", "      matrix:"]
+JOB_TIMEOUT = "    timeout-minutes: 120"
+STEP_TIMEOUT = "        timeout-minutes: 45"
+FRESHNESS_JOB = """\
+  forky-freshness:
+    name: Forky images published in the last 3 days
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@SHA
+        with:
+          persist-credentials: false
+
+      - name: Require a recent automatic publication of each product
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./shared/bootc-secure/ci/check-forky-freshness.sh
+"""
 # The only lines that may name an input, and how often each appears: the
 # select step's env, the env of the source tag step of forky-promote, and the
 # job conditions that pick forky-publish or forky-promote.
@@ -95,7 +134,7 @@ INPUT_LINES = {
     SELECT_ENV: 1,
     PROMOTE_ENV: 1,
     SOURCE_TAG_ENV: 2,
-    "      !inputs.promote": 1,
+    "      !inputs.promote &&": 1,
     "      inputs.promote": 1,
 }
 PROMOTE_STEPS = [
@@ -149,6 +188,9 @@ REGISTRY_WRITES = [
 ]
 SELECT_JSON = "'$matrix + [{profile: $profile, description: $description}]')"
 SELECT_EVENT_ENV = "          EVENT_NAME: ${{ github.event_name }}"
+SUPERSEDED_ENV = "          SUPERSEDED: ${{ steps.newer.outputs.superseded }}"
+NEWER_STEP = "Look for a newer waiting run"
+SELECT_PERMISSIONS = ["      actions: read", "      contents: read"]
 SELECT_STEP = "Select the products"
 SELECT_FALLBACK = re.compile(r"^\s+\*\) echo \"::error::[^\"]*\" >&2; exit 1 ;;$")
 TABLE_ROW = re.compile(r'^\s+([a-z0-9-]+)\) description="([^"]*)" ;;$')
@@ -295,9 +337,6 @@ def check_triggers(on: list[str], images_on: list[str]) -> list[str]:
         errors.append(f"the push trigger must ignore {missing}, as build-images.yml does")
     if ".github/workflows/forky-publish.yml" in ignored:
         errors.append("the push trigger must not ignore forky-publish.yml: a repair of it must publish")
-    dispatch = "  repository_dispatch:"
-    if [line.strip() for line in (block(on, on.index(dispatch), 2) if dispatch in on else [])] != ["types:", "- build"]:
-        errors.append("repository_dispatch must take exactly the type build, as build-images.yml")
     schedule = code(block(on, on.index("  schedule:"), 2)) if "  schedule:" in on else []
     if len(schedule) != 1 or not re.match(r'^    - cron: "\d{1,2} \d{1,2} \* \* \*"$', schedule[0]):
         errors.append(f"the schedule must be exactly 1 daily cron; found {schedule}")
@@ -306,27 +345,63 @@ def check_triggers(on: list[str], images_on: list[str]) -> list[str]:
 
 def check_concurrency(lines: list[str]) -> list[str]:
     errors: list[str] = []
-    if any(line.startswith("concurrency:") for line in lines):
-        errors.append("the workflow must have no top-level concurrency: an automatic run holds all 4 products (ADR-0050)")
+    if (found := [line for line in code(top_block(lines, "concurrency") or []) if line.strip()]) != RUN_CONCURRENCY:
+        errors.append(
+            "automatic runs must take turns and never replace each other (ADR-0050):\n"
+            f"  expected {RUN_CONCURRENCY}\n  actual   {found}"
+        )
     for name, group in ((JOB, PUBLISH_GROUP), (PROMOTE_JOB, PROMOTE_GROUP)):
         job = job_block(lines, name) or []
         found = code(block(job, job.index("    concurrency:"), 4)) if "    concurrency:" in job else []
-        if found != [group, NO_CANCEL]:
+        if found != [group, QUEUE, NO_CANCEL]:
             errors.append(
                 f"{name} must hold exactly 1 concurrency group per product and mode (ADR-0041, ADR-0050):\n"
-                f"  expected {[group, NO_CANCEL]}\n  actual   {found}"
+                f"  expected {[group, QUEUE, NO_CANCEL]}\n  actual   {found}"
             )
     return errors
 
 
-def select_script(lines: list[str]) -> str:
-    step = dict(steps(job_block(lines, SELECT_JOB) or [])).get(SELECT_STEP, [])
+def check_independence(job: list[str]) -> list[str]:
+    """A failed or hung product stops nothing else (ADR-0050)."""
+    errors: list[str] = []
+    strategy = code(block(job, job.index("    strategy:"), 4)) if "    strategy:" in job else []
+    if strategy[:2] != STRATEGY:
+        errors.append(f"{JOB} must set fail-fast: false, or 1 failed product cancels the others between push and signature")
+    if JOB_TIMEOUT not in job:
+        errors.append(f"{JOB} must set {JOB_TIMEOUT.strip()}")
+    by_name = dict(steps(job))
+    for name in ("Build Image", "Package image"):
+        if STEP_TIMEOUT not in by_name.get(name, []):
+            errors.append(f"step {name!r} must set {STEP_TIMEOUT.strip()}, so that a hang ends before the push")
+    return errors
+
+
+def check_nightly(text: str) -> list[str]:
+    lines = text.splitlines()
+    found = "\n".join(["  forky-freshness:"] + code(job_block(lines, "forky-freshness") or [])).rstrip() + "\n"
+    found = re.sub(r"@[0-9a-f]{40} # v\S+", "@SHA", found)
+    errors = []
+    if found != FRESHNESS_JOB:
+        errors.append(f"nightly-compliance.yml must hold this job:\n{FRESHNESS_JOB}  actual:\n{found}")
+    if not any(re.match(r'^    - cron: "\d{1,2} \d{1,2} \* \* \*"$', line) for line in top_block(lines, "on") or []):
+        errors.append("nightly-compliance.yml must run every day")
+    return errors
+
+
+def step_script(lines: list[str], name: str) -> str:
+    step = dict(steps(job_block(lines, SELECT_JOB) or [])).get(name, [])
     if "        run: |" not in step:
         return ""
     return "\n".join(line[10:] for line in block(step, step.index("        run: |"), 8))
 
 
-def run_select(script: str, event: str, profile: str = "", promote: str = "", source_tag: str = "") -> list[str] | None:
+def select_script(lines: list[str]) -> str:
+    return step_script(lines, SELECT_STEP)
+
+
+def run_select(
+    script: str, event: str, profile: str = "", promote: str = "", source_tag: str = "", superseded: str = "false"
+) -> list[str] | None:
     """The products that the select script puts in the matrix; None if it fails."""
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "output"
@@ -337,6 +412,7 @@ def run_select(script: str, event: str, profile: str = "", promote: str = "", so
                 **os.environ, "GITHUB_OUTPUT": str(output),
                 "GITHUB_STEP_SUMMARY": str(Path(tmp) / "summary"),
                 "EVENT_NAME": event, "PROFILE": profile, "PROMOTE": promote, "SOURCE_TAG": source_tag,
+                "SUPERSEDED": superseded,
             },
             capture_output=True, text=True, check=False,
         )
@@ -346,12 +422,127 @@ def run_select(script: str, event: str, profile: str = "", promote: str = "", so
     return [entry["profile"] for entry in json.loads(matrix[0])] if len(matrix) == 1 else []
 
 
+# `gh api URL --jq FILTER` from recorded answers; an unknown URL fails.
+GH_STUB = r"""#!/bin/bash
+args=("$@")
+[[ ${args[1]} != --paginate ]] || args=("${args[0]}" "${args[@]:2}")
+[[ ${#args[@]} -eq 4 && ${args[0]} == api && ${args[2]} == --jq ]] || { echo "gh stub: $*" >&2; exit 64; }
+url=${args[1]#repos/frostyard/snosi/}
+jq -r --arg url "${url#actions/}" "if has(\$url) then .[\$url] else error(\"HTTP 500 \" + \$url) end | ${args[3]}" "$GH_ANSWERS"
+"""
+
+
+def run_with_gh(script: str, answers: dict, env: dict | None = None) -> tuple[int, str]:
+    """Run a bash script with recorded GitHub answers: status and all output."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "gh").write_text(GH_STUB)
+        (root / "gh").chmod(0o755)
+        (root / "answers").write_text(json.dumps(answers))
+        for name in ("output", "summary"):
+            (root / name).touch()
+        result = subprocess.run(
+            ["bash", "-c", script],
+            env={
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GH_ANSWERS": str(root / "answers"),
+                "GITHUB_OUTPUT": str(root / "output"),
+                "GITHUB_STEP_SUMMARY": str(root / "summary"), "GITHUB_REPOSITORY": "frostyard/snosi", **(env or {}),
+            },
+            capture_output=True, text=True, check=False,
+        )
+        text = result.stdout + result.stderr + (root / "output").read_text() + (root / "summary").read_text()
+        return result.returncode, text
+
+
+RUNS_URL = "workflows/forky-publish.yml/runs?branch=main&per_page=100"
+
+
+def newer_errors(script: str) -> list[str]:
+    """The step that finds a newer waiting run, for run 10 of commit `mine`."""
+    def run(number: int, sha: str, status: str = "pending", event: str = "push") -> dict:
+        return {"run_number": number, "head_sha": sha, "status": status, "event": event}
+
+    me = run(10, "mine", "in_progress")
+    order = {"compare/mine...newer": {"status": "ahead"}, "compare/mine...older": {"status": "behind"}}
+    cases = [
+        ("no other run", [me], False),
+        ("a newer commit waits", [run(11, "newer"), me], True),
+        ("a newer commit with an earlier run number waits", [me, run(9, "newer")], True),
+        ("an older commit arrives later", [run(11, "older"), me], False),
+        ("an older commit, then a newer one", [run(12, "older"), run(11, "newer"), me], True),
+        ("the newer run has finished", [run(11, "newer", "completed"), me], False),
+        ("the newer run is a dispatch of 1 product", [run(11, "newer", event="workflow_dispatch"), me], False),
+        ("the daily run of the same commit waits", [run(11, "mine", event="schedule"), me], True),
+        ("an earlier run of the same commit", [me, run(9, "mine")], False),
+        ("the order is unknown", [run(11, "unknown"), me], False),
+        ("the runs cannot be read", None, False),
+    ]
+    errors = []
+    for name, runs, expected in cases:
+        answers = dict(order) if runs is None else {**order, RUNS_URL: {"workflow_runs": runs}}
+        status, text = run_with_gh(script, answers, {"GITHUB_SHA": "mine", "GITHUB_RUN_NUMBER": "10"})
+        if status != 0 or f"superseded={str(expected).lower()}\n" not in text:
+            errors.append(f"{NEWER_STEP}: {name}: must give superseded={expected}; status {status}: {text}")
+    return errors
+
+
+def freshness_errors(script: str) -> list[str]:
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    def ago(**delta: int) -> str:
+        return (now - datetime.timedelta(**delta)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def page(number: int) -> str:
+        return f"workflows/forky-publish.yml/runs?per_page=100&page={number}"
+
+    answers: dict = {}
+
+    def run(ident: int, products: list[str], done: str, created: str = "", event: str = "push", branch: str = "main",
+            conclusion: str = "success", updated: str = "") -> dict:
+        jobs = [{"name": "select", "conclusion": "success", "completed_at": done}]
+        jobs += [{"name": f"{JOB} ({p}, Some Image)", "conclusion": conclusion, "completed_at": done} for p in products]
+        jobs += [{"name": PROMOTE_JOB, "conclusion": "skipped", "completed_at": done}]
+        answers[f"runs/{ident}/jobs?filter=all&per_page=100"] = {"jobs": jobs}
+        return {"id": ident, "event": event, "head_branch": branch, "created_at": created or done, "updated_at": updated or done}
+
+    hour, old = ago(hours=1), ago(days=4)
+    cases = [
+        ("1 run published all 4", [[run(1, PRODUCTS, hour)]], []),
+        ("a rerun of an old run published today", [[run(2, PRODUCTS, hour, created=ago(days=20))]], []),
+        ("the publication is on the second page", [
+            [run(n, [], hour) for n in range(100, 110)], [run(3, PRODUCTS, ago(days=2))]], []),
+        ("a run that failed for 1 product and a later one of it", [
+            [run(4, ["sundog"], hour), run(5, ["floe", "snow", "snowfield"], ago(hours=9))]], []),
+        ("1 product is missing", [[run(6, ["floe", "snow", "snowfield"], hour)], []], ["sundog"]),
+        ("only failed jobs", [[run(7, PRODUCTS, hour, conclusion="failure")], []], PRODUCTS),
+        ("only superseded runs", [[run(8, [], hour)], []], PRODUCTS),
+        ("only a dispatch", [[run(9, PRODUCTS, hour, event="workflow_dispatch")], []], PRODUCTS),
+        ("another branch", [[run(10, PRODUCTS, hour, branch="test")], []], PRODUCTS),
+        ("published 4 days ago", [[run(11, PRODUCTS, old)], []], PRODUCTS),
+        ("published 4 days ago in a run that changed today", [[run(12, PRODUCTS, old, updated=hour)], []], PRODUCTS),
+        ("no run at all", [[]], PRODUCTS),
+        ("the search ends at runs that nobody can rerun", [[run(13, PRODUCTS, ago(days=40))]], PRODUCTS),
+    ]
+    errors = []
+    for name, pages, missing in cases:
+        served = {**answers, **{page(n): {"workflow_runs": runs} for n, runs in enumerate(pages, 1)}}
+        status, text = run_with_gh(script, served)
+        found = [p for p in PRODUCTS if f"has published forky {p} since" in text]
+        if found != missing or (status != 0) != bool(missing) or "HTTP 500" in text:
+            errors.append(f"{FRESHNESS.name}: {name}: must report {missing}; status {status}: {text}")
+    status, text = run_with_gh(script, {})
+    if status == 0 or "HTTP 500" not in text:
+        errors.append(f"{FRESHNESS.name}: an API error must fail; status {status}: {text}")
+    return errors
+
+
 def select_run_errors(script: str) -> list[str]:
     tag = "forky-20260101000000"
     cases = [
         (("push",), PRODUCTS),
         (("schedule",), PRODUCTS),
-        (("repository_dispatch",), PRODUCTS),
+        (("push", "", "", "", "true"), []),
+        (("schedule", "", "", "", "true"), []),
         *((("workflow_dispatch", product, "false"), [product]) for product in PRODUCTS),
         (("workflow_dispatch", "snow", "true", tag), ["snow"]),
         (("workflow_dispatch", "snow", "false", tag), None),
@@ -426,8 +617,11 @@ def check_select(lines: list[str], on: list[str], images_job: list[str] | None) 
     if select is None:
         return errors + [f"workflow has no {SELECT_JOB} job"]
     errors += gate_errors(select, SELECT_JOB, PUBLISH_GATE)
-    if "    permissions: {}" not in select:
-        errors.append(f"{SELECT_JOB} job must set permissions: {{}}")
+    permissions = block(select, select.index("    permissions:"), 4) if "    permissions:" in select else []
+    if permissions != SELECT_PERMISSIONS:
+        errors.append(f"{SELECT_JOB} job permissions must be exactly {SELECT_PERMISSIONS}; found {permissions}")
+    if (names := [name for name, _ in steps(select)]) != [NEWER_STEP, SELECT_STEP]:
+        errors.append(f"{SELECT_JOB} steps must be exactly {[NEWER_STEP, SELECT_STEP]}; found {names}")
     if "environment:" in "\n".join(select):
         errors.append(f"{SELECT_JOB} job must not use an environment")
     select_code = code(select)
@@ -463,7 +657,7 @@ def check_select(lines: list[str], on: list[str], images_job: list[str] | None) 
     for line, count in INPUT_LINES.items():
         if sum(entry == line for entry in code(lines)) != count:
             errors.append(f"the line {line.strip()!r} must appear exactly {count} time(s)")
-    for line in (SELECT_EVENT_ENV, SELECT_ENV, PROMOTE_ENV, SOURCE_TAG_ENV):
+    for line in (SELECT_EVENT_ENV, SELECT_ENV, PROMOTE_ENV, SOURCE_TAG_ENV, SUPERSEDED_ENV):
         if sum(entry == line for entry in select_code) != 1:
             errors.append(f"the {SELECT_JOB} step must take the value once through env: {line.strip()}")
     return errors
@@ -643,7 +837,7 @@ def check(forky_text: str, images_text: str) -> list[str]:
     if "permissions: {}" not in lines:
         errors.append("top-level permissions must be {}")
 
-    # 6. The concurrency groups: 1 per product and per mode, no cancel.
+    # 6. The concurrency groups: no cancel, and nothing replaced in a queue.
     errors += check_concurrency(lines)
 
     jobs = top_block(lines, "jobs") or []
@@ -658,6 +852,9 @@ def check(forky_text: str, images_text: str) -> list[str]:
     errors += gate_errors(job, JOB, PUBLISH_GATE)
     if "!inputs.promote" not in condition_terms(job):
         errors.append(f"{JOB} job if must require !inputs.promote, so promote=true builds nothing")
+    if NOT_SUPERSEDED not in condition_terms(job):
+        errors.append(f"{JOB} job if must require {NOT_SUPERSEDED}, so a superseded run builds nothing")
+    errors += check_independence(job)
     errors += check_promote(lines, job)
     if "    needs: select" not in job:
         errors.append(f"{JOB} job must declare needs: select")
@@ -870,7 +1067,8 @@ def self_test(forky_text: str, images_text: str) -> int:
         "docs not ignored": sub('      - "docs/**"\n', ""),
         "no daily run": sub('    - cron: "30 10 * * *"\n', ""),
         "a weekly run": sub('"30 10 * * *"', '"30 10 * * 1"'),
-        "no build dispatch": sub("  repository_dispatch:\n    types:\n      - build\n", ""),
+        "a repository dispatch": sub("  schedule:\n", "  repository_dispatch:\n    types:\n      - build\n  schedule:\n"),
+        "a workflow_run trigger": sub("  schedule:\n", "  workflow_run:\n    workflows: [Build Image Variants]\n  schedule:\n"),
         "main gate removed": sub("github.ref == 'refs/heads/main'", "true", 2),
         "publish job main gate removed": lambda t: _replace_nth(t, "github.ref == 'refs/heads/main'", "true", 2),
         "select job main gate removed": lambda t: _replace_nth(t, "github.ref == 'refs/heads/main'", "true", 1),
@@ -886,7 +1084,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         "fallback accepts any value": sub("exit 1 ;;\n            esac", "description=x ;;\n            esac"),
         "an extra matrix entry": sub(SELECT_JSON, "'$matrix + [{profile: \"floe\"}, {profile: $profile, description: $description}]')"),
         "static matrix entry": sub(MATRIX_INCLUDE + "\n", "        include:\n          - profile: floe\n            description: \"Floe Linux Server Image\"\n"),
-        "select job with a token": sub("    permissions: {}\n    outputs:", "    permissions:\n      contents: read\n    outputs:"),
+        "select job with a token that writes": sub("      actions: read\n      contents: read\n    outputs:", "      actions: write\n      contents: read\n    outputs:"),
         "select job with a checkout": lambda t: sub(
             f"      - name: {SELECT_STEP}\n",
             f"      - name: Checkout\n        {_pin_line(t, 'actions/checkout')}\n      - name: {SELECT_STEP}\n",
@@ -914,9 +1112,20 @@ def self_test(forky_text: str, images_text: str) -> int:
         "verify of version": sub(f"          VERSION_TAG: {TAG}", f"          VERSION_TAG: {VERSION}"),
         "summary step removed": sub(f"      - name: {SUMMARY_STEP}\n", "      - name: Something else\n"),
         # ADR-0041, ADR-0050: 1 concurrency group per product and per mode.
-        "1 concurrency group for the workflow": sub(
-            "permissions: {}\n\nenv:", "permissions: {}\n\nconcurrency: forky\n\nenv:"
-        ),
+        "automatic runs that do not take turns": sub(" || 'automatic' }}", " || github.sha }}"),
+        "dispatches that wait for automatic runs": sub(RUN_CONCURRENCY[0], "  group: ${{ github.workflow }}"),
+        "a waiting run can be replaced": sub("  queue: max\n", ""),
+        "a waiting publish job can be replaced": lambda t: _replace_nth(t, QUEUE + "\n", "", 1),
+        "a waiting promote job can be replaced": sub_last(QUEUE + "\n", ""),
+        "automatic runs that cancel each other": sub("  cancel-in-progress: false\n", "  cancel-in-progress: true\n"),
+        "a superseded run builds": sub(" &&\n      " + NOT_SUPERSEDED, ""),
+        "a superseded run is not looked for": sub(SUPERSEDED_ENV + "\n", ""),
+        # ADR-0050: a failed or hung product stops nothing else.
+        "fail-fast left out": sub("      fail-fast: false\n", ""),
+        "fail-fast true": sub("      fail-fast: false\n", "      fail-fast: true\n"),
+        "a build that can hang": sub(STEP_TIMEOUT + "\n", ""),
+        "a packaging step that can hang": sub_last(STEP_TIMEOUT + "\n", ""),
+        "a job without its limit": sub(JOB_TIMEOUT + "\n", ""),
         "publish group without the product": sub(PUBLISH_GROUP, "      group: ${{ github.workflow }}-publish"),
         "publish group without the mode": sub(
             PUBLISH_GROUP, "      group: ${{ github.workflow }}-${{ matrix.profile }}"
@@ -926,7 +1135,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         ),
         "publish that cancels in progress": sub(NO_CANCEL, "      cancel-in-progress: true"),
         "promote that cancels in progress": sub_last(NO_CANCEL, "      cancel-in-progress: true"),
-        "publish job without concurrency": sub(f"    concurrency:\n{PUBLISH_GROUP}\n{NO_CANCEL}\n", ""),
+        "publish job without concurrency": sub(f"    concurrency:\n{PUBLISH_GROUP}\n{QUEUE}\n{NO_CANCEL}\n", ""),
         "step renamed": sub("      - name: Sign SBOM\n", "      - name: Sign the SBOM\n"),
         "credential compare dropped": sub(
             "          cmp -s /var/tmp/bootc-secure-credentials/mok.crt shared/native-ab/keys/mok-2026.crt || {",
@@ -949,7 +1158,7 @@ def self_test(forky_text: str, images_text: str) -> int:
             '(ADR-0040)" >&2\n            exit 1\n          fi\n          if [[ $EVENT_NAME',
             '(ADR-0040)" >&2\n          fi\n          if [[ $EVENT_NAME',
         ),
-        "publish job runs on promote": sub("&&\n      !inputs.promote\n", "\n"),
+        "publish job runs on promote": sub("&&\n      !inputs.promote &&\n", "&&\n"),
         "promote job runs without promote": sub("&&\n      inputs.promote\n", "&&\n      true\n"),
         "promote job main gate removed": lambda t: _replace_nth(t, "github.ref == 'refs/heads/main'", "true", 3),
         "promote job without needs": lambda t: _replace_nth(t, "    needs: select\n", "", 2),
@@ -1014,10 +1223,52 @@ def self_test(forky_text: str, images_text: str) -> int:
         "automatic runs miss a product": ("products=(floe snow snowfield sundog)", "products=(floe snow snowfield)"),
         "a dispatch publishes everything": ('products=("$PROFILE")', "products=(floe snow snowfield sundog)"),
         "select keeps only the last product": ("'$matrix + [", "'["),
+        "a superseded run selects products": ("$SUPERSEDED == true", "$SUPERSEDED == never"),
     }
-    for name, (old, new) in script_cases.items():
-        if script.count(old) != 1 or not select_run_errors(script.replace(old, new)):
-            print(f"{PREFIX} FAIL self-test select mutation passed: {name}", file=sys.stderr)
+    newer = step_script(forky_text.splitlines(), NEWER_STEP)
+    newer_cases = {
+        "the later arrival wins": ("[[ $order == ahead ]]", "[[ -n $order ]]"),
+        "a finished run supersedes": (' and .status != "completed"', ""),
+        "a dispatch supersedes": ('.event != "workflow_dispatch" and ', ""),
+        "2 runs of 1 commit supersede each other": ("[[ $number -gt $GITHUB_RUN_NUMBER ]]", "true"),
+        "an API error stops the run": (") || runs=", ")"),
+    }
+    freshness = FRESHNESS.read_text()
+    freshness_cases = {
+        "reads only the first page": ("page++)); do", "page=99)); do"),
+        "goes by the creation time": ("! $updated < $since", "! $created < $since"),
+        "goes by the time of the run, not of the job": (" && ! $completed < $since", ""),
+        "counts a failed job": ('select(.conclusion == "success") | ', ""),
+        "counts a dispatch": ("$event != workflow_dispatch && ", ""),
+        "counts another branch": ("$branch == main && ", ""),
+        "never fails": ("        rc=1\n", ""),
+        "reads runs that nobody can rerun": ("    [[ ! $last < $oldest ]] || break\n", ""),
+    }
+    for text, checker, mutations in (
+        (script, select_run_errors, script_cases),
+        (newer, newer_errors, newer_cases),
+        (freshness, freshness_errors, freshness_cases),
+    ):
+        if checker is not select_run_errors:
+            for error in checker(text):
+                print(f"{PREFIX} FAIL {error}", file=sys.stderr)
+                failures += 1
+        for name, (old, new) in mutations.items():
+            if text.count(old) != 1 or not checker(text.replace(old, new)):
+                print(f"{PREFIX} FAIL self-test script mutation passed: {name}", file=sys.stderr)
+                failures += 1
+    # The notice itself: nightly-compliance.yml must run the script.
+    nightly = NIGHTLY.read_text()
+    start, end = _job_span(nightly, "forky-freshness")
+    nightly_cases = {
+        "the notice removed": nightly[:start] + nightly[end:],
+        "the notice does not run the script": nightly.replace("run: ./shared/bootc-secure/ci/check-forky-freshness.sh", "run: true"),
+        "the notice cannot fail": nightly.replace("  forky-freshness:\n", "  forky-freshness:\n    continue-on-error: true\n"),
+        "the notice is not daily": re.sub(r'cron: "(.*) \*"', r'cron: "\1 1"', nightly),
+    }
+    for name, text in nightly_cases.items():
+        if not check_nightly(text):
+            print(f"{PREFIX} FAIL self-test nightly mutation passed: {name}", file=sys.stderr)
             failures += 1
     # A new input that build-images.yml stops ignoring must fail here too, and
     # so must a path it starts to ignore.
@@ -1082,13 +1333,14 @@ def self_test(forky_text: str, images_text: str) -> int:
         elif not check(_mutate_promote_cosign_release(alt_forky), alt_images):
             print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an alternate pin", file=sys.stderr)
             failures += 1
-    return len(cases) + len(script_cases) + len(gate_cases) + 7 if failures == 0 else -failures
+    extra = (script_cases, newer_cases, freshness_cases, nightly_cases, gate_cases)
+    return len(cases) + sum(map(len, extra)) + 7 if failures == 0 else -failures
 
 
 def main() -> int:
     forky_text = FORKY.read_text()
     images_text = BUILD_IMAGES.read_text()
-    errors = check(forky_text, images_text)
+    errors = check(forky_text, images_text) + check_nightly(NIGHTLY.read_text())
     if f"\t{COMMAND}" not in MAKEFILE.read_text():
         errors.append(f"Makefile verify must run {COMMAND}")
     if f"run: {COMMAND}" not in VALIDATE.read_text():
