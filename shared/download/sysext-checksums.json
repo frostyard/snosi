@@ -55,14 +55,14 @@
     "version": "2026.52.0"
   },
   "openbot": {
-    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.96.5/OpenBot-0.96.5-x86_64.AppImage",
-    "sha256": "c2818897d3953b3f64c77fbf917a037ed7ffec1730367c530d093fbf6a5e5a9d",
-    "version": "0.96.5"
+    "url": "https://github.com/nightly-labs/openbot/releases/download/v0.96.9/OpenBot-0.96.9-x86_64.AppImage",
+    "sha256": "e3d97a2d3cef79a6b73ebbac0f8485f74265279ebaee59229bd0c93e069fde61",
+    "version": "0.96.9"
   },
   "paseo": {
-    "url": "https://github.com/getpaseo/paseo/releases/download/v0.22.4/Paseo-0.22.4-amd64.deb",
-    "sha256": "a1e5c3cf3b61016972f3cb2a5ce069d389ce8221ef200bf184ff50d7218f5c75",
-    "version": "0.22.4"
+    "url": "https://github.com/getpaseo/paseo/releases/download/v0.23.0/Paseo-0.23.0-amd64.deb",
+    "sha256": "25f0c8c3578651f2e934258a8907955d11ecf251407aca53d1e1bced8f3f2d95",
+    "version": "0.23.0"
   },
   "notesd": {
     "url": "https://github.com/frostyard/frostnotes/releases/download/v0.10.0/frostyard-notesd_0.10.0_amd64.deb",
