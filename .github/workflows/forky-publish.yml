@@ -1,7 +1,8 @@
 # Publish signed forky TEST images of Floe, Snow, Snowfield and Sundog
-# (ADR-0038, ADR-0039), automatically since ADR-0050, or move the moving
-# `:forky` tag of 1 product to an already published forky test image
-# (ADR-0040).
+# (ADR-0038, ADR-0039) automatically (ADR-0050) and move the `:forky` tag of
+# each product to the new image when it has passed the checks that move
+# trixie's latest, unless main has moved on or the tag is held (ADR-0051). Or, by dispatch, move `:forky` of 1 product back
+# to an already published forky test image (ADR-0040).
 #
 # The Debian release is a build input (ADR-0037): `mkosi --release forky`
 # builds each product composition on Debian testing.
@@ -22,9 +23,8 @@
 # builds at most 2 products at a time, and a stuck build stops after 45 minutes.
 #
 # TEST IMAGES ONLY, with no support claim. Deliberately:
-#   - published only under immutable `forky-<14 digits>` tags in the product
-#     repository; `latest` and every trixie tag are never touched, and a
-#     publish run does not move `:forky`
+#   - published only under immutable `forky-<14 digits>` tags and `:forky` in
+#     the product repository; `latest` and every trixie tag are never touched
 #   - no R2 manifests, no release
 #   - SNOSI_BOOTC_SECURE_SUITE=forky selects the forky secure contract; the
 #     helper scripts refuse a forky promote to latest and a tag of the wrong
@@ -34,15 +34,20 @@
 # job alone runs. It resolves `source_tag` (an existing `forky-<14 digits>`
 # tag) to its digest, records the plan, verifies the Cosign signature and the
 # image version of that digest, and only then moves `:forky` to it with
-# promote-forky-image.sh. That move is its only registry write. The workflow
-# checks signature and identity only: the lab proof that ADR-0040 requires
-# before a promotion is the dispatcher's duty.
+# promote-forky-image.sh. That move is its only registry write. This is the way
+# back to an earlier image. The next publish run moves `:forky` forward again,
+# so set the variable FORKY_HOLD of the native-build environment first: while it
+# has a value, publish runs build and publish but do not move `:forky`
+# (ADR-0051).
 #
 # The steps of forky-publish are those of build-images.yml secure-build, in
 # the same order, with the same signing key, signature policy, SBOM and
-# provenance, minus the latest promotion, the R2 manifests and the release tag
-# record. test/forky-publish-workflow-test.py holds the two step lists
-# together and holds forky-promote to ADR-0040.
+# provenance, with the move of `:forky` in the place of the latest promotion,
+# and minus the R2 manifests and the release tag record. 3 steps are added: 2
+# read the head of main, before the push and before the move, and 1 records a
+# hold.
+# test/forky-publish-workflow-test.py holds the two step lists together and
+# holds forky-promote to ADR-0040.
 name: Publish forky test images (no latest)
 
 on:
@@ -91,7 +96,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "Product (1 per dispatch; automatic runs publish all 4). Different products, and publish vs promote, run in parallel; 2 runs of the same product and mode run 1 at a time"
+        description: "Product (1 per dispatch; automatic runs publish all 4). Different products run in parallel; 2 runs of the same product run 1 at a time"
         required: true
         type: choice
         default: floe
@@ -210,8 +215,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       !inputs.promote &&
       needs.select.outputs.matrix != '[]'
-    # 1 build at a time for each product, in turn with a dispatch. A build that
-    # has started always finishes: GitHub cannot limit a cancel to the steps
+    # 1 writer of `:forky` at a time for each product: automatic runs,
+    # dispatches and forky-promote take turns (ADR-0051). No job
+    # here cancels a started one: GitHub cannot limit a cancel to the steps
     # before the push, and a cancel after it can leave an unsigned tag
     # (ADR-0050).
     concurrency:
@@ -669,9 +675,8 @@ jobs:
         # every downstream verifier (the lab's bootc switch above all) actually
         # sees. This step re-runs the pinned-cosign key verification against the
         # attested digest so a future bump that reintroduces the breakage fails
-        # THIS job. The forky-<version> tag is already pushed by this point; a
-        # failure here is a loud after-the-fact alarm. This job moves no mutable
-        # tag; only the forky-promote job moves :forky.
+        # THIS job, before :forky moves. The forky-<version> tag is already
+        # pushed by this point.
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -680,6 +685,43 @@ jobs:
           # --new-bundle-format=false: else Cosign 3 refuses a digest that has a certificate-signed provenance referrer.
           cosign verify --new-bundle-format=false --key cosign.pub "$IMAGE@$DIGEST"
 
+      - name: Read the head of main before the move of forky
+        # The rule of ADR-0050 again, now for the tag: an older commit stays
+        # published, but does not move :forky. The hold comes first, so a held
+        # run needs no answer from GitHub (ADR-0051).
+        id: before_move
+        if: vars.FORKY_HOLD == '' && steps.head.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
+          current=false
+          [[ $head != "$GITHUB_SHA" ]] || current=true
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Promote validated digest to forky
+        # In the place of secure-build's latest promotion, after the same
+        # checks (ADR-0051). forky-promote shares the concurrency group.
+        if: steps.before_move.outputs.current == 'true'
+        id: move
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          AUTH_FILE="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+          ./shared/bootc-secure/ci/promote-forky-image.sh \
+            "$IMAGE" "$DIGEST" "$AUTH_FILE"
+
+      - name: Keep the forky tag, held by FORKY_HOLD
+        # Any value of FORKY_HOLD keeps :forky where it is, for a move back with
+        # promote=true. check-forky-freshness.sh reads this step.
+        if: vars.FORKY_HOLD != '' && steps.head.outputs.current == 'true'
+        id: held
+        run: echo "::notice::the forky tag did not move, held by FORKY_HOLD"
+
       - name: cleanup build output
         run: |
           sudo -E mkosi clean
@@ -687,6 +729,8 @@ jobs:
       - name: Record the forky test image
         env:
           CURRENT: ${{ steps.head.outputs.current }}
+          HELD: ${{ steps.held.outcome }}
+          MOVED: ${{ steps.move.outcome }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           TAG: ${{ steps.version.outputs.tag }}
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -700,27 +744,36 @@ jobs:
             fi
             echo "- Tag: \`$IMAGE:$TAG\` (immutable; latest did not move)"
             echo "- Digest: \`$IMAGE@$DIGEST\`"
+            if [[ $MOVED == success ]]; then
+              echo "- Moved \`$IMAGE:forky\` to this digest (ADR-0051)"
+            elif [[ $HELD == success ]]; then
+              echo "- \`$IMAGE:forky\` did not move: held by FORKY_HOLD (ADR-0051)"
+            else
+              echo "- \`$IMAGE:forky\` did not move: main moved on after the push (ADR-0051)"
+            fi
             echo "- Lab switch: \`bootc switch $IMAGE:$TAG\`"
-            echo '- An immutable tag never updates: this is no update stream (ADR-0038).'
           } >> "$GITHUB_STEP_SUMMARY"
 
   forky-promote:
+    # check-forky-freshness.sh reads this name.
+    name: forky-promote (${{ needs.select.outputs.profile }})
     # Moves the moving `:forky` tag of the selected product to the digest of
     # an existing `forky-<14 digits>` tag (ADR-0040). It builds nothing and
     # signs nothing: no id-token, no attestations, no signing secret. Every
     # check runs before the move, and the move is the only registry write, so
-    # a failed check leaves `:forky` unchanged. It never names the trixie
+    # a failed check before it leaves `:forky` unchanged. It never names the trixie
     # moving tag.
     needs: select
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       inputs.promote
-    # Its own group: a promote never waits for a build of its product, and
-    # both write different tags (ADR-0041). The promotions of a product already
-    # take turns as whole runs, see the top of this file.
+    # The group of forky-publish: both write :forky. A move back waits for a
+    # started build of its product, and a job that starts after it reads
+    # FORKY_HOLD again (ADR-0051). The promotions of a product already take
+    # turns as whole runs, see the top of this file.
     concurrency:
-      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote
+      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-publish
       queue: max
       cancel-in-progress: false
     environment: native-build
@@ -829,7 +882,9 @@ jobs:
             "docker://$IMAGE@$DIGEST" "$VERSION" "$AUTH_FILE"
 
       - name: Move the forky tag to the verified digest
-        # The only registry write of this job.
+        # The only registry write of this job. It is skipped when :forky already
+        # has this digest, because check-forky-freshness.sh counts the step as a move.
+        if: steps.resolve.outputs.previous != steps.resolve.outputs.digest
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ needs.select.outputs.profile }}
           DIGEST: ${{ steps.resolve.outputs.digest }}
@@ -846,6 +901,10 @@ jobs:
         run: |
           {
             echo
-            echo "- Moved \`$IMAGE:forky\`: \`$PREVIOUS\` -> \`$DIGEST\`"
+            if [[ $PREVIOUS == "$DIGEST" ]]; then
+              echo "- \`$IMAGE:forky\` did not move: it already has \`$DIGEST\`"
+            else
+              echo "- Moved \`$IMAGE:forky\`: \`$PREVIOUS\` -> \`$DIGEST\`"
+            fi
             echo '- Re-point: dispatch again with promote=true and a retained known-good forky-<ts> source_tag (ADR-0040).'
           } >> "$GITHUB_STEP_SUMMARY"

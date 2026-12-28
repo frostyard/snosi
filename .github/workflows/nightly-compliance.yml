@@ -44,9 +44,9 @@ jobs:
         run: python3 ./test/workflow-pins-test.py
 
   forky-freshness:
-    # Fails when an automatic forky-publish.yml run has not published each of
-    # the 4 products in the last 3 days (ADR-0050).
-    name: Forky images published in the last 3 days
+    # Fails when :forky of 1 of the 4 products has not moved in the last 3
+    # days, and says so when FORKY_HOLD held it (ADR-0051).
+    name: The forky tag moved in the last 3 days
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -58,7 +58,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Require a recent automatic publication of each product
+      - name: Require a recent move of the forky tag of each product
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./shared/bootc-secure/ci/check-forky-freshness.sh

@@ -365,15 +365,13 @@ with `_14_` on forky and `_13_` on trixie. `sunshine` and `himmelblau`
 (Microsoft Entra ID login) are built only on trixie, so on forky these features
 have no image. Do not switch a machine that needs `himmelblau` to log in.
 
-New forky images are published under `forky-<timestamp>` tags
-([ADR-0050](adr/0050-publish-forky-images-automatically.md)). Do not follow
-those tags: the publication does not boot the image, and a tag
-always names the same one. The `:forky` tag moves only when a maintainer moves it
-to an image whose signature and version were checked
-([ADR-0040](adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)). If a
-bad image is ever published under it, the tag is moved back to an earlier
-image, but that does not repair a machine that already staged or booted the bad
-image: use the rollback below on that machine.
+The publication of a new forky image moves the `:forky` tag to it when the checks
+that a trixie image must pass have passed, unless main has moved on or the tag is
+held ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). These checks do
+not boot the image, so an image can pass them and still fail on your machine. Do
+not follow a `forky-<timestamp>` tag: it always names the same image. A maintainer
+can move `:forky` back to an earlier image. That does not repair a machine that
+already staged or booted a bad image: use the rollback below on that machine.
 
 To go back to the deployment you switched from, before you make other changes:
 

@@ -289,8 +289,9 @@ producer/consumer boundaries are mapped in
 `.github/workflows/build.yml` publishes sysexts. `build-images.yml` builds
 four OCI profiles and signs immutable digest references before promoting
 `latest`. `forky-publish.yml` publishes signed images of the same products on
-Debian testing (forky) as an opt-in preview (ADR-0050).
-`build-installer-iso.yml` builds Firn and publishes a signed index at `isos/native/v1/`. Its public key and publication scripts remain under
+Debian testing (forky) as an opt-in preview and moves `:forky` (ADR-0050,
+ADR-0051). `build-installer-iso.yml` builds Firn and publishes a signed index
+at `isos/native/v1/`. Its public key and publication scripts remain under
 `shared/native-ab/keys/` and `shared/native-ab/publish/`; the stable URL is
 derived by `workers/native-installer-redirect/`. After the index and the
 redirect verify, the promote job prunes installer ISOs outside the keep

@@ -384,7 +384,10 @@ that ignores no path that starts `build-images.yml`, main only in `native-build`
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
-`build-images.yml` `secure-build` minus the omitted steps; a shared step outside
+`build-images.yml` `secure-build` minus the omitted steps, with the check
+of the head of main, the move of `:forky` and the trace of a hold in the place
+of the move of `latest`, held to their exact text and to the default success
+gate of the checks before them ([ADR-0051](../adr/0051-move-the-forky-tag-automatically.md)); a shared step outside
 the test's short list of forky-specific steps must be byte-identical, apart from
 the condition on the head of main. For
 [ADR-0040](../adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)
@@ -395,21 +398,25 @@ only, its `contents: read` and `packages: write` permissions (no `id-token`,
 no `attestations`), inputs only through `env:`, the `^forky-[0-9]{14}$`
 check, the order plan summary, signature, version check and move, the move
 as its only registry write, and no `latest` in its steps. It also holds the
-`concurrency:` block of each writing job: 1 group made of the workflow, the
-product and the mode, with `cancel-in-progress: false`
-([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md)),
+`concurrency:` block of each writing job: 1 group made of the workflow and the
+product, the same for publish and promote, with `cancel-in-progress: false`
+([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md),
+ADR-0051),
 the groups in which automatic runs, and promotions of 1 product, take turns,
 `queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
-limits of the build. The step that reads the head of main must come directly
-before the push with its exact text and no condition, and every step from the
-push to the last signature check must have the condition that the commit
-is the head; the self-test runs that script and the run summary. It holds the
+limits of the build. The 2 steps that read the head of main must come directly
+before the push and before the move with their exact text, and every step from
+the push to the last signature check must have the condition that the commit is
+the head; the self-test runs that script. It holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
-second page of runs, a run that failed for 1 product, runs in which main moved on.
+second page of runs, a run that failed for 1 product, runs in which main moved
+on, a move back today, a dispatch that moved nothing, a promotion from
+before ADR-0051, a hold. The scripts that
+write the run summaries run for each reason why `:forky` stays.
 Its self-test mutates the workflow and requires each mutation to fail; the
 mutations include a waiting run that can be replaced, a group without the
-product, a group without the mode and `cancel-in-progress: true`. It also checks that in
+product, separate groups for publish and promote, a move without the check of the head of main and `cancel-in-progress: true`. It also checks that in
 `build-images.yml` the steps from the immutable push through `latest` promotion use
 Actions' default success gate, with validation and attestation before
 promotion ([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)).
