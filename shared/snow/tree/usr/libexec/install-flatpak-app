@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+app_id=$1
+app_name=$2
+shift 2
+
+if ! flatpak list --system --columns=application | grep -Fx "$app_id" >/dev/null; then
+    # The pipe stays open until Flatpak exits. EOF closes the progress dialog;
+    # the install result does not depend on whether the dialog could be shown.
+    if ! {
+        status=0
+        flatpak install --system -y "$app_id" >&2 || status=$?
+        exit "$status"
+    } | { zenity --progress --pulsate --no-cancel --auto-close --text="Installing $app_name…" || :; }; then
+        zenity --error --text="Could not install $app_name." || :
+        exit 1
+    fi
+fi
+
+exec flatpak run "$app_id" "$@"

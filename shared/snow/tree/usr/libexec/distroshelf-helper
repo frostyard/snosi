@@ -1,8 +1,4 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-if ! flatpak list --system --columns=application | grep '^com\.ranfdev\.DistroShelf$' >/dev/null; then
-    flatpak install --system -y com.ranfdev.DistroShelf
-fi
-
-/usr/bin/flatpak run com.ranfdev.DistroShelf "$@"
+exec "${BASH_SOURCE[0]%/*}/install-flatpak-app" com.ranfdev.DistroShelf DistroShelf "$@"
