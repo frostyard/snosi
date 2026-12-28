@@ -18,9 +18,6 @@ systemctl enable media.mount
 systemctl enable opt.mount
 systemctl enable usr-local.mount
 
-# remove bls-garbage-collect from /etc/systemd/system/basic.target.wants
-rm -rf /etc/systemd/system/basic.target.wants/bls-garbage-collect.service
-
 # Ghostty terminfo: SSH sessions from Ghostty set TERM=xterm-ghostty, which
 # Debian's ncurses-term does not ship (it has only g/ghostty). Compile it
 # into /usr so first SSH logins work without `infocmp | ssh tic`.

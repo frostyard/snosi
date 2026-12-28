@@ -48,6 +48,9 @@ online tag check: `scripts/check-action-pin-tags.sh` matches its sha256 pin
 (a copy of core ADR-0090's script), `action-pin-tags.yml` runs it on pull
 requests that change a workflow, `nightly-compliance.yml` calls that workflow,
 and neither the Makefile, `ci.yml` nor `validate.yml` runs it.
+`test/bls-gc-retirement.test.mjs` checks the base, Snow and Floe source trees
+for the retired boot cleanup script, service and preset, and checks that base
+postinstall no longer manages the unit. It does not build an image.
 `make check` is the same gate. `make ci` adds
 `scripts/check-corrections.mjs --base BASE`, which fails when a pull request
 edits or removes an existing corrections line. `.github/workflows/ci.yml`
