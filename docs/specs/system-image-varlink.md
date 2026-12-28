@@ -101,8 +101,31 @@ their meaning.
   `InterfaceNotFound`, so the socket is not in `/run/varlink/registry`.
 - The socket exists only on a composefs deployment (kernel argument
   `composefs`). At most 16 connections per user and 64 in total are open.
-- `systemctl mask --now snosi-system-image.socket` turns the interface off on a
-  host. The timer keeps working.
+
+## Turning it off on a host
+
+Masking the socket only refuses new connections. A service instance that already
+has one keeps running, so an answer to an open password question could still
+start an update. Stop the instances too:
+
+```bash
+sudo systemctl mask --now snosi-system-image.socket
+sudo mkdir -p /run/snosi
+sudo flock /run/snosi/update-stage.lock \
+  systemctl stop 'snosi-system-image@*.service'
+```
+
+`flock` waits for a running update to finish, also one from the timer or
+`snosi-stream`, and then keeps the stager from starting while the instances stop.
+When the last command succeeds, no call is left and none can start. Until then
+the interface is not off.
+
+To end a running update instead, for example one that hangs, leave out `flock`:
+run `sudo systemctl stop 'snosi-system-image@*.service'` after the first command.
+That ends every update that was started through this interface. It can leave an
+image staged; the next run of the timer finishes or replaces it.
+
+The client of a stopped instance gets no last reply. The timer keeps working.
 
 ## Verification
 

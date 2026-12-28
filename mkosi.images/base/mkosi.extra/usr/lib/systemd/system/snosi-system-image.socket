@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # The Varlink interface org.frostyard.SystemImage (ADR-0054). The link in
-# sockets.target.wants turns it on, so it has no [Install] section. To turn it
-# off on a host: systemctl mask --now snosi-system-image.socket
+# sockets.target.wants turns it on, so it has no [Install] section. Masking it
+# does not end the calls that it already accepted: to turn the interface off on
+# a host, follow "Turning it off on a host" in the document below.
 [Unit]
 Description=System Image Update Socket (Varlink)
 Documentation=https://github.com/frostyard/snosi/blob/main/docs/specs/system-image-varlink.md
