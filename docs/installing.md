@@ -190,7 +190,7 @@ If you need Wi-Fi and are using the live installer on the local display:
    and enter its password if prompted.
 3. Once connected, quit `nmtui` and run `chvt 1` to return to the installer.
 
-To set up networking from a serial shell, use `nmcli`.
+The serial console on this ISO runs the installer and does not offer a shell.
 
 Once you are connected, install with Firn:
 
