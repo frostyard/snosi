@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "docs/installing.md",
+  "correction": "Distinguish the serial installer from the local text console. The serial unit starts Firn and conflicts with the serial getty, so give shell commands only for the local console.",
+  "evidence": "Cross-review of 0e22fe6833d6a279751dbd15687b2b19f3f68e16 booted the ISO and checked shared/firn-installer/tree/usr/lib/systemd/system/firn-kiosk-serial@.service.",
+  "promoted_to": ""
+}

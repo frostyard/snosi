@@ -100,4 +100,6 @@ The workflow needs `contents: write` to push commits directly to main.
 - **Repo down:** If a repo is unreachable during `apt-get update`, `apt-cache policy` returns `(none)` as candidate. The script skips these to avoid overwriting good data.
 - **No changes:** If all versions match, the workflow exits cleanly with no commit.
 - **First run:** The `package-versions.json` must be seeded with initial versions. The first workflow run can populate it.
-- **Concurrent builds:** Both build workflows have concurrency groups that cancel in-progress runs on new pushes, so rapid back-to-back updates are handled.
+- **Concurrent builds:** The original design relied on cancellation on push.
+  See the [current CI/CD design](../design/ci-cd.md) for how the build workflows
+  now handle overlapping runs.
