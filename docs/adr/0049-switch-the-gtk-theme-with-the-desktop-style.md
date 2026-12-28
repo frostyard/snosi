@@ -50,6 +50,10 @@ high-contrast themes. No service, second theme or extra database ships.
 ## Consequences
 
 - GTK 4 applications without libadwaita follow the style, also while open.
+  One that asks for the dark theme itself (`gtk-application-prefer-dark-theme`)
+  stays dark.
+- If dconf refuses a later write, the value set before stays until the next
+  style change or the logout.
   Libadwaita and GTK 3 applications look as before; GTK 3 stays dark in both.
 - Nothing persistent is written. The setting is gone after a logout, a power
   loss or a rollback, and an older image or forky never reads it. A killed
