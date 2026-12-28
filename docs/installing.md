@@ -168,8 +168,8 @@ default entry:
   Connect headphones or speakers and tap **S** repeatedly as the firmware
   starts the installer media to catch the five-second boot menu. Wait for
   the installer to speak, then use **Tab** and **Shift+Tab** to move between
-  controls. There is no speech in the boot menu itself; if you miss it,
-  reboot and try again. See [Start with speech](../shared/firn-installer/README.md#start-with-speech).
+  controls. The menu itself does not speak. If you miss it, the ordinary
+  graphical installer starts without Orca; reboot and press **S** again. See [Start with speech](../shared/firn-installer/README.md#start-with-speech).
 
 Under all entries the terminal wizard also runs on the serial console
 (`ttyS0`), so a headless machine can always be installed over serial. Run

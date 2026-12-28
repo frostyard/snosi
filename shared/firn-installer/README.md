@@ -129,9 +129,9 @@ and ordinary graphical entries.
    speakers. Boot from the installer USB or DVD.
 2. As soon as the firmware starts the installer media, tap **S** repeatedly
    for a few seconds. **S** selects **Install snosi (graphical with speech)**
-   in the five-second GRUB menu. There's no speech in GRUB itself. If you
-   miss the window, reboot from the media and try again. The default is
-   still the console installer, which does not speak.
+   in the five-second GRUB menu. GRUB itself does not speak. If you miss
+   the window, the ordinary graphical installer starts without Orca.
+   Reboot from the media and press **S** again for speech.
 3. Wait for Orca and the installer to start. Loading from USB or DVD can
    take several minutes. Press **Tab** or **Shift+Tab** to move between
    controls. On a keyboard with a numeric keypad, press its **+** key
