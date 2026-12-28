@@ -379,11 +379,11 @@ across a switch and a rollback in both directions. An application that
 upgraded its data in `/var` or in your home directory on forky can fail to
 read that data on trixie. The GNOME file index is one example: after a move
 back to trixie, `localsearch-3.service` can stop with "Database version is too
-new". Delete the index as your own user, without `sudo`, and restart the
-service. It then builds a new index; your files stay as they are:
+new". Reset the index as your own user, without `sudo`, and restart the service.
+It then builds a new index; your files stay as they are:
 
 ```bash
-rm -r ~/.cache/tracker3
+localsearch reset --filesystem
 systemctl --user restart localsearch-3.service
 ```
 
