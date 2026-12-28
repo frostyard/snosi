@@ -67,6 +67,7 @@ states intent; the categories below hold the record.
 - [adr/0046-preset-new-unit-names-on-upgrade.md](adr/0046-preset-new-unit-names-on-upgrade.md) — **Accepted:** amends ADR-0002: enable-only upgrade presets apply to new unit names per scope, not new links for known names; the first upgrade seeds history from the previous snapshot and removal report
 - [adr/0047-restart-incusd-when-a-refresh-changes-it.md](adr/0047-restart-incusd-when-a-refresh-changes-it.md) — **Accepted:** amends ADR-0026: after a sysext refresh the incus extension restarts `incus.service`, only when it runs another incusd than the merged one; never `incus.socket` or `incus-startup.service`
 - [adr/0048-let-libadwaita-follow-the-desktop-style.md](adr/0048-let-libadwaita-follow-the-desktop-style.md) — **Accepted:** amends ADR-0034: remove Snow's user-priority libadwaita colours so Settings and other native libadwaita apps follow the selected style; keep old imports working without rewriting homes
+- [adr/0049-switch-the-gtk-theme-with-the-desktop-style.md](adr/0049-switch-the-gtk-theme-with-the-desktop-style.md) — **Accepted:** amends ADR-0034: on trixie a user service selects the `Snow-light` theme while the desktop style is light, through a volatile dconf database below every user or administrator choice, so GTK 4.18 apps without libadwaita follow it; forky's GTK does so itself
 - [adr/0050-publish-forky-images-automatically.md](adr/0050-publish-forky-images-automatically.md) — **Accepted:** amends ADR-0038, ADR-0039 and ADR-0041: `forky-publish.yml` also starts by itself, for all 4 products, on a push that starts `build-images.yml` and on a daily schedule; no repository dispatch; amended by ADR-0051
 - [adr/0051-move-the-forky-tag-automatically.md](adr/0051-move-the-forky-tag-automatically.md) — **Accepted:** amends ADR-0038 to ADR-0041 and ADR-0050: a publish run moves `:forky` after the checks that move trixie's `latest`; the way back is `FORKY_HOLD` and then a `promote=true` dispatch
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
@@ -139,7 +140,6 @@ when next rewritten.
 
 - [native-ab-contracts.md](native-ab-contracts.md) — historical native OS contract; §7 public keys and installer ISO publication remain in use
 - [integration-contracts.md](integration-contracts.md) — cross-tool producer→consumer contract map with fragility ratings
-- [bootc-secure-install-contract.md](bootc-secure-install-contract.md) — frozen legacy Task 9 adapter contract; Firn consumes the image's schema-1 contract directly
 - [bootc-secure-assembly-compatibility.md](bootc-secure-assembly-compatibility.md) — assemble-uki.sh compatibility contract with the pinned bootc (1.17.5)
 - [bootc-secure-operations.md](bootc-secure-operations.md) — normative secure-bootc operations runbook (pinned by `test/bootc-secure-docs-test.sh`)
 - [native-ab-publication.md](native-ab-publication.md) — historical native OS publication; ISO publication sections still apply

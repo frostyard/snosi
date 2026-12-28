@@ -63,7 +63,7 @@ all_self_hosted_jobs_avoid_repository_secrets() { # workflow directory
 
 workflows_avoid_retired_dakota_lane() { # workflow directory
     ! grep -RqsE \
-        'live-full-window|run-window-in-container|run-full-window|stage-state-root|dakota_ref|DAKOTA_REF' \
+        'live-full-window|run-window-in-container|run-full-window|stage-state-root|dakota_ref|DAKOTA_REF|DAKOTA_ISO|BOOTC_SECURE_INSTALLER|bootc-secure-install-test\.sh' \
         "$1"
 }
 
@@ -98,8 +98,6 @@ unconfigured_harness_blocks_cleanly() { # harness
     [[ $status -eq 2 && $output == *'BLOCKED:'* && $output != *'Error: retaining'* ]]
 }
 
-assert_true 'unconfigured secure install harness blocks without a cleanup retention diagnostic' \
-    unconfigured_harness_blocks_cleanly bootc-secure-install-test.sh
 assert_true 'unconfigured secure update harness blocks without a cleanup retention diagnostic' \
     unconfigured_harness_blocks_cleanly bootc-secure-update-test.sh
 assert_true 'test-bootc-secure workflow runs Task 1-3 fixture coverage' \

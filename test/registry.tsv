@@ -33,8 +33,7 @@ bootc-secure-artifact-negative-test.sh	ci	bootc-secure-nightly.yml,test-bootc-se
 bootc-secure-artifact-test.sh	ci	bootc-secure-nightly.yml,build-images.yml,test-bootc-secure.yml,validate.yml
 bootc-secure-ci-test.sh	ci	nightly-compliance.yml,validate.yml
 bootc-secure-docs-test.sh	ci	test-bootc-secure.yml,validate.yml
-bootc-secure-install-contract-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
-bootc-secure-install-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
+bootc-secure-image-contract-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
 bootc-secure-lab-manifest-test.py	ci	validate.yml
 bootc-secure-lab-manifest.py	helper	-
 bootc-secure-package-cleanup-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml

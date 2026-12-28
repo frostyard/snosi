@@ -46,7 +46,7 @@ else
 fi
 
 grep -Fq 'secure_vm_start_swtpm_paths()' "$ROOT_DIR/test/lib/secure-vm.sh"
-# shellcheck disable=SC2016 # Match the literal backwards-compatible delegate.
+# shellcheck disable=SC2016 # Match the literal helper delegate.
 grep -Fq 'secure_vm_start_swtpm_paths "$workdir/tpm" "$workdir/tpm/swtpm-ctrl.sock" "$workdir/tpm/swtpm.pid"' "$ROOT_DIR/test/lib/secure-vm.sh"
 echo "ok - secure VM helper exposes exact-path swtpm startup"
 
@@ -60,15 +60,6 @@ grep -Fq 'guest_mok=$(mktemp "$WORK/mok-guest.XXXXXX")' "$update_harness"
 # shellcheck disable=SC2016 # Match the literal host/guest public comparison.
 grep -Fq 'cmp -s "$mok" "$guest_mok"' "$update_harness"
 echo "ok - update harness copies and compares the public guest MOK certificate"
-
-install_harness="$ROOT_DIR/test/bootc-secure-install-test.sh"
-# shellcheck disable=SC2016 # Match the capture before the stopper clears globals.
-grep -Fq 'tpm_socket=$SECURE_VM_TPM_SOCK' "$install_harness"
-# shellcheck disable=SC2016 # The runner must consume the captured socket, not the global.
-grep -Fq 'SNOSI_SECURE_TPM_STATE="$WORK/tpm" SNOSI_SECURE_TPM_SOCKET="$tpm_socket"' "$install_harness"
-# shellcheck disable=SC2016 # Restart must use the same captured path.
-grep -Fq 'secure_vm_start_swtpm_paths "$WORK/tpm" "$tpm_socket" "$WORK/tpm/swtpm.pid"' "$install_harness"
-echo "ok - recovery runner reuses captured TPM socket after global clear"
 
 # Offline fail-closed probe fixtures (ss, losetup, command-log checks).
 "$ROOT_DIR/test/preflight-probes-test.sh" >/dev/null

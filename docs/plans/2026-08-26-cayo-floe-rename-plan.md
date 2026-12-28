@@ -660,7 +660,7 @@ None — the install-inventory and dormant-repo questions were resolved
 - Naming/path contracts the rename rewrites:
   [native-ab-contracts.md](../native-ab-contracts.md),
   [native-ab-publication.md](../native-ab-publication.md),
-  [bootc-secure-install-contract.md](../bootc-secure-install-contract.md)
+  [bootc-secure-install-contract.md](https://github.com/frostyard/snosi/blob/98bfa212/docs/bootc-secure-install-contract.md)
 - Guard design: [ADR-0006 name-triggered publication guards](../adr/0006-name-triggered-publication-guards.md)
 - Precedent for adding a policy scope + new product end-to-end: the
   fourth-product work of 2026-08 (plan since removed with the product)

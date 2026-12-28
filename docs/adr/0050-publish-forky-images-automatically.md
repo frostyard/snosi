@@ -20,7 +20,8 @@ Trixie stays the default.
 main only:
 
 - on a push that starts `build-images.yml`. The push filter ignores no path that
-  starts `build-images.yml`;
+  starts `build-images.yml`; a change to `forky-publish.yml` alone also starts
+  it, though not `build-images.yml`;
 - on a daily schedule at 10:30 UTC, because Debian testing changes without us.
 
 An automatic run selects all 4 products, each in its own matrix job with
@@ -45,7 +46,8 @@ is not the commit of the run, the push and the steps that need it are skipped.
 When the head cannot be read, the job fails before the push. The `select` job
 reads the head too, and selects no product when the commit is already not the
 head. GitHub runs an old run again with the workflow of its own commit, so a run
-from before this decision has no such check.
+from before this decision has no such check. A promotion dispatch does not publish, and neither check applies to
+it.
 
 **Queues.** The concurrency group of
 [ADR-0041](0041-queue-forky-publish-dispatches-per-product-and-mode.md) moves

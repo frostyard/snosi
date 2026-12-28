@@ -1,26 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
 #
-# Publication naming/staging for the network-installer ISO (docs/native-ab-
-# contracts.md "Installer ISO", §5 "isos/native/v1/" namespace). Sibling of
-# prepare-native-publication.sh (OS product artifacts): produces the same
-# shape of "prepared directory" -- an unsigned SHA256SUMS plus a
-# publication-info.json pipeline record -- so the existing candidate/verify/
-# promote/withdraw pipeline (publish-candidate.sh, verify-remote.sh,
-# promote.sh, withdraw.sh) works against an ISO publication run completely
-# unchanged, driven only by publication-info.json's "dest_path" field
-# ("isos/native/v1", a FLAT namespace -- no per-product/x86-64 subpath,
-# unlike the OS artifact tree, since there is exactly one installer, not one
-# per product).
-#
-# Unlike prepare-native-publication.sh, this does not derive anything from
-# a built mkosi manifest: the ISO is assembled entirely outside mkosi by
-# shared/firn-installer/tools/build-iso.sh, which already enforces the frozen
-# public name (snosi-installer_<version>_x86-64.iso) and
-# stamps the version into the ISO itself -- this script just stages that
-# already-correctly-named file (plus its SHA256SUMS) for the publication
-# pipeline, the same "prepare, then candidate/verify/promote" split every
-# other native artifact goes through.
+# Stage the network-installer ISO for publication under isos/native/v1/.
+# build-iso.sh already stamps the version and sets the public basename.
+# This script stages the ISO with an unsigned SHA256SUMS and writes
+# publication-info.json for candidate upload, remote verification and
+# signed promotion.
 #
 # Usage: prepare-iso-publication.sh <iso-path> <version> <dest-dir>
 #

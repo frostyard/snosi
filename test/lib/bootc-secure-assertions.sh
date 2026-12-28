@@ -1,21 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Assertions shared by the bootc secure install, update and rotation harnesses
-# and by the two bootc secure publication helpers
+# Assertions shared by the bootc secure update and rotation harnesses and
+# the two bootc secure publication helpers
 # (shared/bootc-secure/ci/verify-published-image.sh and
 # shared/bootc-secure/ci/promote-published-image.sh).
 #
-# These existed as independent copies in both harnesses, and three of the four
-# had drifted. One drift was semantic and load-bearing: type2_only accepted only
-# `efi` in the update harness while bootc writes `uki`, so the update leg could
-# never pass -- eleven seconds after the install harness asserted the same
-# property against the same system and passed.
+# Use one copy to prevent drift: the update harness once accepted only `efi`
+# entries while bootc writes `uki`. The update fixtures exercise the shared
+# runtime assertions without a VM.
 #
-# That is the sixth defect in this subsystem caused by a fix landing in one of
-# two sibling harnesses. One copy now, sourced by every consumer.
-#
-# The secure bootc profile and OCI reference grammar moved here for the same
-# reason. Keep this file free of side effects when it is sourced: no shell
+# Keep this file free of side effects when it is sourced: no shell
 # options and nothing at top level except variable assignments and function
 # definitions.
 #

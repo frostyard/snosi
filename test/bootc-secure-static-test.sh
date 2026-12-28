@@ -696,25 +696,21 @@ for profile in floe snow snowfield sundog; do
         "$root/mkosi.profiles/$profile/mkosi.conf"
 done
 
-# The install and update harnesses must not carry private copies of these.
-# Independent copies are what produced the update leg's failure: type2_only
-# had drifted to accept only `efi` while bootc writes `uki`, so it could never
-# pass -- while the install harness asserted the same property and passed.
-# Sixth defect of that shape in this subsystem; the shared library is the fix,
-# and this check is what keeps it shared.
+# The update harness uses the shared assertions library. The retired install
+# harness previously accepted both `uki` and `efi` while the update harness
+# accepted only `efi` and falsely rejected valid installs.
 lib="$root/test/lib/bootc-secure-assertions.sh"
 [[ -f "$lib" ]] || { echo "missing $lib" >&2; exit 1; }
-for harness in "$root/test/bootc-secure-install-test.sh" "$root/test/bootc-secure-update-test.sh"; do
-    grep -Fq 'test/lib/bootc-secure-assertions.sh' "$harness" || {
-        echo "${harness##*/} must source the shared assertions library" >&2
+harness="$root/test/bootc-secure-update-test.sh"
+grep -Fq 'test/lib/bootc-secure-assertions.sh' "$harness" || {
+    echo "${harness##*/} must source the shared assertions library" >&2
+    exit 1
+}
+for shared in esp_cat composefs_from_cmdline type2_only signed_pcr11_token root_backing_device; do
+    if grep -Eq "^${shared}\(\)" "$harness"; then
+        echo "${harness##*/} redefines ${shared}; it belongs to the shared library" >&2
         exit 1
-    }
-    for shared in esp_cat composefs_from_cmdline type2_only signed_pcr11_token root_backing_device; do
-        if grep -Eq "^${shared}\(\)" "$harness"; then
-            echo "${harness##*/} redefines ${shared}; it belongs to the shared library" >&2
-            exit 1
-        fi
-    done
+    fi
 done
 # bootc writes `uki`; requiring `efi` alone rejects every genuine install.
 grep -Fq '(uki|efi)' "$lib"
@@ -733,8 +729,7 @@ for validator in valid_profile valid_digest_ref valid_tracking_ref \
     }
 done
 
-for consumer in "$root/test/bootc-secure-install-test.sh" \
-                "$root/test/bootc-secure-update-test.sh" \
+for consumer in "$root/test/bootc-secure-update-test.sh" \
                 "$root/test/bootc-secure-rotation-test.sh" \
                 "$root/shared/bootc-secure/ci/verify-published-image.sh" \
                 "$root/shared/bootc-secure/ci/promote-published-image.sh"; do
@@ -750,9 +745,7 @@ for consumer in "$root/test/bootc-secure-install-test.sh" \
         fi
     done
     # A product alternation in code means a copy of the grammar is back.
-    # Comments are stripped first; the install harness prints
-    # PROFILE=floe|snow|snowfield in a usage message, which has no parentheses
-    # and must stay.
+    # Strip comments first to avoid matching explanations.
     if sed 's/#.*//' "$consumer" | grep -E '\(floe\|snow|frostyard/\(' >/dev/null; then
         echo "${consumer#"$root/"} carries a product alternation; use the shared validators" >&2
         sed 's/#.*//' "$consumer" | grep -nE '\(floe\|snow|frostyard/\(' >&2
@@ -769,9 +762,7 @@ done
 # Comments are stripped first: the harnesses explain this at length, and that
 # prose must not trip the guard. Same shape as the ssh_private_key check that
 # matched its own documentation.
-for harness in "$root/test/bootc-secure-install-test.sh" \
-               "$root/test/bootc-secure-update-test.sh" \
-               "$lib"; do
+for harness in "$root/test/bootc-secure-update-test.sh" "$lib"; do
     if sed 's/#.*//' "$harness" | grep -E '(vm_ssh|scp)[^#]*/boot/' >/dev/null; then
         echo "${harness##*/} reaches into /boot in a guest command; use esp_cat" >&2
         sed 's/#.*//' "$harness" | grep -nE '(vm_ssh|scp)[^#]*/boot/' >&2

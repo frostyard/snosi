@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "shared/suite/trixie/snow-tree/usr/libexec/snow-gtk-style",
+  "correction": "A dconf profile chosen by name is not a fixed write target: /etc/dconf/profile/<name> shadows the shipped one and can put user-db:user first. Name the database itself in the call to dconf's service.",
+  "evidence": "Cross-review of 2bfd2d52: with a local /etc/dconf/profile/snow-gtk-style the service overwrote the user's gtk-theme and erased it on stop. The test fails when the program sets DCONF_PROFILE or writes another database.",
+  "promoted_to": "test/snow-gtk-theme-test.py"
+}

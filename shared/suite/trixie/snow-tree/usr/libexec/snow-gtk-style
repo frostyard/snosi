@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Keep Snow's GTK theme in step with the desktop's light or dark style.
+
+GTK 4.18 applications without libadwaita read gtk-theme, not color-scheme,
+so one theme name cannot give them both styles. While the style is not dark
+this sets gtk-theme to Snow-light, otherwise it leaves the default, Snow.
+
+It reads through the session's own dconf profile and never writes there. It
+asks dconf's service to write one named database in XDG_RUNTIME_DIR, which the
+"user" profile reads last: a theme set by the user or an administrator wins,
+and nothing outlives the login. See
+docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md.
+"""
+
+import os
+import signal
+
+# The object of service-db:shm/snow_gtk_style. Naming it here, not in a dconf
+# profile, means that no profile can send the write to another database.
+DATABASE = "/ca/desrt/dconf/shm/snow_gtk_style"
+KEY = "/org/gnome/desktop/interface/gtk-theme"
+SHIPPED = "/usr/share"
+DARK = "Snow"
+LIGHT = "Snow-light"
+
+
+def owns_theme(user_data, home, system_data):
+    """Whether GTK's search for Snow and Snow-light ends at the image's."""
+    themes = [os.path.join(user_data, "themes"), os.path.join(home, ".themes")]
+    for data in system_data:
+        if os.path.normpath(data) == SHIPPED:
+            break
+        themes.append(os.path.join(data, "themes"))
+    return not any(os.path.isdir(os.path.join(directory, name))
+                   for directory in themes for name in (DARK, LIGHT))
+
+
+def main():
+    from gi.repository import Gio, GLib
+
+    settings = Gio.Settings.new("org.gnome.desktop.interface")
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+    def write(theme):
+        """Set the theme in the volatile database, or clear it with None."""
+        value = None if theme is None else GLib.Variant("s", theme)
+        change = GLib.Variant("a{smv}", {KEY: value}).get_data_as_bytes()
+        bus.call_sync("ca.desrt.dconf", DATABASE, "ca.desrt.dconf.Writer", "Change",
+                      GLib.Variant("(ay)", (change.get_data(),)), None,
+                      Gio.DBusCallFlags.NONE, -1, None)
+
+    def update(*_):
+        # An administrator can lock the theme without setting one.
+        if (settings.get_string("color-scheme") != "prefer-dark"
+                and settings.is_writable("gtk-theme")
+                and owns_theme(GLib.get_user_data_dir(), GLib.get_home_dir(),
+                               GLib.get_system_data_dirs())):
+            write(LIGHT)
+        else:
+            write(None)
+
+    settings.connect("changed::color-scheme", update)
+    settings.connect("writable-changed::gtk-theme", update)
+    update()
+
+    loop = GLib.MainLoop()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, loop.quit)
+    loop.run()
+
+    write(None)
+
+
+if __name__ == "__main__":
+    main()

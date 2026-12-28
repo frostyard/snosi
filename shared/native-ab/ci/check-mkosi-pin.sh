@@ -24,7 +24,7 @@
 #      included) carries a `systemd/mkosi@<ref>` pin other than build.yml's
 #      pin. This is the specific defect this whole mechanism exists to
 #      prevent -- e.g. a partial Dependabot bump or a hand edit moves the
-#      pin in build-images.yml, build-mechanics.yml or validate.yml but not
+#      pin in build-images.yml or validate.yml but not
 #      in build.yml, so the published OCI images build with a different mkosi
 #      than the sysexts and the installer ISO. Any ref counts, not only hex
 #      SHAs: a tag or branch ref in another workflow is a divergence too.

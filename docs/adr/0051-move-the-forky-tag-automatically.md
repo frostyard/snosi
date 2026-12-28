@@ -59,8 +59,9 @@ After the fix is on main, delete the variable.
 **Notice.** `forky-freshness` in `nightly-compliance.yml` now fails when, for
 a product, no `forky-publish.yml` run has passed the step that moves `:forky`,
 forward or back, for 3 days. It goes by the time at which that step ended. A promotion
-to the image that `:forky` already has does not count. When a publication in
-those 3 days was held, the message says `held by FORKY_HOLD` and when.
+to the image that `:forky` already has does not count. If a publish job
+recorded a hold in that window, the error for the stale tag says
+`held by FORKY_HOLD` and when.
 
 ## Open question: a boot test before the move
 

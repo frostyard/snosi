@@ -3,11 +3,8 @@
 #
 # Phase 7 publication step 1 (docs/native-ab-contracts.md §4/§5, plan
 # "Atomic Publication Procedure" steps 4-6): uploads every immutable
-# versioned object a prepare-native-publication.sh run produced to a
-# candidate staging location under DEST, and records the intended
-# Cache-Control on payload objects (public, max-age=31536000, immutable --
-# these object names embed a partition UUID or are otherwise version-frozen,
-# so they never change content once published).
+# versioned ISO payload staged by prepare-iso-publication.sh to a candidate
+# location under DEST with immutable-payload Cache-Control.
 #
 # This step is intentionally NOT the final publish: objects land under a
 # per-version candidate sub-path, never under the frozen public names
@@ -24,10 +21,8 @@
 #
 # Usage: publish-candidate.sh <prepared-dir> <dest>
 #
-#   prepared-dir  a prepare-native-publication.sh --xz output directory for
-#                 ONE product, i.e. "<publish-out>/<product>/x86-64"
-#                 (contains publication-info.json + SHA256SUMS + the
-#                 immutable versioned objects for one version).
+#   prepared-dir  output of prepare-iso-publication.sh: the versioned ISO,
+#                 publication-info.json and SHA256SUMS.
 #   dest          publication origin root: a local directory (rehearsal) or
 #                 "rclone:<remote>:<bucket>[/prefix]" (real remote). See
 #                 publish-lib.sh's header for the exact addressing rules.

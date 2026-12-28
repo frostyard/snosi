@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later
+ * Snow has one GTK 3 stylesheet, so GTK 3 applications look the same in both
+ * styles. */
+@import url("../../Snow/gtk-3.0/gtk.css");

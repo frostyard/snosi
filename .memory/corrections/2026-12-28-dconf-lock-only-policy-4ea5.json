@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "shared/suite/trixie/snow-tree/usr/libexec/snow-gtk-style",
+  "correction": "Database order alone does not honour an administrator's lock without a value: dconf then still reads the databases below the lock. Check that the key is writable, also when a lock comes later, and set nothing if it is not.",
+  "evidence": "Cross-review of 2bfd2d52: with gtk-theme locked and no value, real dconf returned Snow-light. The test fails without the is_writable check or the writable-changed handler.",
+  "promoted_to": "test/snow-gtk-theme-test.py"
+}

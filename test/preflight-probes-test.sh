@@ -57,9 +57,9 @@ bash_bin=$(command -v bash)
 expect_rc "a missing ss is a probe failure, not free" 2 env PATH="$work/empty" "$bash_bin" -c \
     "source '$ROOT_DIR/test/lib/ssh.sh'; ssh_port_state 2222"
 
-# The four harnesses must route their preflight through the shared probe and
+# The bootc VM harnesses must route their preflight through the shared probe and
 # must keep distinct messages for the two blocked states.
-for f in bootc-secure-install-test.sh bootc-secure-update-test.sh bootc-migration-test.sh bootc-update-test.sh; do
+for f in bootc-secure-update-test.sh bootc-migration-test.sh bootc-update-test.sh; do
     if grep -q 'ssh_port_state' "$ROOT_DIR/test/$f" && ! grep -Eq '(^|[^_a-z])ss -' "$ROOT_DIR/test/$f" &&
         grep -q 'ss failed' "$ROOT_DIR/test/$f"; then
         ok "$f probes through ssh_port_state and reports a failed ss"

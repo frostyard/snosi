@@ -8,14 +8,13 @@ systemd-stub UKI command-line addon and installs it globally at:
 <ESP>/loader/addons/50-snosi-cmdline-local.addon.efi
 ```
 
-The global location applies to every installed UKI, so it follows native A/B
-slot changes and bootc deployment changes rather than being tied to one
+The global location applies to every installed UKI, so it follows bootc
+deployment changes rather than being tied to one
 versioned UKI filename. State and optional local signing material live under
 `/var/lib/snosi/kargs/`.
 
 This interface is supported by the secure bootc (`floe`, `snow`, `snowfield`,
-`sundog`) and production native A/B (`floe-ab`, `snow-ab`, `snowfield-ab`)
-profiles. Base and non-secure development profiles do not carry the addon stub
+`sundog`) profiles. Base and non-secure development profiles do not carry the addon stub
 and signing toolchain.
 
 ## Quick Start
