@@ -437,8 +437,8 @@ object by ADR-0018.
 `validate.yml` runs static guards and non-root fixtures, including Firn
 catalog/ISO publication, `test/no-nbc-test.sh` and
 `test/retirement-plan-test.py`. `nightly-compliance.yml` repeats secretless
-policy checks. Secure bootc install and update fixtures do not substitute
-for live Firn install, update or rollback evidence. See
+policy checks. Secure bootc image-contract and update fixtures do not
+substitute for live Firn install, update or rollback evidence. See
 [CI/CD](docs/design/ci-cd.md) and [testing](docs/design/testing.md).
 
 ## Releases and dependencies

@@ -50,10 +50,9 @@
 #                    [--key-id <id>] [--purge-hook <cmd>] [--keep-candidate]
 #                    <prepared-dir> <base-url> <dest>
 #
-#   prepared-dir  same prepare-native-publication.sh output dir passed to
-#                 publish-candidate.sh/verify-remote.sh.
-#   base-url      HTTP(S) URL of the product's "os/native/v1/<product>/
-#                 x86-64" directory (same one passed to verify-remote.sh).
+#   prepared-dir  output of prepare-iso-publication.sh, also passed to
+#                 publish-candidate.sh and verify-remote.sh.
+#   base-url      HTTP(S) URL of the isos/native/v1 directory.
 #                 Used to re-download both candidate objects (source of the
 #                 copy-to-final step) and, after promotion, the FINAL
 #                 objects (source of the signed SHA256SUMS).

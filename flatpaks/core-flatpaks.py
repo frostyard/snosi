@@ -9,13 +9,11 @@ on disk at /usr/share/frostyard/<IMAGE_ID>.core-flatpaks.json for installed
 systems. A product mapped to no file publishes neither.
 
 Commands:
-  validate                 check every source file, the product mapping and
-                           the generated legacy list
+  validate                 check every source file and the product mapping
   label PROFILE            validate, then print the buildah-package.sh label
                            argument for PROFILE, or nothing when it has no
                            core set
-  generate-legacy          rewrite legacy/firn-core-flatpaks.json from Snow's
-                           set
+  ids PROFILE              print the validated app IDs for PROFILE, one per line
   check-image PROFILE      read `podman image inspect` or `skopeo inspect`
                            JSON on stdin and check the image's label matches
                            PROFILE's file
@@ -41,11 +39,6 @@ BOOTC_LABEL = ("containers.bootc", "1")
 
 DIR = Path(__file__).resolve().parent
 ROOT = DIR.parent
-# Snow's set in the legacy {"core": [...]} shape, read only by
-# `just firn-flatpak-seed`. The installer ISO no longer ships it as Firn's
-# /usr/share/firn/core-flatpaks.json fallback.
-LEGACY = DIR / "legacy" / "firn-core-flatpaks.json"
-LEGACY_PRODUCT = "snow"
 
 # Every bootc product profile must appear here, with None when the product
 # intentionally has no core set. Snowfield shares Snow's list until it needs
@@ -133,13 +126,6 @@ def compact(data):
     return json.dumps(data, separators=(",", ":"), ensure_ascii=False)
 
 
-def legacy_text():
-    """The legacy {"core": [...]} list, generated from Snow's set."""
-    apps = product_set(LEGACY_PRODUCT)["flatpaks"]
-    core = [{"name": e["name"], "id": e["id"]} for e in apps]
-    return json.dumps({"core": core}, indent=4, ensure_ascii=False) + "\n"
-
-
 def problems():
     found = []
     for name in sorted({n for n in PRODUCTS.values() if n}):
@@ -156,12 +142,6 @@ def problems():
         found.append(f"profile {profile}: missing from PRODUCTS (map it to a file or None)")
     for profile in sorted(set(PRODUCTS) - profiles):
         found.append(f"PRODUCTS entry {profile}: no such mkosi profile")
-    try:
-        if not LEGACY.exists() or LEGACY.read_text() != legacy_text():
-            found.append(f"{LEGACY.relative_to(ROOT)} is out of date; "
-                         "run: flatpaks/core-flatpaks.py generate-legacy")
-    except Invalid as err:
-        found.append(str(err))
     return found
 
 
@@ -173,7 +153,7 @@ def cmd_validate():
 
 
 def cmd_label(profile):
-    # A build must not stamp a label while the sources disagree.
+    # A build must not stamp a label while a source or the mapping is invalid.
     found = problems()
     if found:
         raise Invalid("refusing to label: " + "; ".join(found))
@@ -183,9 +163,11 @@ def cmd_label(profile):
     return 0
 
 
-def cmd_generate_legacy():
-    LEGACY.parent.mkdir(parents=True, exist_ok=True)
-    LEGACY.write_text(legacy_text())
+def cmd_ids(profile):
+    data = product_set(profile)
+    if data is not None:
+        for app in data["flatpaks"]:
+            print(app["id"])
     return 0
 
 
@@ -240,7 +222,7 @@ def tree_path(profile, root):
 
 
 def cmd_install(profile, root):
-    # Same gate as label: never ship a set the repository disagrees with.
+    # Same validation gate as label.
     found = problems()
     if found:
         raise Invalid("refusing to install: " + "; ".join(found))
@@ -283,8 +265,8 @@ def main(argv):
                 return cmd_validate()
             case ["label", profile]:
                 return cmd_label(profile)
-            case ["generate-legacy"]:
-                return cmd_generate_legacy()
+            case ["ids", profile]:
+                return cmd_ids(profile)
             case ["check-image", profile]:
                 return cmd_check_image(profile, sys.stdin.read())
             case ["install", profile, root]:

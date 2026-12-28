@@ -174,8 +174,8 @@ every pull, no `--policy` and no `POLICY:-`.
 `test/firn-catalog-test.sh` checks the
 bootc-only four-product catalog. `test/core-flatpaks-test.sh` pins the
 `flatpaks/` core Flatpak sets and their `org.frostyard.core-flatpaks` label:
-file shapes, the product mapping, label encoding, the image check, the
-generated legacy list, that every packaging lane passes and checks the
+file shapes, the product mapping, label encoding, the image check, that
+every packaging lane passes and checks the
 label, and the on-disk copy each product composition installs and checks.
 `test/retirement-plan-test.py` pins ADR-0018's documentation, Snowfield's
 untested/waived status, historical status markers and the no-R2-deletion
@@ -464,9 +464,9 @@ require additional deployment, rollback, or signing validation.
 publication validates the immutable OCI digest, secure artifact and
 signature before promoting `latest`. The bootc-secure spike QEMU/OVMF/swtpm
 path is feasibility evidence, not Firn installation evidence. The
-`test/bootc-secure-install-test.sh --fixtures`,
-`test/bootc-secure-update-test.sh --fixtures` and rotation fixtures validate
-protocol shapes and failure handling, not installed update or rollback.
+`test/bootc-secure-image-contract-test.sh` checks the shipped JSON.
+Update and rotation fixtures validate [harness protocols](../bootc-secure-operations.md#retained-update-and-rotation-harnesses)
+and failure handling, not installed update or rollback.
 
 Fresh-install evidence exists for **Snow, Floe and Sundog** as VM evidence only.
 Argo workflow `bootc-only-iso-install-54wr4` (frostyard/lab

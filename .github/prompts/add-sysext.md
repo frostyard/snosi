@@ -12,8 +12,7 @@ Work to do:
    when republishing a tree-only fix under an unchanged package version.
 2. Ship matching `<name>.transfer` and `<name>.feature` files in
    `mkosi.images/base/mkosi.extra/usr/lib/sysupdate.<name>.d/`. Never add them
-   to the shared `usr/lib/sysupdate.d/` directory, which is reserved for the
-   native A/B OS transfers.
+   to the shared `usr/lib/sysupdate.d/` directory: each sysext has its own transfer directory.
 3. List every path the sysext itself ships in
    `mkosi.images/<name>/required-paths.txt`. For `Overlay=yes` images the
    finalize `$BUILDROOT` is the delta, so paths already present in the base

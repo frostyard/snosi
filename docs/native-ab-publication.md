@@ -3,7 +3,9 @@
 > **Historical native OS publication.** Native OS publication and automatic
 > retention were removed by [ADR-0018](adr/0018-remove-native-ab-and-nbc-lanes.md).
 > The installer ISO publication scripts, signed `isos/native/v1/` index and
-> stable redirect described below remain in use. Do not run native OS commands.
+> stable redirect described in [Installer ISO publication](#installer-iso-publication)
+> remain in use. Do not run native OS commands. For recovery, use the current
+> [CI/CD runbook](design/ci-cd.md#recovering-a-published-installer-iso).
 
 Operational procedure for publishing native A/B (`floe-ab`, `snow-ab`,
 `snowfield-ab`) images to production. This is the human-facing companion to
@@ -190,9 +192,8 @@ POSTs those exact two URLs to the Cloudflare purge API and hard-fails unless the
 API returns `success: true`. It reads `CF_ZONE_ID` and `CF_API_TOKEN` from the
 environment (set by the promote job from the `native-promotion` secrets); the
 CI promote step adds `--purge-hook` only when both are present, so
-staging/rehearsal runs without CF secrets simply skip the purge. The
-`build-native-images.yml` and `build-installer-iso.yml` wiring is already in
-place.
+staging/rehearsal runs without CF secrets simply skip the purge.
+`build-installer-iso.yml` retains this hook; the native OS workflow was removed.
 
 A purge-API `success: true` means the purge was *accepted*, not that the edge is
 already serving fresh bytes. So the promote step then runs
@@ -469,11 +470,12 @@ real key:
    this document's procedure (see `docs/native-ab-secure-*` material for
    those).
 
-## CI publication flow
+## Historical native OS CI publication flow
 
-`.github/workflows/build-native-images.yml` automates native A/B product
-publication. `.github/workflows/build-installer-iso.yml` independently
-automates installer ISO publication. Both are **thin callers**: every
+`.github/workflows/build-native-images.yml` previously automated native A/B
+product publication; it was removed under ADR-0018.
+`.github/workflows/build-installer-iso.yml` remains the independent ISO workflow.
+Both were designed as **thin callers**: every
 build/publish/verify/promote step is a call into one of the scripts documented
 above (or the relevant artifact/smoke test) -- the only logic that lives
 directly in workflow YAML is orchestration glue (job ordering, secret-file
@@ -486,7 +488,7 @@ steps are not.
 
 ### Trigger
 
-Native product builds run on **every relevant push and PR to `main`**, plus
+Native product builds ran on **every relevant push and PR to `main`**, plus
 `workflow_dispatch` and `repository_dispatch`. Protected production assembly
 and PR validation are separated:
 
@@ -513,8 +515,7 @@ the ISO smoke test. The generic org dispatch currently carries no source
 component identity, so it cannot yet be narrowed to Firn releases; keeping it
 rebuilds the medium with the currently configured packages. A newer Firn
 package does not change the pinned ISO: updating Firn requires a snosi pin
-edit in `shared/firn-installer/mkosi.conf`. ISO-only push changes are ignored
-by `build-native-images.yml`.
+edit in `shared/firn-installer/mkosi.conf`.
 
 `native-build` must be restricted to protected/default-branch access. This
 keeps production Secure Boot/MOK and PCR signing credentials out of every PR,

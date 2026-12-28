@@ -9,11 +9,13 @@
 
 This is the normative operator entry point for the secure bootc path. It applies
 only to fresh `floe`, `snow`, `snowfield`, and `sundog` installs: all four
-OCI profiles include `shared/bootc-secure/mkosi.conf`. The frozen legacy
-adapter contract is [docs/bootc-secure-install-contract.md](bootc-secure-install-contract.md),
-the assembly compatibility contract is [docs/bootc-secure-assembly-compatibility.md](bootc-secure-assembly-compatibility.md),
-and the image schema source is
-[shared/bootc-secure/tree/usr/lib/snosi/bootc-secure.json](../shared/bootc-secure/tree/usr/lib/snosi/bootc-secure.json).
+OCI profiles include `shared/bootc-secure/mkosi.conf`. Firn consumes the
+shipped schema-1 [bootc-secure.json](../shared/bootc-secure/tree/usr/lib/snosi/bootc-secure.json):
+it checks the OCI capability label/value and Secure Boot chain shape and reads
+the MOK certificate path. Firn does not enforce the legacy installer version
+floors. Snosi assembly still requires `installer.minimum_versions.bootc` to
+match `assembly.bootc_version`. See the
+[assembly compatibility contract](bootc-secure-assembly-compatibility.md).
 Decision records: [ADR-0008](adr/0008-digest-first-release-latest-is-promotion.md)
 (digest-first publication) and
 [ADR-0010](adr/0010-credential-handoff-paths-not-bytes.md) (credential
@@ -375,6 +377,102 @@ enrolled firmware trust. Remove the old MOK only after every old-signed rollback
 | Lifecycle | Future Firn-native Snosi evidence across update, rollback, recovery, and transition windows | Representative Surface hardware behavior |
 | Hardware | The required representative device's install, input, power, update, rollback, and fallback evidence | Other hardware models or a generalized production claim |
 | Legacy mechanics | Existing bootc/nbc behavior and migration mechanics | Conversion to the secure DPS LUKS/MOK/TPM layout |
+
+### Retained update and rotation harnesses
+
+These are test interfaces, not an installer or evidence of a completed
+lifecycle run. The retired Dakota adapter no longer produces a state file.
+The update harness (`test/bootc-secure-update-test.sh`) reads
+`BOOTC_SECURE_INSTALL_STATE`, a mode-`0600` JSON manifest for a stopped,
+already installed VM. The rotation harness checks the same path-only state.
+The manifest contains paths and public identifiers, never credential bytes:
+
+| key | meaning |
+|---|---|
+| `schema` | integer `1` |
+| `profile` | `floe`, `snow`, or `snowfield` |
+| `tracking_ref` | the same-repository tag being followed |
+| `accepted_oci_ref` | the immutable `…@sha256:…` reference installed |
+| `target_disk` | path to the installed disk image or block device |
+| `ovmf_code` / `ovmf_vars` | paths to the firmware the install used |
+| `tpm_state` / `tpm_socket` | paths to the swtpm state directory and control socket |
+| `recovery_key` | **path** to the recovery credential, never its bytes |
+| `mok_cert` / `pcr_public` | paths to the public MOK certificate and PCR public key |
+| `ssh_key` | **path** to the harness SSH private key, never its bytes |
+
+Keep the same firmware and TPM state used to install the guest. Do not copy
+credential bytes into logs, evidence, or retained state.
+
+#### Update runner protocol
+
+The update harness requires two distinct immutable matching profile references
+(`UPDATE_N1_REF`, `UPDATE_N2_REF`) that differ from accepted N, plus matching
+`UPDATE_N1_VERSION` and `UPDATE_N2_VERSION` values. Versions use Snosi's exact
+14-digit UTC image-version grammar (`^[0-9]{14}$`) and must differ. The harness
+requires the running `IMAGE_VERSION` after N+1, N+2, rollback, and return to
+match the expected published version; deployment-digest checks remain
+cross-transport continuity checks and never compare registry and storage
+digests directly. It invokes the external publisher as:
+
+```text
+BOOTC_SECURE_UPDATE_PUBLISH_COMMAND --profile "$PROFILE" --tracking-ref "$TRACKING_REF" --slot N+1|N+2 --digest-ref "$REF"
+```
+
+The publisher must atomically advance that same tag to the accepted immutable
+reference and emit exactly the marker for its supplied slot,
+`BOOTC_SECURE_UPDATE_PUBLISH: N+1: published` or
+`BOOTC_SECURE_UPDATE_PUBLISH: N+2: published`. A no-op marker is rejected.
+The live harness checks that the installed host follows `TRACKING_REF` and
+that `oci_ref` in the guest's `/var/lib/snosi/bootc-secure-install.json`
+matches the handoff's accepted immutable N reference. Only the retired
+Fisherman adapter wrote that guest file. Firn does not write it, so this live
+harness stops at the provenance check on a Firn install, even with a valid
+handoff manifest. The offline fixtures still run; they do not validate a
+Firn install or update.
+
+While the VM is live, external runners may exercise the updater only via the
+registry and SSH. They must never open or mutate the target disk, TPM state
+directory/socket, or OVMF vars. Strict-policy refusal at pull time is covered
+separately by `test/bootc-container-policy-test.sh`.
+
+#### Rotation runner protocol
+
+`test/bootc-secure-rotation-test.sh` is the fixture-tested contract for an
+external full-window key-rotation runner. It consumes a Task 9 install-state
+manifest and the runner inputs below. The manifest and the recovery credential
+it names must both be regular files with mode `0600`; it has the Task 9
+path-only schema and must not contain secret-bearing fields. The old,
+transition, and new references must be distinct immutable
+`ghcr.io/frostyard/<profile>@sha256:<digest>` references for the manifest's
+`floe`, `snow`, or `snowfield` profile repository. Old and new public MOK and
+PCR identity files must exist.
+
+The harness invokes `BOOTC_SECURE_ROTATION_COMMAND` exactly once for each phase,
+in this order, with `--phase` followed by the same `--state`, three reference,
+and four public-identity arguments on every invocation:
+
+1. `old-only` establishes the old MOK/PCR baseline.
+2. `dual-pcr` proves that the transition UKI unlocks using old authorization,
+   then enrolls the new TPM token.
+3. `new-pcr` proves new-PCR-only policy while retained rollback still boots.
+4. `mok-overlap` enrolls the new MOK while retaining the old certificate until
+   all old rollback deployments are retired.
+5. `new-mok` boots and reconciles new-MOK-signed content.
+6. `old-trust-removed` retires old rollback content before deleting the old
+   MOK, rejects old-only content, and proves recovery remains usable.
+
+Each successful phase emits the exact line
+`BOOTC_SECURE_ROTATION: <phase>: complete`. Zero exit without that whole line,
+or output containing `NOOP` or `no-op`, is rejected. The final phase additionally
+emits both `BOOTC_SECURE_ROTATION: old-trust-removed: old-mok-rejected` and
+`BOOTC_SECURE_ROTATION: old-trust-removed: recovery-ready`. A nonzero runner
+exit is a runner failure, not proof of a security refusal.
+
+Live execution requires explicit transition artifacts and an executable
+external runner. Until they exist, missing or invalid requirements print
+`BLOCKED: Task 10 bootc rotation proof requires:` and return status `2` before
+the harness invokes the runner. Fixture success proves only this runner
+protocol, not a completed secure rotation.
 
 ### Self-hosted runner trust boundary
 

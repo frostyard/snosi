@@ -240,5 +240,4 @@ None open; the question below is decided.
 ## References
 
 - Implements: [ADR-0025](../adr/0025-scope-strict-container-policy-to-bootc-updates.md)
-- Touches: [bootc-secure-install-contract.md](../bootc-secure-install-contract.md),
-  [bootc-secure-operations.md](../bootc-secure-operations.md)
+- Related guidance: [Bootc Secure Operations](../bootc-secure-operations.md)

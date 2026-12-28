@@ -15,7 +15,6 @@ on:
       # check-bootc-publication-guard.sh validates it on every contracts run.
       - ".github/workflows/ai-fix-requested.yml"
       - ".github/workflows/bootc-secure-nightly.yml"
-      - ".github/workflows/build-mechanics.yml"
       - ".github/workflows/check-dependencies.yml"
       - ".github/workflows/check-packages.yml"
       - ".github/workflows/claude.yml"
@@ -64,7 +63,6 @@ on:
       # check-bootc-publication-guard.sh validates it on every contracts run.
       - ".github/workflows/ai-fix-requested.yml"
       - ".github/workflows/bootc-secure-nightly.yml"
-      - ".github/workflows/build-mechanics.yml"
       - ".github/workflows/check-dependencies.yml"
       - ".github/workflows/check-packages.yml"
       - ".github/workflows/claude.yml"
@@ -156,12 +154,10 @@ jobs:
         run: ./test/bootc-container-policy-test.sh
       - name: Validate bootloader reconciliation
         run: ./test/bootc-bootloader-reconcile-test.sh
-      - name: Validate secure installer contract
-        run: ./test/bootc-secure-install-contract-test.sh
+      - name: Validate bootc secure image contract
+        run: ./test/bootc-secure-image-contract-test.sh
       - name: Validate bootc secure operations documentation
         run: ./test/bootc-secure-docs-test.sh
-      - name: Validate secure install harness fixtures
-        run: ./test/bootc-secure-install-test.sh --fixtures
       - name: Validate secure update harness fixtures
         run: ./test/bootc-secure-update-test.sh --fixtures
       - name: Validate secure rotation harness fixtures

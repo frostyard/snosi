@@ -139,10 +139,8 @@ secure_runtime_subset() { # recovery MOK certificate
     vm_ssh 'bootctl --no-pager status | grep -q "Measured UKI: yes"'                || subset_fail "booted chain is not a measured UKI" || return 1
     vm_ssh 'grep -Eq "\[(integrity|confidentiality)\]" /sys/kernel/security/lockdown' || subset_fail "kernel lockdown is not integrity/confidentiality" || return 1
     # Print WHICH units, not just that some did. "system units have failed" is
-    # a fact nobody can act on, and this check runs after the recovery legs --
-    # the install harness asserts the same thing BEFORE them and passes, so
-    # anything failing here was left behind by TPM replacement or recovery
-    # re-enrolment, and the unit name is the entire finding.
+    # a fact nobody can act on. List the failed units and their status so a
+    # regression after an update or rollback can be diagnosed from the log.
     local failed
     failed=$(vm_ssh 'systemctl --failed --no-legend --plain' 2>/dev/null || true)
     [[ -z $failed ]] || {
@@ -258,7 +256,7 @@ reboot_and_assert() { # old boot id recovery mok expected-version
 }
 
 run_fixtures() {
-    local work state digest n1 n2
+    local work state digest n1 n2 composefs_id cmdline_id entries uki
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     state="$work/install-state.json"
@@ -275,6 +273,12 @@ run_fixtures() {
     chmod 600 "$state"
     assert_true 'mode-0600 install state accepts only non-secret handoff fields' install_state_is_safe "$state"
     assert_true 'handoff profile, tracking tag, and accepted digest agree' state_matches_profile "$state" floe
+    assert_true 'floe is a supported profile' valid_profile floe
+    assert_true 'snow is a supported profile' valid_profile snow
+    assert_true 'snowfield is a supported profile' valid_profile snowfield
+    assert_false 'unknown VM profile is rejected' valid_profile invalid
+    assert_false 'tag is rejected as an immutable deployment ref' valid_digest_ref ghcr.io/frostyard/floe:latest
+    assert_false 'digest from the wrong repository is rejected' valid_digest_ref "ghcr.io/other/floe@${digest}"
     assert_true 'immutable N+1 digest is accepted' valid_digest_ref "$n1"
     assert_true 'immutable N+2 digest is accepted' valid_digest_ref "$n2"
     assert_true 'tracking tag is accepted separately from immutable deployment refs' valid_tracking_ref ghcr.io/frostyard/floe:secure-test
@@ -285,6 +289,30 @@ run_fixtures() {
     assert_false 'non-timestamp image versions are rejected' valid_image_version 20260729
     assert_true 'successful oneshot reconciler may be inactive' reconciler_succeeded $'ActiveState=inactive\nResult=success'
     assert_false 'failed reconciler result is rejected' reconciler_succeeded $'ActiveState=inactive\nResult=exit-code'
+    composefs_id=$(printf 'c%.0s' {1..128})
+    if cmdline_id=$(composefs_from_cmdline "rw composefs=?$composefs_id") && [[ $cmdline_id == "$composefs_id" ]]; then
+        pass 'composefs parser returns its one digest'
+    else
+        fail 'composefs parser returns its one digest'
+    fi
+    assert_false 'composefs parser rejects a root-only command line' composefs_from_cmdline 'root=/dev/vda2'
+    assert_false 'composefs parser rejects multiple digests' composefs_from_cmdline "composefs=$composefs_id composefs=$composefs_id"
+
+    entries="$work/secure.conf"
+    uki="/EFI/Linux/bootc/bootc_composefs-$composefs_id.efi"
+    printf 'efi %s\n' "$uki" >"$entries"
+    assert_true 'Type #2-only efi entry is accepted' type2_only "$entries"
+    printf 'linux /vmlinuz\n' >>"$entries"
+    assert_false 'raw BLS fallback is rejected' type2_only "$entries"
+    assert_true 'Type #2-only uki entry is accepted via process substitution' type2_only <(printf 'uki %s\n' "$uki")
+
+    assert_true 'one signed PCR-11 token is accepted' signed_pcr11_token \
+        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[],"tpm2_pubkey_pcrs":[11]}}}'
+    assert_false 'a signed PCR-11 token with a direct PCR binding is rejected' signed_pcr11_token \
+        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[11],"tpm2_pubkey_pcrs":[11]}}}'
+    assert_false 'a token with no direct PCR binding but without signed PCR-11 is rejected' signed_pcr11_token \
+        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[],"tpm2_pubkey_pcrs":[]}}}'
+
     assert_true 'root status yields exactly one backing device' root_backing_device $'  device:  /dev/vda2\n'
     assert_false 'root status rejects no backing device' root_backing_device 'type: LUKS2'
     assert_false 'root status rejects multiple backing devices' root_backing_device $'device: /dev/vda2\ndevice: /dev/vdb2'

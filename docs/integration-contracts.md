@@ -167,7 +167,7 @@ read it. Snowfield's file carries Snow's set and Floe ships none.
 missing, changed or unexpected. Nothing reconciles installed Flatpaks with a
 changed set.
 
-`label` refuses to print while any source is invalid or stale, so a build
+`label` refuses to print while any source is invalid, so a build
 cannot stamp a label the repository disagrees with. The secure lane checks
 the label again on the pushed, signed digest before `latest` is promoted,
 and `test/core-flatpaks-test.sh` requires every packaging lane to pass the
@@ -176,9 +176,7 @@ label and check it.
 The Firn ISO carries no core list: its former
 `/usr/share/firn/core-flatpaks.json` fallback gave every product Snow's
 set and was retired once the ISO's Firn read the label.
-`flatpaks/legacy/firn-core-flatpaks.json`, Snow's set in the legacy
-`{"core": [...]}` shape and generated from `flatpaks/snow.json`, now feeds
-only `just firn-flatpak-seed`. `snow-first-setup` no longer ships
+The optional `just firn-flatpak-seed` recipe reads Snow’s set directly. `snow-first-setup` no longer ships
 ([ADR-0028](adr/0028-first-login-runs-chairlift-first-run.md)) and is
 withdrawn from APT ([ADR-0031](adr/0031-first-setup-retired-without-a-soak.md));
 its `core.json` defined no set.

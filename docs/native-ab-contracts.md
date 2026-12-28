@@ -297,17 +297,13 @@ a real, previously-working end-user feature — as an accepted trade-off.
 Suspend/resume (S3) is a different kernel mechanism and is unaffected by
 lockdown.
 
-The public update key is committed in-repo at
-`shared/native-ab/keys/import-pubring.gpg`. The image ships the combined
-runtime ring `shared/sysext/keys/import-pubring.gpg` (native update key plus
-the Frostyard repository key for signed sysext metadata) at
-`/usr/lib/systemd/import-pubring.gpg` AND `/usr/lib/systemd/import-pubring.pgp`
-(the latter is the name systemd 261's pull verification actually reads --
-its vendor path has no legacy `.gpg` fallback). Native publication verification
-continues to use the narrower native-only ring. (This path was created in Phase 3 as a
-DEV-only key — see `shared/native-ab/keys/README.md` — to unblock the
-publication guard ahead of schedule; the protected signing pipeline that
-replaces it with the real production key lands in Phase 7.)
+Native A/B images shipped a combined ring with the native update key and the
+Frostyard repository key for signed sysext metadata. The combined ring has
+been removed. Current bootc images use the
+[repository-only sysext keyring](../shared/sysext/keys/README.md) at both
+`/usr/lib/systemd/import-pubring.gpg` and `/usr/lib/systemd/import-pubring.pgp`.
+The separate key at `shared/native-ab/keys/import-pubring.gpg` remains for
+installer ISO index verification.
 
 ### Protected signing architecture
 

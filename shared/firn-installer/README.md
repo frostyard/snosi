@@ -273,11 +273,7 @@ the ISO carries no core list of its own: the former
 Snow's set, is gone, and `test/firn-installer-iso-test.sh --static`
 keeps it off the medium.
 
-Only the optional seed still uses `flatpaks/legacy/firn-core-flatpaks.json`:
-Snow's set in the legacy `{"core": [...]}` shape, generated from
-`flatpaks/snow.json`. Edit `flatpaks/snow.json`, then run
-`flatpaks/core-flatpaks.py generate-legacy`; CI and image builds refuse
-a stale file.
+The optional seed reads the app IDs directly from `flatpaks/snow.json`.
 
 The seed is Snow's set only: Firn copies the whole seeded installation,
 so seeding other products' sets would put them on every install.

@@ -89,7 +89,6 @@ common_ignored_paths=(
 inert_ci_paths=(
     '.github/workflows/ai-fix-requested.yml'
     '.github/workflows/bootc-secure-nightly.yml'
-    '.github/workflows/build-mechanics.yml'
     '.github/workflows/check-dependencies.yml'
     '.github/workflows/check-packages.yml'
     '.github/workflows/claude.yml'
