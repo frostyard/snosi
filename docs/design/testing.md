@@ -189,8 +189,9 @@ pins. It rejects competing selectors in the root `mkosi.conf`, the profile's
 ships the tools for the offered filesystems (ext4, btrfs, xfs and the FAT ESP),
 and replaces build-time SSH host keys with keys generated at boot. It also
 checks the boot-entry contract of
-[ADR-0022](../adr/0022-installer-graphical-and-console-boot-entries.md):
-console as the timed default, each tty1 frontend wanted only by its target,
+[ADR-0022](../adr/0022-installer-graphical-and-console-boot-entries.md) and
+[ADR-0052](../adr/0052-start-the-graphical-installer-by-default.md): graphical first and timed default,
+each tty1 frontend wanted only by its target,
 and a condition-free `firn-gui.service` that hands tty1 to the TUI on clean
 exit, no display, or exhausted retries. It also checks that the TUI shows
 recovery instructions on tty1 when its own retries are exhausted (#1510).

@@ -128,7 +128,7 @@ for so in libgtk-3.so.0 libgtk-4.so.1; do
     }
 done
 
-# GRUB offers both frontends plus opt-in speech; console stays the default.
+# GRUB offers both frontends plus opt-in speech; ordinary graphical is first and default.
 # The two graphical entries differ only in the explicit speech argument.
 grub=$(sed -n "/^cat >\"\$WORK\/grub.cfg\" <<'EOF'\$/,/^EOF\$/p" \
     "$root/shared/firn-installer/tools/build-iso.sh")
@@ -155,9 +155,11 @@ for entry in '"Install snosi (graphical)" --id=graphical --hotkey=g' \
         exit 1
     }
 done
-if ! grep -qx 'set default=console' <<<"$grub" ||
-    ! grep -qxE 'set timeout=[1-9][0-9]*' <<<"$grub"; then
-    echo 'Firn ISO grub.cfg must show a timed menu that defaults to the console entry' >&2
+if [[ $(awk '/^menuentry / {print; exit}' <<<"$grub") != *' --id=graphical --hotkey=g {' ]] ||
+    ! grep -qx 'set default=graphical' <<<"$grub" ||
+    ! grep -qx 'set timeout=5' <<<"$grub" ||
+    ! grep -qx 'set timeout_style=menu' <<<"$grub"; then
+    echo 'Firn ISO grub.cfg must show the graphical entry first and default to it after 5 seconds' >&2
     exit 1
 fi
 
