@@ -372,6 +372,15 @@ last manifest, and the removal list in `/etc/snosi/preset-reconcile/`, so
 bootc carries them forward with the enablement links during an upgrade and
 uses the older copies on rollback. Removed links are reported, not deleted; the one exception is the removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`), which stays and is not reported.
 
+The link of `systemd-pcrlock-make-policy.service` is not reported either,
+because `shared/bootc-secure/tree` masks that unit. Its policy is unused:
+disks unlock with the signed PCR 11 policy, and the secure image contract sets
+`pcrlock` to an empty value. The saved policy names PCR values that differ
+between trixie and forky, so the unit failed at every boot after a switch. The
+mask leaves a policy from an earlier image in the TPM and in
+`/var/lib/systemd/pcrlock.json`; `sudo /usr/lib/systemd/systemd-pcrlock remove-policy`
+removes both.
+
 Without a deployment-local snapshot, reconciliation uses the legacy
 snapshot and removal report in `/var/lib/snosi` if present, without updating
 either legacy file. A unit absent from both can receive an enable-only preset

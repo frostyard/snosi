@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "systemd-pcrlock on the secure bootc images",
+  "correction": "The empty pcrlock field of bootc-secure.json does not keep systemd-pcrlock from running. No preset names systemd-pcrlock-make-policy.service, so preset-all enables it, and it stores a TPM policy that nothing on the image uses. After a move between trixie and forky the stored PCR values no longer match and the unit fails at every boot. Mask the unit instead of repairing the policy.",
+  "evidence": "Snow VMs, 2026-12-28: trixie 20261223164626 to forky-20261228170025 without disk encryption (Failed to submit AuthorizeNV policy: Remote address changed), and with Secure Boot and TPM unlock, trixie 20261228165910 to the same forky image and a forky install moved to trixie.",
+  "promoted_to": "docs/design/build-pipeline.md"
+}
