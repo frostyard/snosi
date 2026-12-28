@@ -1,8 +1,4 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-if ! flatpak list --system --columns=application | grep '^io\.github\.kolunmi\.Bazaar$' >/dev/null; then
-    flatpak install --system -y io.github.kolunmi.Bazaar
-fi
-
-/usr/bin/flatpak run io.github.kolunmi.Bazaar "$@"
+exec "${BASH_SOURCE[0]%/*}/install-flatpak-app" io.github.kolunmi.Bazaar Bazaar "$@"
