@@ -124,7 +124,7 @@ such as `/dev/sdb`, not a partition such as `/dev/sdb1`.
      DISK=/dev/REPLACE-ME  # replace with the whole USB device
 
      if ! test -f "$ISO" || ! test -b "$DISK"; then
-       printf '%s\n' 'Need the ISO file and a USB block device. Nothing written.' >&2
+       printf '%s\n' 'Need the ISO file and a block device. Nothing written.' >&2
        exit 1
      fi
      device_type="$(lsblk -dn -o TYPE -- "$DISK")"
@@ -145,8 +145,8 @@ such as `/dev/sdb`, not a partition such as `/dev/sdb1`.
    )
    ```
 
-   `dd` ends with a byte count. Wait for the command to finish before you
-   remove the drive.
+   Wait for the block to finish. Check that `dd` printed a byte count and
+   reported no errors before you remove the drive.
 
 4. Reboot, open the firmware's one-time boot menu, and select the UEFI entry
    for the USB drive. Do not select the disk you intend to install onto.

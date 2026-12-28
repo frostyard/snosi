@@ -41,6 +41,7 @@ verify:
 	./test/snow-boot-menu-name-test.sh
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/docs-bootc-switch-test.py
+	python3 ./test/docs-firn-install-test.py
 	python3 ./test/snow-greeter-branding-test.py
 	python3 ./test/retirement-plan-test.py
 
