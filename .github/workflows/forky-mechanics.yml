@@ -35,7 +35,6 @@ on:
       - ".github/workflows/deploy-native-installer-redirect.yml"
       - ".github/workflows/ai-fix-requested.yml"
       - ".github/workflows/bootc-secure-nightly.yml"
-      - ".github/workflows/build-mechanics.yml"
       - ".github/workflows/check-dependencies.yml"
       - ".github/workflows/check-packages.yml"
       - ".github/workflows/claude.yml"
@@ -57,7 +56,7 @@ on:
       - ".github/workflows/validate.yml"
   workflow_dispatch:
   schedule:
-    # 05:45 UTC — clear of build-mechanics (03:30), nightly-compliance (04:30),
+    # 05:45 UTC — clear of nightly-compliance (04:30),
     # bootc-secure-nightly (06:00) and the 08:00/09:00 dependency checks.
     - cron: "45 5 * * *"
 

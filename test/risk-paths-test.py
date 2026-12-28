@@ -306,7 +306,6 @@ required_coverage = {
     "shared/snosi-report/tree/usr/lib/systemd/system-preset/06-snosi-health-report.preset": "publication",
     ".github/workflows/build.yml": "publication",
     ".github/workflows/build-images.yml": "publication",
-    ".github/workflows/build-mechanics.yml": "publication",
     ".github/workflows/build-installer-iso.yml": "publication",
     ".github/workflows/deploy-native-installer-redirect.yml": "publication",
     ".github/workflows/forky-publish.yml": "publication",
