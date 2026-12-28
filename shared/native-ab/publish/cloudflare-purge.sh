@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cloudflare-purge.sh — purge specific URLs from the Cloudflare edge cache.
 #
-# Invoked by promote.sh / withdraw.sh via --purge-hook with the exact metadata
+# Invoked by promote.sh via --purge-hook with the exact metadata
 # URLs to purge, signature first (SHA256SUMS.gpg then SHA256SUMS). The
 # cache-bypass rule plus the no-store Cache-Control header those two files carry
 # already keep them out of cache; this purge is belt-and-suspenders for an edge
