@@ -5,8 +5,8 @@
 # Keep the prompt for the encrypted root until it is answered.
 # systemd-gpt-auto-generator lifts the job timeout of /dev/mapper/root, but the
 # initrd waits for /dev/gpt-auto-root, which keeps the 90 s default. The prompt
-# also ends after 3 wrong answers. Both end in emergency mode, where the root
-# account is locked.
+# also ends when systemd-cryptsetup runs out of attempts. Both end in emergency
+# mode, where the root account is locked.
 
 check() {
     return 255

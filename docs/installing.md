@@ -224,8 +224,8 @@ Request the enrollment again from an installer USB drive that you
 1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no
    password.
 2. Run these commands. `mokutil --import` asks for a new one-time password;
-   `--timeout -1` removes the 10-second countdown from the blue screen. In a
-   test VM the firmware restarted the machine after about 5 minutes there.
+   `--timeout -1` removes the 10-second countdown from the blue screen. We
+   saw a test VM restart by itself after about 5 minutes there.
 
    ```bash
    openssl x509 -in /usr/lib/snosi/mok.crt -outform DER -out /tmp/snosi.cer

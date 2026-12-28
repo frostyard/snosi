@@ -31,7 +31,7 @@ validate_initrd_nvpcr_masks() {
 }
 
 # The prompt for the encrypted root must outlast the 90 s default device
-# timeout and 3 wrong answers (90snosi-root-unlock).
+# timeout and a run of wrong answers (90snosi-root-unlock).
 validate_initrd_root_unlock() {
     local units=$1/usr/lib/systemd/system
     grep -Fqsx 'JobTimeoutSec=infinity' "$units/dev-gpt\\x2dauto\\x2droot.device.d/50-snosi-root-unlock.conf" &&

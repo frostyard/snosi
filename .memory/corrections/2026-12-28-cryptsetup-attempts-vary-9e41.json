@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "docs/bootc-secure-operations.md, root unlock prompt",
+  "correction": "Do not promise a number of wrong passphrases per run. systemd-cryptsetup counts attempts, and a failed TPM unlock or a cached passphrase uses one too.",
+  "evidence": "Review of e56b5f13: the retry loop in src/cryptsetup/cryptsetup.c of systemd v262.2.",
+  "promoted_to": "docs/bootc-secure-operations.md"
+}
