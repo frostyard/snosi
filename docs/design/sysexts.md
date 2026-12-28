@@ -882,6 +882,13 @@ reboot; its vacuum (default `InstancesMax=3`, no `ProtectVersion=`) can
 delete the image an updex link points to; and it exits 1 whenever a component
 has only disabled features. Manual `systemd-sysupdate` runs stay available.
 
+Snow and Snowfield ship a base-image udev rule that tells UDisks to ignore
+loops backed by `.raw` images in this staging directory, including their
+partitions. The rule also matches `/lib/extensions.d/`, the spelling seen in
+sysfs when the backing path is relative to the `/var` mount. This keeps managed
+extensions out of GNOME Files without changing how they are merged.
+`test/snow-sysext-udisks-test.sh` checks the rule with `udevadm` and Bubblewrap.
+
 ### Automatic sysext updates (updex-update.timer)
 
 `frostyard-updex` 2.1.0 ships `updex-update.timer` and
