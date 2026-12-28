@@ -53,6 +53,8 @@ LIGHT = TRIXIE / "usr/share/themes/Snow-light"
 STYLE = TRIXIE / "usr/libexec/snow-gtk-style"
 STYLE_UNIT = TRIXIE / "usr/lib/systemd/user/snow-gtk-style.service"
 STYLE_DB = "service-db:shm/snow_gtk_style"
+STYLE_OBJECT = "/ca/desrt/dconf/shm/snow_gtk_style"  # the same database on the bus
+STYLE_KEY = "/org/gnome/desktop/interface/gtk-theme"
 USER_PRESETS = TREE / "usr/lib/systemd/user-preset"
 LIBADWAITA = THEME / "libadwaita/gtk.css"
 SKEL = TREE / "etc/skel/.config/gtk-4.0/gtk.css"
@@ -260,67 +262,90 @@ def load_style():
 def run_style(style, home, scheme, *steps):
     """Run the style program's main() against a stand-in for GSettings.
 
-    Each step is a color-scheme to switch to, or a signal to send. Returns the
-    volatile gtk-theme after the start and after each step, then what the
-    program left behind, and the keys it wrote.
+    Each step is a color-scheme to switch to, "lock" or "unlock" for an
+    administrator's lock on gtk-theme, or a signal to send. Returns the volatile
+    gtk-theme after the start and after each step, then what the program left
+    behind, and the (object, key) pairs it wrote. The settings are read-only
+    here: a write can only go to dconf's service.
     """
     volatile, handlers, signals, seen, wrote = {}, {}, {}, [], set()
-    state = {"scheme": scheme, "running": True, "synced": None}
+    state = {"scheme": scheme, "locked": False, "running": True}
+    if steps[0] == "locked":
+        state["locked"], steps = True, steps[1:]
+    profile = "/the/session's/own/profile"
+
+    def notify(signal_name):
+        for handler in handlers.get(signal_name, []):
+            handler(None, signal_name.partition("::")[2])
 
     class Settings:
         @staticmethod
         def new(schema):
             assert schema == "org.gnome.desktop.interface", schema
-            # dconf reads the profile when GSettings starts
-            assert os.environ.get("DCONF_PROFILE") == "snow-gtk-style", "wrong dconf profile"
+            # dconf reads the profile when GSettings starts. Another one than
+            # the session's can hold another style, or name another database.
+            assert os.environ.get("DCONF_PROFILE") == profile, "not the session's dconf profile"
             return Settings()
-
-        @staticmethod
-        def sync():
-            state["synced"] = dict(volatile)
 
         def get_string(self, key):
             return {"color-scheme": state["scheme"]}[key]
 
-        def set_string(self, key, value):
-            wrote.add(key)
-            volatile[key] = value
-            return True
-
-        def reset(self, key):
-            wrote.add(key)
-            volatile.pop(key, None)
+        def is_writable(self, key):
+            return {"gtk-theme": not state["locked"]}[key]
 
         def connect(self, name, handler):
             handlers.setdefault(name, []).append(handler)
+
+    class Variant:
+        def __init__(self, kind, value):
+            self.kind, self.value = kind, value
+
+        def get_data_as_bytes(self):
+            return types.SimpleNamespace(get_data=lambda: self)
+
+    class Bus:
+        def call_sync(self, name, path, interface, method, parameters, *_):
+            assert (name, interface, method) == (
+                "ca.desrt.dconf", "ca.desrt.dconf.Writer", "Change"), (name, interface, method)
+            change, = parameters.value
+            assert (parameters.kind, change.kind) == ("(ay)", "a{smv}")
+            for key, value in change.value.items():
+                wrote.add((path, key))
+                volatile[key] = None if value is None else value.value
 
     class MainLoop:
         def quit(self, *_):
             state["running"] = False
 
         def run(self):
-            seen.append(volatile.get("gtk-theme"))
+            seen.append(volatile.get(STYLE_KEY))
             for step in steps:
                 if isinstance(step, signal.Signals):
                     signals[step]()
+                elif step in ("lock", "unlock"):
+                    state["locked"] = step == "lock"
+                    notify("writable-changed::gtk-theme")
                 else:
                     state["scheme"] = step
-                    for handler in handlers.get("changed::color-scheme", []):
-                        handler(None, "color-scheme")
-                seen.append(volatile.get("gtk-theme"))
+                    notify("changed::color-scheme")
+                seen.append(volatile.get(STYLE_KEY))
             assert not state["running"], "the program ignored its stop signal"
 
     glib = types.SimpleNamespace(
-        MainLoop=MainLoop, PRIORITY_DEFAULT=0,
+        MainLoop=MainLoop, Variant=Variant, PRIORITY_DEFAULT=0,
         unix_signal_add=lambda _priority, number, handler: signals.update({number: handler}),
         get_user_data_dir=lambda: f"{home}/.local/share", get_home_dir=lambda: str(home),
         get_system_data_dirs=lambda: ["/usr/share"])
     repository = types.ModuleType("gi.repository")
-    repository.Gio, repository.GLib = types.SimpleNamespace(Settings=Settings), glib
+    repository.GLib = glib
+    repository.Gio = types.SimpleNamespace(
+        Settings=Settings, BusType=types.SimpleNamespace(SESSION="session"),
+        DBusCallFlags=types.SimpleNamespace(NONE=0),
+        bus_get_sync=lambda kind, _: {"session": Bus()}[kind])
     fakes = {"gi": types.ModuleType("gi"), "gi.repository": repository}
     saved = {name: sys.modules.get(name) for name in fakes}
     environ = dict(os.environ)
-    os.environ.pop("DCONF_PROFILE", None)
+    os.environ["DCONF_PROFILE"] = profile
     sys.modules.update(fakes)
     try:
         style.main()
@@ -332,7 +357,7 @@ def run_style(style, home, scheme, *steps):
                 del sys.modules[name]
             else:
                 sys.modules[name] = module
-    return seen, state["synced"], wrote
+    return seen, volatile.get(STYLE_KEY), wrote
 
 
 def check_style_program(style):
@@ -347,21 +372,27 @@ def check_style_program(style):
              ["default", "prefer-dark"], [None, "Snow-light", None]),
             ("follows light to dark and back", "default",
              ["prefer-dark", "prefer-light"], ["Snow-light", None, "Snow-light"]),
+            ("leaves a locked theme alone", "default",
+             ["locked", "prefer-dark", "default"], [None, None, None]),
+            ("follows a lock that comes and goes", "default",
+             ["lock", "unlock"], ["Snow-light", None, "Snow-light"]),
         ]:
             for stop in (signal.SIGTERM, signal.SIGINT):
                 try:
                     seen, left, wrote = run_style(style, home, scheme, *steps, stop)
-                except (AssertionError, KeyError) as error:
+                except (AssertionError, AttributeError, KeyError) as error:
                     check(f"the style program {name} ({stop.name})", False, repr(error))
                     continue
                 check(f"the style program {name} ({stop.name}): gtk-theme {expected}",
                       seen[:-1] == expected, str(seen))
-                check(f"... then clears its setting and waits for dconf ({stop.name})",
-                      left == {}, str(left))
-                check(f"... and writes no other key ({stop.name})", wrote <= {"gtk-theme"},
-                      str(wrote))
+                check(f"... then clears its setting ({stop.name})", left is None, str(left))
+                check(f"... and writes only the theme in its own database ({stop.name})",
+                      wrote == {(STYLE_OBJECT, STYLE_KEY)}, str(wrote))
         (home / ".themes/Snow").mkdir(parents=True)
-        seen, _, _ = run_style(style, home, "default", signal.SIGTERM)
+        try:
+            seen, _, _ = run_style(style, home, "default", signal.SIGTERM)
+        except (AssertionError, AttributeError, KeyError) as error:
+            seen = [repr(error)]
         check("the style program keeps a user's own theme named Snow", seen[0] is None, str(seen))
 
 
@@ -396,14 +427,11 @@ def check_light_style():
     check("Snow-light's index.theme names GtkTheme=Snow-light",
           index.is_file() and "\nGtkTheme=Snow-light\n" in index.read_text())
 
-    # The user's choice wins because of the order of the databases, and a
-    # volatile first database keeps the program out of the user's own.
+    # The user's choice wins because of the order of the databases.
     shared = databases(TREE / "etc/dconf/profile/user")
     check("the user profile reads the style database after every other",
           shared[:1] == ["user-db:user"]
           and databases(TRIXIE / "etc/dconf/profile/user") == shared + [STYLE_DB])
-    check("the style program's profile writes to the volatile style database",
-          databases(TRIXIE / "usr/share/dconf/profile/snow-gtk-style") == [STYLE_DB] + shared)
 
     unit = STYLE_UNIT.read_text() if STYLE_UNIT.is_file() else ""
     after = " ".join(re.findall(r"^After=(.*)$", unit, re.M)).split()
@@ -414,8 +442,6 @@ def check_light_style():
           and "\nPartOf=graphical-session.target\n" in unit)
     check("the style service stops before the bus and dconf do",
           {"dbus.service", "dconf.service"} <= set(after), str(after))
-    check("the style service stays off under a mandatory dconf profile",
-          "\nConditionPathExists=!/run/dconf/user/%U\n" in unit)
     check("no Snow user preset disables the style service",
           not any(re.search(r"^\s*disable\s+(snow-|\*)", preset.read_text(), re.M)
                   for preset in USER_PRESETS.glob("*.preset")))

@@ -6,16 +6,20 @@ GTK 4.18 applications without libadwaita read gtk-theme, not color-scheme,
 so one theme name cannot give them both styles. While the style is not dark
 this sets gtk-theme to Snow-light, otherwise it leaves the default, Snow.
 
-It never writes a user's settings. Its dconf profile sends every write to a
-database in XDG_RUNTIME_DIR, which the "user" profile reads last: a theme set
-by the user or an administrator wins, and nothing outlives the login. See
+It reads through the session's own dconf profile and never writes there. It
+asks dconf's service to write one named database in XDG_RUNTIME_DIR, which the
+"user" profile reads last: a theme set by the user or an administrator wins,
+and nothing outlives the login. See
 docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md.
 """
 
 import os
 import signal
 
-PROFILE = "snow-gtk-style"
+# The object of service-db:shm/snow_gtk_style. Naming it here, not in a dconf
+# profile, means that no profile can send the write to another database.
+DATABASE = "/ca/desrt/dconf/shm/snow_gtk_style"
+KEY = "/org/gnome/desktop/interface/gtk-theme"
 SHIPPED = "/usr/share"
 DARK = "Snow"
 LIGHT = "Snow-light"
@@ -33,21 +37,31 @@ def owns_theme(user_data, home, system_data):
 
 
 def main():
-    # Before GSettings starts. Without this profile dconf refuses the writes.
-    os.environ["DCONF_PROFILE"] = PROFILE
     from gi.repository import Gio, GLib
 
     settings = Gio.Settings.new("org.gnome.desktop.interface")
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+    def write(theme):
+        """Set the theme in the volatile database, or clear it with None."""
+        value = None if theme is None else GLib.Variant("s", theme)
+        change = GLib.Variant("a{smv}", {KEY: value}).get_data_as_bytes()
+        bus.call_sync("ca.desrt.dconf", DATABASE, "ca.desrt.dconf.Writer", "Change",
+                      GLib.Variant("(ay)", (change.get_data(),)), None,
+                      Gio.DBusCallFlags.NONE, -1, None)
 
     def update(*_):
+        # An administrator can lock the theme without setting one.
         if (settings.get_string("color-scheme") != "prefer-dark"
+                and settings.is_writable("gtk-theme")
                 and owns_theme(GLib.get_user_data_dir(), GLib.get_home_dir(),
                                GLib.get_system_data_dirs())):
-            settings.set_string("gtk-theme", LIGHT)
+            write(LIGHT)
         else:
-            settings.reset("gtk-theme")
+            write(None)
 
     settings.connect("changed::color-scheme", update)
+    settings.connect("writable-changed::gtk-theme", update)
     update()
 
     loop = GLib.MainLoop()
@@ -55,8 +69,7 @@ def main():
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, loop.quit)
     loop.run()
 
-    settings.reset("gtk-theme")
-    Gio.Settings.sync()
+    write(None)
 
 
 if __name__ == "__main__":

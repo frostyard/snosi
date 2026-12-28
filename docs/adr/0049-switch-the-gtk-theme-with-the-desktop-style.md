@@ -28,15 +28,20 @@ stylesheet unchanged. The user service `snow-gtk-style.service` watches
 The service never writes a user's settings. It writes to a dconf database of
 its own, `service-db:shm/snow_gtk_style`, which dconf keeps only in
 `XDG_RUNTIME_DIR`. `/etc/dconf/profile/user` reads that database last. The order
-alone therefore decides that a `gtk-theme` or a lock set by the user or an
-administrator wins, also one set at the same moment. The service uses the
-profile `snow-gtk-style`, which lists the same databases with its own first,
-because dconf writes to the first.
+alone therefore decides that a `gtk-theme` set by the user or an administrator
+wins, also one set at the same moment.
 
-It leaves the theme alone when a theme named `Snow` or `Snow-light` comes before
-the image's in GTK's search path, and does not start under a mandatory dconf
-profile (`/run/dconf/user/<uid>`), which would send its writes to the user's
-database. A user's `~/.config/gtk-4.0/gtk.css` still loads above either theme.
+It reads the style through the dconf profile of the session, whichever that is.
+It writes without a profile: it calls dconf's service on the session bus and
+names its database (`/ca/desrt/dconf/shm/snow_gtk_style`, the call that GSettings
+makes itself). So no local or mandatory profile can send its write to a user's
+database.
+
+Where it is not sure to be wanted, it sets nothing and the theme stays `Snow`:
+when `gtk-theme` is locked, also without a value, and when a theme named `Snow`
+or `Snow-light` comes before the image's in GTK's search path. Under a profile
+that does not list its database, what it sets has no effect. A user's
+`~/.config/gtk-4.0/gtk.css` still loads above either theme.
 
 **Forky** (`shared/suite/forky/snow-tree`). GTK 4.24 follows the style itself, so
 `Snow/gtk-4.0/gtk.css` imports GTK's stylesheet that holds the light, dark and
@@ -51,7 +56,9 @@ high-contrast themes. No service, second theme or extra database ships.
   service restarts.
 - A machine whose `/etc/dconf/profile/user` was changed locally keeps that file.
   These applications then stay dark until it gets the line
-  `service-db:shm/snow_gtk_style` at its end.
+  `service-db:shm/snow_gtk_style` at its end. That local file, with the line,
+  carries over to forky. Nothing fills the database there, so the theme is right,
+  but the warning below stays until the line is removed.
 - A program that reads settings without a session bus, such as `gsettings` from
   a root service, prints one dconf warning about the missing database. The value
   it reads is right.
@@ -59,6 +66,9 @@ high-contrast themes. No service, second theme or extra database ships.
 - An opt-out is `systemctl --user mask --now snow-gtk-style.service`, or any
   own `gtk-theme`.
 - When trixie goes, `shared/suite/trixie/snow.conf` and its tree go with it.
+- The bus call is dconf's own protocol, not a public API. Trixie keeps dconf
+  0.40. If the call is refused, the service fails at its start and the theme
+  stays `Snow`.
 
 ## Alternatives considered
 
@@ -66,6 +76,9 @@ high-contrast themes. No service, second theme or extra database ships.
   its value from the same choice by the user, a write could replace a choice
   made at the same moment, and a value left by a crash names a theme that an
   older image does not have.
+- **A dconf profile for the service, with its database first:** a local profile
+  of the same name replaces it and can name the user's database, and its fixed
+  list misses a style or a lock that the session's own profile reads.
 - **A `gtk-dark.css` variant beside a light `gtk.css`:** GTK 4.18 picks the
   variant from `gtk-application-prefer-dark-theme`, which the desktop style
   does not set, so these windows would be light in the dark style.

@@ -1,7 +1,0 @@
-# For snow-gtk-style.service only: the databases of the "user" profile, with
-# the volatile one first, because dconf writes to the first.
-service-db:shm/snow_gtk_style
-user-db:user
-system-db:local
-system-db:site
-system-db:distro

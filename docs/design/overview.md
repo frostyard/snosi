@@ -159,7 +159,8 @@ frostyard/core's design system
 
 Trixie's GTK 4.18 reads only `gtk-theme` for these apps, so the user service
 `snow-gtk-style.service` sets it to `Snow-light` while `color-scheme` is not
-`prefer-dark`, and resets it otherwise and when it stops. It writes only to
+`prefer-dark` and the theme is not locked, and resets it otherwise and when it
+stops. It reads through the session's dconf profile and writes only to
 `service-db:shm/snow_gtk_style`, a dconf database in `XDG_RUNTIME_DIR` that
 `/etc/dconf/profile/user` reads last: any theme choice by the user or an
 administrator wins, and nothing persists
