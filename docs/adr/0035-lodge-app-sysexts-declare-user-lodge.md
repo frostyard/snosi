@@ -1,6 +1,6 @@
 # 0035 — Lodge app sysexts declare user lodge
 
-- **Status:** Accepted
+- **Status:** Historical; the dedicated build guard retired in [ADR-0053](0053-stop-distributing-the-notesd-sysext.md).
 - **Date:** 2026-11-11
 
 ## Context

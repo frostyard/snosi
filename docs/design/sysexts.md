@@ -66,7 +66,6 @@ Sysexts are overlay images that extend the immutable base OS by adding files und
 | **localsend** | localsend | LocalSend file sharing (pinned upstream .deb via verified_download, relocated from /opt by `shared/packages/localsend/relocate.sh`, which also finds and checks the 1 desktop file, `localsend_app.desktop` up to 1.18.2 and `org.localsend.localsend_app.desktop` from 1.19.0, again in `mkosi.finalize`; built against gui-base) |
 | **moonlight** | moonlight-qt | Moonlight game-streaming client (Frostyard APT package from frostyard/omarchy-apps, repacked upstream AppImage; pairs with the sunshine host; built against gui-base) |
 | **nix** | nix-setup-systemd | Nix package manager with systemd integration |
-| **notesd** | frostyard-notesd | Frostnotes notes daemon (`notesd`, `notesctl`) and Lodge notes app — downloaded via `verified_download()` from frostyard/frostnotes GitHub releases after its build-provenance attestation is checked ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)) |
 | **obsidian** | obsidian | Obsidian desktop app (pinned upstream .deb via verified_download, relocated from /opt; built against gui-base) |
 | **openbot** | openbot | OpenBot desktop workspace for AI agents. The build extracts the pinned x86-64 AppImage under `/usr/lib/openbot`. Opt-in on Snow and Snowfield. [PolyForm Noncommercial license](https://github.com/nightly-labs/openbot/blob/v0.81.3/LICENSE). |
 | **paseo** | paseo | Paseo coding agent workspace desktop app (pinned .deb via verified_download from getpaseo/paseo GitHub releases, relocated from /opt) |
@@ -131,14 +130,14 @@ When adding a new sysext direct download, add the checksum entry to
 `sysext-checksums.json` and add the upstream version check to the
 `check-sysext-updates` job.
 
-### Attested downloads (notesd)
+### Attested downloads
 
 A first-party release `.deb` that the upstream workflow attests (GitHub
 build-provenance attestation) carries an `attestation` object in its
 `sysext-checksums.json` entry:
 
 ```json
-"attestation": {"repository": "frostyard/frostnotes", "signer_workflow": ".github/workflows/release.yml"}
+"attestation": {"repository": "example/app", "signer_workflow": ".github/workflows/release.yml"}
 ```
 
 `shared/download/verify-attestations.sh [KEY...]` downloads each such pin with
@@ -148,15 +147,20 @@ refs/tags/v<version> --deny-self-hosted-runners`. The source ref is always the
 tag of the pinned `version`. It reads `${CHECKSUMS_FILE:-<dir>/sysext-checksums.json}`,
 uses `${GH:-gh}`, accepts only key names that match `^[A-Za-z0-9][A-Za-z0-9._+-]*$` (an argument that does not match fails before any file path is built; in the no-argument mode jq checks the key names of the JSON file before it builds the list, so a key with a newline cannot split into 2 keys, and an entry with an `attestation` field and a bad key name fails the run), and fails closed: a named key without attestation metadata, a
 missing field, a failed download, a SHA-256 mismatch, a failed verify, or no
-attested key at all exits non-zero. It prints key names and outcomes only.
+attested key at all exits non-zero by default. The build jobs pass
+`--allow-empty` because none of the current pins needs an attestation. With
+this flag, zero attested pins is a no-op; any pin with an `attestation` field
+still has to verify. Explicit named pins cannot use this flag. The script
+prints key names and outcomes only.
 
-The check runs at two points ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)):
+For an attested pin, the check runs at two points ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)):
 
 - **Pin time.** `check-dependencies.yml` (`check-sysext-updates`) writes a
   candidate pin to a temporary copy of the JSON, runs the script on it, and
   moves it over the real file only when it passes. On failure nothing is pinned,
   the job logs `::error::` and fails in its last step, after the PR step, so
-  the other updates still get their PR. Use the same script by hand after
+  the other updates still get their PR. There are no current callers of the
+  poller’s attested pin helper. Use the same script by hand after
   `shared/download/update-checksums.sh <key> <url> <version>` on an attested key
   (the update script keeps `.attestation` but does not verify).
 - **Every build.** `build.yml` runs the script in the step `Verify attested
@@ -167,33 +171,7 @@ The check runs at two points ([ADR-0024](../adr/0024-verify-attestations-of-firs
   digest. The check is a workflow step because `gh` is not in the mkosi
   buildroot.
 
-`test/verify-attestations-test.sh` fixtures the script with a stub `gh`;
-`test/suite-sysexts-test.sh` checks the notesd sysext and its pin.
-
-**Lodge account contract.** The notes daemon resolves the system user
-`lodge` at start ([#1245](https://github.com/frostyard/snosi/issues/1245)).
-The notesd deb declares that user in `usr/lib/sysusers.d/frostnotes.conf`,
-with the line byte-identical to Lodge's own
-`u lodge - "lodge, the tailnet web shell for frostyard's apps" /var/lib/lodge`.
-`shared/sysext/finalize/sysext-lodge-accounts-guard.sh`, wired in notesd,
-fails the sysext build when the delta ships a Lodge app manifest
-and no sysusers file holds that exact line, when
-`usr/lib/sysusers.d/lodge.conf` lacks it, or when a `*.service` or `*.socket`
-names a user or group that the delta's sysusers files do not declare. That
-last check reads only unit files, the regular `*.service` and `*.socket` files
-under `usr/lib/systemd/system`, template units included. It drops a comment
-line (first non-blank character `#` or `;`) even inside a continued value and
-joins a line that ends with `\` with the next non-comment line; `User=`,
-`Group=`, `SupplementaryGroups=` and `DynamicUser=` count in `[Service]`,
-`SocketUser=` and `SocketGroup=` in `[Socket]`; the last assignment of a
-scalar key wins, and `SupplementaryGroups=` accumulates. An effective
-`DynamicUser=` of yes skips only `User=` and `Group=`; the socket keys and the
-supplementary groups are always checked. The guard does not emulate systemd's
-drop-in merging (`<unit>.d`, a template's directory, a type-wide `service.d`,
-a prefix directory, and their precedence). It fails closed: a `*.conf` file in
-any `*.d` directory under `usr/lib/systemd/system` that sets one of those six
-keys fails the build, so an account key belongs in the unit file
-([ADR-0035](../adr/0035-lodge-app-sysexts-declare-user-lodge.md)).
+`test/verify-attestations-test.sh` covers verification and pinning with a stub `gh`.
 
 Every sysext must also have a `mkosi.images/<name>/required-paths.txt`: one
 absolute path per line (comments with `#`) that must exist in the finished
@@ -243,7 +221,7 @@ installed" at build time, contributes nothing to the delta, and its paths will
 always fail the check even though they exist at runtime — caught live when
 `wget` in debdev's list failed CI on the first run.
 
-`code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `notesd`, `paseo`, and `sunshine` are the current exceptions to the `Packages=` line: each downloads a pinned upstream artifact with `verified_download()` and installs it with `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
+`code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `paseo`, and `sunshine` are the current exceptions to the `Packages=` line: each downloads a pinned upstream artifact with `verified_download()` and installs it with `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
 
 ## Sysext-Specific Extra Files
 
@@ -495,31 +473,36 @@ The nix system tmpfiles rules (`/usr/lib/tmpfiles.d`) target the bind-mount sour
 - No `mkosi.extra/` unit files: the Debian packages ship the units (`podman.socket`, `podman.service` and others) in `/usr/lib/systemd/system`, and the build guard checks the delta for them
 - `usr/lib/extension-release.d/extension-release.podman` — `EXTENSION_RELOAD_MANAGER=1`, so `systemd-sysext` reloads PID 1 after a merge and the units start in the same boot, for example after `updex features enable podman --now` (snosi#1189; [ADR-0026](../adr/0026-sysexts-with-system-units-reload-the-manager.md)). The build guard `sysext-reload-manager-guard.sh` requires it. `SYSEXT_REVISION=1` republishes it at the same package version; remove it when the package version bumps
 
-### notesd
-- `mkosi.postinst.chroot` — Downloads the frostyard-notesd .deb (frostyard/frostnotes GitHub release, no apt repo) via `verified_download()`, checks its `Depends: systemd` against the merged buildroot with `shared/download/deb-dependencies.sh`, then `dpkg -i`. The pin carries attestation metadata, checked at pin time and at every build (see [Attested downloads](#attested-downloads-notesd)). No maintainer scripts, no `/etc` file and no tmpfiles (the units use `StateDirectory=`/`RuntimeDirectory=`), so there is no `mkosi.finalize`
-- The deb ships `notesd`, `notesctl`, `frostnotes.service`, `frostnotes-lodge.socket`, `usr/lib/sysusers.d/frostnotes.conf` (user `frostnotes`, the groups `lodge` and `lodge-apps` so the socket starts without Lodge's own sysext, and user `lodge` with lodge's own line byte for byte, because the daemon resolves that user at start) and the Lodge app under `/usr/share/lodge/apps/notes/` (`app.json`, `web/`). The Lodge gateway is separate and is not part of this sysext
-- `usr/lib/systemd/system-preset/40-notesd.preset` — Enables `frostnotes-lodge.socket` and `frostnotes.service`
-- `usr/lib/systemd/system/multi-user.target.d/10-notesd.conf` — `Upholds=frostnotes-lodge.socket frostnotes.service` (core ADR-0063). Neither unit has a `Condition*=`
-- `usr/lib/extension-release.d/extension-release.notesd` — `EXTENSION_RELOAD_MANAGER=1`, so `systemd-sysext refresh` reloads PID 1 and PID 1 sees the new and changed unit files. When an update takes effect depends on the refresh: see [When a sysext update takes effect](#when-a-sysext-update-takes-effect). mkosi keeps the keys of a shipped file and only adds the missing ones (`ID`, `SYSEXT_ID`, `SYSEXT_SCOPE`, `ARCHITECTURE`, ...) after the extra trees and the postinst
-- `mkosi.images/base/mkosi.extra/usr/lib/sysupdate.notesd.d/notesd.transfer` has no `RequisiteFeatures=`: core ADR-0058 keeps the transfer free of it. The Notes web app and hosted device sync still need a separately maintained Lodge gateway; this sysext supplies the backing daemon and socket, not the gateway. ADR-0058 gave updex#455 (no enforcement) as its reason; updex 2.1.1 and later enforce `RequisiteFeatures=` as an AND gate, so adding it now needs a core decision that amends ADR-0058 first
-
 ### Retired server add-ons
 
-Snosi no longer builds or offers the `lodge`, `porterd` or `maild` sysexts
-on any product or suite ([ADR-0044](../adr/0044-retire-unused-server-sysexts.md)).
-This does not remove the Frostmail Flatpak, change `notesd` or its Lodge
-socket, or replace an independently installed Lodge gateway.
+Snosi no longer builds or offers `lodge`, `porterd`, `maild` or `notesd` on
+any product or suite ([ADR-0044](../adr/0044-retire-unused-server-sysexts.md),
+[ADR-0053](../adr/0053-stop-distributing-the-notesd-sysext.md)). Frostmarks
+has no Snosi build or transfer. This does not remove the Frostmail Flatpak
+or change separately installed packages.
 
-On a fresh install the three add-ons are absent from `updex features list`.
-After an upgrade they are no longer listed, enabled by name, or updated via
-Updex, assuming no separately supplied transfer and feature definitions.
-An enablement drop-in alone does not restore a missing definition. The
-update does not remove local `.raw` images or links, stop services, erase
-configuration or data, or withdraw published artifacts. On the same Debian
-suite, a compatible linked image still merges at boot and its units can
-still start; they receive no further updates from Snosi. On a suite switch,
-a link to the old suite's image does not merge and Updex has no transfer to
-relink it. This is retirement from distribution, not automatic uninstall.
+Fresh hosts do not show these add-ons in `updex features list`. On upgrade,
+Updex enumerates the current feature/transfer definitions, not the enabled
+flags or raw files left on disk. A local enablement drop-in alone does not
+restore a missing definition. The OS upgrade does not remove any local raw
+images, links, data or configuration. It also does not stop a manually
+installed service or withdraw a published file.
+
+On a same-suite update, a compatible linked image still merges, and its own
+units, presets and sysusers fragments still come from that image. The add-on
+is no longer updated. On a suite switch, systemd-sysext does not merge an
+incompatible old-suite image; Updex sees no active transfer for the retired
+feature to relink. The old link and files stay available for rollback. The
+loss of that runtime on a suite switch is not an uninstall. These statements
+assume no separately supplied transfer/feature definitions.
+
+If you want to stop an installed add-on, back up its data and retain the old
+signed artifacts first. Use `updex features disable <name> --now` on an
+image that still defines it, not on a new image that no longer recognizes it.
+This removes local sysext copies and unmerges units, so check their processes
+have stopped too. If you already upgraded, return to the previous deployment
+that offered it before using that command. Do not delete application data as
+part of the OS update.
 
 ### pilothouse (retired)
 The pilothouse sysext (frostyard-pilothouse, the web administration console

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
+- **Follow-up:** [ADR-0053](0053-stop-distributing-the-notesd-sysext.md) retires notesd separately.
 
 ## Context
 

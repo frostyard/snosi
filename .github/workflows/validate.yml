@@ -413,9 +413,8 @@ jobs:
         # workflows and the docs claims. No root, network or image build.
         run: ./test/retired-pilothouse-wiring-test.sh
 
-      - name: Validate notesd and retired server sysext wiring
-        # Keep checking the notesd unit/pin contract; reject build or update
-        # wiring for retired sysexts. No root, network, or image build.
+      - name: Validate retired server sysexts stay out of builds and updates
+        # No root, network, or image build.
         run: ./test/suite-sysexts-test.sh
 
       - name: Validate sysext attestation verification
@@ -537,9 +536,6 @@ jobs:
 
       - name: Test sysext reload-manager guard
         run: ./test/sysext-reload-manager-guard-test.sh
-
-      - name: Test sysext lodge accounts guard
-        run: ./test/sysext-lodge-accounts-guard-test.sh
 
       - name: Test geoclue account provisioning
         run: sudo python3 ./test/geoclue-state-scope-test.py

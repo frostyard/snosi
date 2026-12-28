@@ -174,14 +174,45 @@ else
     fail 'no key with attestation metadata fails'
 fi
 
+# The build can have zero attested pins, but bad metadata still fails and
+# valid attested pins still get verified in the build mode.
+run_script "$work/none.json" --allow-empty
+if [[ $rc -eq 0 && ! -s "$work/gh.log" ]] && grep -Fq 'no attested pins' <<<"$out"; then
+    pass 'build mode accepts no attested pins without calling gh'
+else
+    fail 'build mode accepts no attested pins without calling gh'
+fi
+run_script "$work/good.json" --allow-empty
+if [[ $rc -eq 0 && $(wc -l <"$work/gh.log") -eq 2 ]]; then
+    pass 'build mode verifies all attested pins when present'
+else
+    fail 'build mode verifies all attested pins when present'
+fi
+for bad_json in '{"bad": {"attestation": null}}' '{"bad/key": {"attestation": {}}}' '{"bad": false}' '{} garbage' '{} {}'; do
+    printf '%s
+' "$bad_json" >"$work/bad.json"
+    run_script "$work/bad.json" --allow-empty
+    if [[ $rc -ne 0 && ! -s "$work/gh.log" ]]; then
+        pass "build mode rejects bad input: $bad_json"
+    else
+        fail "build mode rejects bad input: $bad_json"
+    fi
+done
+run_script "$work/none.json" --allow-empty gamma
+if [[ $rc -ne 0 && ! -s "$work/gh.log" ]]; then
+    pass 'build mode cannot bypass a named key'
+else
+    fail 'build mode cannot bypass a named key'
+fi
+
 # 9b. Key names are plain names. A JSON key with a newline must not split into
-# 2 list items (that once made the script re-check `notesd` and `other` and
+# 2 list items (that once made the script re-check `sample` and `other` and
 # never check the crafted entry), and a bad explicit argument must fail before
 # any file path is built from it.
-jq '. + {"notesd\nother": {"attestation": {}}}' "$work/good.json" >"$work/nlkey.json"
+jq '. + {"sample\nother": {"attestation": {}}}' "$work/good.json" >"$work/nlkey.json"
 jq -e 'keys | map(select(contains("\n"))) | length == 1' "$work/nlkey.json" >/dev/null
 run_script "$work/nlkey.json"
-if [[ $rc -ne 0 ]] && grep -Fq 'invalid key names' <<<"$out" && grep -Fq 'notesd\nother' <<<"$out" &&
+if [[ $rc -ne 0 ]] && grep -Fq 'invalid key names' <<<"$out" && grep -Fq 'sample\nother' <<<"$out" &&
     grep -Fq 'OK alpha' <<<"$out" && grep -Fq 'OK beta' <<<"$out"; then
     pass 'an attested entry whose key has a newline fails the run'
 else
@@ -255,16 +286,8 @@ else
     fail 'output carries key names and outcomes only'
 fi
 
-# 12. The real pins carry at least one attested entry.
-if jq -e '[to_entries[] | select(.value.attestation != null)] | length > 0' \
-    "$ROOT_DIR/shared/download/sysext-checksums.json" >/dev/null; then
-    pass 'sysext-checksums.json carries at least one attested entry'
-else
-    fail 'sysext-checksums.json carries at least one attested entry'
-fi
-
 # 13. build.yml runs the script, with GH_TOKEN, right before mkosi builds.
-verify_line=$(grep -n 'run: ./shared/download/verify-attestations.sh$' "$BUILD_WORKFLOW" | head -n1 | cut -d: -f1 || true)
+verify_line=$(grep -n 'run: ./shared/download/verify-attestations.sh --allow-empty$' "$BUILD_WORKFLOW" | head -n1 | cut -d: -f1 || true)
 mkosi_line=$(grep -n 'sudo -E mkosi build$' "$BUILD_WORKFLOW" | head -n1 | cut -d: -f1 || true)
 if [[ -n "$verify_line" && -n "$mkosi_line" && "$verify_line" -lt "$mkosi_line" ]]; then
     pass 'build.yml runs verify-attestations.sh before sudo -E mkosi build'
@@ -279,7 +302,7 @@ step=$(awk '
 next_step=$(awk '/^      - name: Verify attested sysext downloads$/ { f = 1; next } f && /^      - name: / { print; exit }' "$BUILD_WORKFLOW")
 token_line='GH_TOKEN: ${{ github.token }}'
 if grep -Fq "$token_line" <<<"$step" &&
-    grep -Fq 'run: ./shared/download/verify-attestations.sh' <<<"$step" &&
+    grep -Fq 'run: ./shared/download/verify-attestations.sh --allow-empty' <<<"$step" &&
     [[ "$next_step" == '      - name: Build main and sysexts' ]]; then
     pass 'the verify step sets GH_TOKEN and sits right before the main build step'
 else
@@ -303,7 +326,7 @@ forky_build=$(awk '
     in_step { print }
 ' <<<"$forky_job")
 if grep -Fq "$token_line" <<<"$forky_step" &&
-    grep -Fq 'run: ./shared/download/verify-attestations.sh' <<<"$forky_step" &&
+    grep -Fq 'run: ./shared/download/verify-attestations.sh --allow-empty' <<<"$forky_step" &&
     [[ "$forky_next" == '      - name: Build forky sysexts' ]] &&
     grep -Eq '^[[:space:]]*sudo -E \./scripts/mkosi-build-retry\.sh mkosi --release forky build$' <<<"$forky_build"; then
     pass 'build-forky runs the verify step with GH_TOKEN right before its wrapped forky build'
@@ -317,7 +340,6 @@ deps_workflow="$ROOT_DIR/.github/workflows/check-dependencies.yml"
 pr_line=$(grep -n 'uses: peter-evans/create-pull-request@' "$deps_workflow" | head -n1 | cut -d: -f1 || true)
 final_line=$(grep -n 'name: Fail when an attestation did not verify' "$deps_workflow" | head -n1 | cut -d: -f1 || true)
 if grep -Fq 'CHECKSUMS_FILE="$cand" ./shared/download/verify-attestations.sh "$key"' "$deps_workflow" &&
-    grep -Fq 'pin_attested notesd' "$deps_workflow" &&
     grep -Fq 'GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}' "$deps_workflow" &&
     [[ -n "$pr_line" && -n "$final_line" && "$pr_line" -lt "$final_line" ]]; then
     pass 'check-dependencies.yml verifies a candidate pin and fails the job after the PR step'
@@ -357,16 +379,16 @@ printf '%s\n' "$url" >>"${STUB_CURL_LOG:?}"
 cp "${STUB_CURL_PAYLOAD:?}" "$out"
 EOS
 chmod +x "$work/pinbin/curl"
-printf 'new notesd payload\n' >"$work/pin-payload.deb"
+printf 'new sample payload\n' >"$work/pin-payload.deb"
 pin_payload_sha=$(sha256sum "$work/pin-payload.deb" | cut -d' ' -f1)
 cat >"$work/pin-before.json" <<EOS
 {
   "other": {"url": "https://example.invalid/other.deb", "sha256": "$(printf '%064d' 7)", "version": "9.9.9"},
-  "notesd": {
-    "url": "https://example.invalid/releases/download/v0.1.0/notesd_0.1.0.deb",
+  "sample": {
+    "url": "https://example.invalid/releases/download/v0.1.0/sample_0.1.0.deb",
     "sha256": "$(printf '%064d' 1)",
     "version": "0.1.0",
-    "attestation": {"repository": "example/notes", "signer_workflow": ".github/workflows/release.yml"}
+    "attestation": {"repository": "example/sample", "signer_workflow": ".github/workflows/release.yml"}
   }
 }
 EOS
@@ -384,7 +406,7 @@ run_pin() {
 CHECKSUMS="shared/download/sysext-checksums.json"
 ATTESTATION_FAILED=""
 $(cat "$pin_fn")
-pin_attested notesd '$version' '$url'
+pin_attested sample '$version' '$url'
 printf 'ATTESTATION_FAILED=[%s]\n' "\$ATTESTATION_FAILED"
 EOS
     pin_rc=0
@@ -393,26 +415,26 @@ EOS
         bash -e "$work/pin-run.sh" 2>&1) || pin_rc=$?
 }
 
-run_pin 0.2.0 'https://example.invalid/releases/download/v0.2.0/notesd_0.2.0.deb'
+run_pin 0.2.0 'https://example.invalid/releases/download/v0.2.0/sample_0.2.0.deb'
 if [[ $pin_rc -eq 0 ]] &&
     jq -e --arg s "$pin_payload_sha" '
-        .notesd.version == "0.2.0" and .notesd.sha256 == $s
-        and .notesd.url == "https://example.invalid/releases/download/v0.2.0/notesd_0.2.0.deb"
-        and .notesd.attestation == {"repository": "example/notes", "signer_workflow": ".github/workflows/release.yml"}' \
+        .sample.version == "0.2.0" and .sample.sha256 == $s
+        and .sample.url == "https://example.invalid/releases/download/v0.2.0/sample_0.2.0.deb"
+        and .sample.attestation == {"repository": "example/sample", "signer_workflow": ".github/workflows/release.yml"}' \
         "$pin_json" >/dev/null &&
     jq -e '.other.version == "9.9.9"' "$pin_json" >/dev/null &&
-    grep -Fq 'ATTESTATION_FAILED=[]' <<<"$pin_out" && grep -Fq 'Pinned notesd 0.2.0' <<<"$pin_out" &&
+    grep -Fq 'ATTESTATION_FAILED=[]' <<<"$pin_out" && grep -Fq 'Pinned sample 0.2.0' <<<"$pin_out" &&
     grep -Fq -- '--source-ref refs/tags/v0.2.0' "$work/gh.log" &&
-    grep -Fq -- '--repo example/notes' "$work/gh.log"; then
+    grep -Fq -- '--repo example/sample' "$work/gh.log"; then
     pass 'pin_attested writes the new pin and keeps .attestation after a good verify'
 else
     fail 'pin_attested writes the new pin and keeps .attestation after a good verify'
     printf '%s\n' "$pin_out" >&2
 fi
 
-run_pin 0.2.0 'https://example.invalid/releases/download/v0.2.0/notesd_0.2.0.deb' 1
+run_pin 0.2.0 'https://example.invalid/releases/download/v0.2.0/sample_0.2.0.deb' 1
 if [[ $pin_rc -eq 0 ]] && cmp -s "$work/pin-before.json" "$pin_json" &&
-    grep -Fq 'ATTESTATION_FAILED=[notesd ]' <<<"$pin_out" && grep -Fq '::error::notesd 0.2.0 is not pinned' <<<"$pin_out" &&
+    grep -Fq 'ATTESTATION_FAILED=[sample ]' <<<"$pin_out" && grep -Fq '::error::sample 0.2.0 is not pinned' <<<"$pin_out" &&
     ! grep -Fq 'Pinned' <<<"$pin_out"; then
     pass 'pin_attested leaves the file byte-identical and records the key after a failed verify'
 else
@@ -420,9 +442,9 @@ else
     printf '%s\n' "$pin_out" >&2
 fi
 
-run_pin 0.2.0 'https://example.invalid/releases/download/v0.2.0/missing/notesd_0.2.0.deb'
+run_pin 0.2.0 'https://example.invalid/releases/download/v0.2.0/missing/sample_0.2.0.deb'
 if [[ $pin_rc -eq 0 ]] && cmp -s "$work/pin-before.json" "$pin_json" && [[ ! -s "$work/gh.log" ]] &&
-    grep -Fq 'ATTESTATION_FAILED=[notesd ]' <<<"$pin_out"; then
+    grep -Fq 'ATTESTATION_FAILED=[sample ]' <<<"$pin_out"; then
     pass 'pin_attested records the key and runs no verify after a failed download'
 else
     fail 'pin_attested records the key and runs no verify after a failed download'
@@ -430,10 +452,10 @@ else
 fi
 
 for bad_version in 'v0.2.0' '0.2.0;touch-x' '../0.2.0' '$(id)' ''; do
-    run_pin "$bad_version" 'https://example.invalid/releases/download/v0.2.0/notesd_0.2.0.deb'
+    run_pin "$bad_version" 'https://example.invalid/releases/download/v0.2.0/sample_0.2.0.deb'
     if [[ $pin_rc -eq 0 ]] && cmp -s "$work/pin-before.json" "$pin_json" &&
         [[ ! -s "$work/gh.log" && ! -s "$work/curl.log" ]] &&
-        grep -Fq 'ATTESTATION_FAILED=[notesd ]' <<<"$pin_out" && grep -Fq 'not a plain version' <<<"$pin_out"; then
+        grep -Fq 'ATTESTATION_FAILED=[sample ]' <<<"$pin_out" && grep -Fq 'not a plain version' <<<"$pin_out"; then
         pass "pin_attested refuses the tag $(printf '%q' "$bad_version") before any download"
     else
         fail "pin_attested refuses the tag $(printf '%q' "$bad_version") before any download"

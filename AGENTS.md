@@ -128,10 +128,6 @@ when it is stopped, and waits for it in the boot merge.
 The incus sysext names a `DefaultDependencies=no` oneshot that restarts only
 `incus.service`, only when incusd changed (`test/incus-restart-if-changed-test.sh`,
 ADR-0047).
-Lodge app sysexts must declare the user `lodge` with lodge's own sysusers line,
-byte for byte, and every account their units name;
-`shared/sysext/finalize/sysext-lodge-accounts-guard.sh` fails the build
-otherwise (ADR-0035, #1245).
 `test/sysext-authoring-contract-test.sh` also rejects a sysext `mkosi.extra/`
 file at a path base ships: mkosi drops it from the delta (#1111).
 Base owns the host VM runtime (`qemu-system-x86`, `qemu-utils`, `ovmf`);
@@ -416,12 +412,11 @@ mode (ADR-0041) and cancel no started job. It pushes only when its commit was th
 head of main in the check before the push. `nightly-compliance.yml` fails when,
 for a product, no automatic run has passed its last signature check for 3 days.
 The `notesd` sysext pins an attested `.deb` file;
-`shared/download/verify-attestations.sh` checks its GitHub build-provenance
-attestation at pin time and in both suite jobs of `build.yml`
-([ADR-0024](docs/adr/0024-verify-attestations-of-first-party-sysext-debs.md)).
+that describes the former delivery contract, not a current build input.
 The retired server add-ons have no build or base sysupdate wiring; don't add
 automatic removal of installed images or state
-([ADR-0044](docs/adr/0044-retire-unused-server-sysexts.md)).
+([ADR-0044](docs/adr/0044-retire-unused-server-sysexts.md) and
+[ADR-0053](docs/adr/0053-stop-distributing-the-notesd-sysext.md)).
 Published images carry `org.opencontainers.image.version` as both a config
 label and a manifest annotation equal to os-release `IMAGE_VERSION`; bootc reads the
 annotation.
@@ -459,10 +454,6 @@ substitute for live Firn install, update or rollback evidence. See
 - Who tags: that workflow only. Agents never tag, push tags or release.
 - Version rule: the build date plus the next free daily counter `N`.
 - Internal dependencies:
-  - attested first-party sysext deb in `shared/download/sysext-checksums.json`:
-    `notesd` (frostyard/frostnotes), checked by
-    `shared/download/verify-attestations.sh` (ADR-0024).
-    `check-dependencies.yml` (weekly) opens the bump PR for these pins.
   - the newest Frostyard APT version at build time, unpinned:
     `frostyard-updex` (`mkosi.images/base/mkosi.conf`), `frostyard-chairlift`
     and `frostyard-intuneme` (`shared/packages/{snow,sundog}/mkosi.conf`).
