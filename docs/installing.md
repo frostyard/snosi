@@ -180,24 +180,30 @@ After you choose an entry, the installer prints "Loading the snosi installer
 into memory." Loading can take several minutes from a USB stick or DVD, and
 the screen can then stay blank for a short time. Wait; the boot did not fail.
 
+The installer downloads the system image. Plug in an Ethernet cable with
+internet access, or connect to Wi-Fi before you continue. From the live
+installer on the local display:
+
+1. Press **Ctrl+Alt+F2** to open a text console. Log in as `root`.
+2. Run `nmtui`. Choose **Activate a connection**, select your Wi-Fi network,
+   and enter its password if prompted.
+3. Once connected, quit `nmtui` and run `chvt 1` to return to the installer.
+
 1. Select the bootc product.
-2. Ensure networking is available if the selected payload or optional
-   applications must be downloaded. The medium provides NetworkManager and
-   `nmcli` for console network configuration.
-3. Select the target disk by its path, model, serial, size, and transport.
+2. Select the target disk by its path, model, serial, size, and transport.
    Firn refuses the installer medium, mounted or ambiguous disks, and targets
    that cannot hold the selected bootc installation.
-4. Choose the filesystem and explicitly choose encryption, TPM unlock, and MOK
+3. Choose the filesystem and explicitly choose encryption, TPM unlock, and MOK
    enrollment settings offered for the detected hardware.
-5. Configure hostname, locale, timezone, keyboard, optional SSH keys, the first
+4. Configure hostname, locale, timezone, keyboard, optional SSH keys, the first
    user and groups, and optional system Flatpaks.
-6. Review the generated recipe. Confirm erasure by typing the exact target-disk
+5. Review the generated recipe. Confirm erasure by typing the exact target-disk
    path; a mismatch aborts before destructive work.
-7. Wait for payload verification and installation to finish. If Firn displays
+6. Wait for payload verification and installation to finish. If Firn displays
    a generated recovery key, copy it to a password manager, separate removable
    media, or paper before acknowledging the screen. Losing both TPM access and
    the external recovery credential can make encrypted data unrecoverable.
-8. Reboot and remove the USB drive.
+7. Reboot and remove the USB drive.
 
 ### Complete MOK enrollment
 
