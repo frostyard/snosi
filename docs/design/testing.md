@@ -264,6 +264,11 @@ must be one of those tokens; only the alpha may differ. The legacy libadwaita im
 must exist without applying any CSS, and `/etc/skel` must not ship a GTK 4
 user stylesheet. The gschema override must name `Snow` and the dark scheme,
 and its font must have its package in the Snow package list.
+`Snow-light` must import GTK's light stylesheet and Snow's GTK 3 one. The test
+runs the decisions of `snow-gtk-style` (which theme choices it may change and
+when) and checks its unit, mode and `python3-gi`
+([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)); it does
+not run the service against GSettings.
 It checks GTK 3 flat-button backdrop transparency. The day/night wallpaper
 must be the current output of
 `artwork/wallpaper/generate_snow_wallpaper.py --check`, paint only tokens

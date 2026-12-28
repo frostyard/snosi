@@ -1,0 +1,81 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Keep Snow's GTK theme in step with the desktop's light or dark style.
+
+GTK 4.18 applications without libadwaita read gtk-theme, not color-scheme,
+so one theme name cannot give them both styles. While the style is not dark
+this sets the user's gtk-theme to Snow-light; otherwise, and when it stops,
+it resets the key to the default, Snow. It acts only on that default: any
+other gtk-theme, or another theme named Snow, stays as it is. See
+docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md.
+"""
+
+import os
+import signal
+
+SHIPPED = "/usr/share"
+DARK = "Snow"
+LIGHT = "Snow-light"
+
+
+def owns_theme(user_data, home, system_data):
+    """Whether GTK's search for Snow and Snow-light ends at the image's."""
+    themes = [os.path.join(user_data, "themes"), os.path.join(home, ".themes")]
+    for data in system_data:
+        if os.path.normpath(data) == SHIPPED:
+            break
+        themes.append(os.path.join(data, "themes"))
+    return not any(os.path.isdir(os.path.join(directory, name))
+                   for directory in themes for name in (DARK, LIGHT))
+
+
+def change(scheme, default, user, owned):
+    """What to do with the user's gtk-theme: "set", "reset" or None."""
+    light = scheme != "prefer-dark" and default == DARK and owned
+    if light and user is None:
+        return "set"
+    if not light and user == LIGHT:
+        return "reset"
+    return None
+
+
+def main():
+    from gi.repository import Gio, GLib
+
+    settings = Gio.Settings.new("org.gnome.desktop.interface")
+
+    def user_theme():
+        value = settings.get_user_value("gtk-theme")
+        return value.get_string() if value else None
+
+    def update(*_):
+        if not settings.is_writable("gtk-theme"):
+            return
+        owned = owns_theme(GLib.get_user_data_dir(), GLib.get_home_dir(),
+                           GLib.get_system_data_dirs())
+        action = change(settings.get_string("color-scheme"),
+                        settings.get_default_value("gtk-theme").get_string(),
+                        user_theme(), owned)
+        if action == "set":
+            settings.set_string("gtk-theme", LIGHT)
+        elif action == "reset":
+            settings.reset("gtk-theme")
+
+    settings.connect("changed::color-scheme", update)
+    settings.connect("changed::gtk-theme", update)
+    update()
+
+    loop = GLib.MainLoop()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, loop.quit)
+    loop.run()
+
+    # Leave nothing behind for a session, or an older image, without this.
+    settings.disconnect_by_func(update)
+    if user_theme() == LIGHT and settings.is_writable("gtk-theme"):
+        settings.reset("gtk-theme")
+    Gio.Settings.sync()
+
+
+if __name__ == "__main__":
+    main()

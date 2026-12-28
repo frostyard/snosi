@@ -20,7 +20,10 @@ This test checks that:
   7. the day/night wallpaper (usr/share/backgrounds/snow/snow-{l,d}.svg)
      is the current output of artwork/wallpaper/generate_snow_wallpaper.py,
      paints only design-token colours, and is the pair that snow.xml and
-     the gschema override name.
+     the gschema override name;
+  8. Snow-light and snow-gtk-style.service give GTK 4 applications without
+     libadwaita the light style, and leave every other theme choice alone
+     (docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md).
 Checks 2 and 7 also run on bad fixtures, and check 6's resolver runs on a
 fixture with the old backdrop rule, so the guard is shown to fail.
 
@@ -28,14 +31,22 @@ No root, no network, no GTK, no image build.
 """
 
 import hashlib
+import importlib.machinery
+import importlib.util
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 TREE = REPO / "shared/snow/tree"
 THEME = TREE / "usr/share/themes/Snow"
+LIGHT = TREE / "usr/share/themes/Snow-light"
+STYLE = TREE / "usr/libexec/snow-gtk-style"
+STYLE_UNIT = TREE / "usr/lib/systemd/user/snow-gtk-style.service"
+USER_PRESETS = TREE / "usr/lib/systemd/user-preset"
 LIBADWAITA = THEME / "libadwaita/gtk.css"
 SKEL = TREE / "etc/skel/.config/gtk-4.0/gtk.css"
 OVERRIDE = TREE / "usr/share/glib-2.0/schemas/zz0-01-snowlinux-desktop.gschema.override"
@@ -54,6 +65,7 @@ TOKENS_SHA256 = "7c3026520376af0091b7d05f5213499e458cd6befcce118d39235e3de520e62
 
 GTK3_BASE = 'resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css'
 GTK4_BASE = 'resource:///org/gtk/libgtk/theme/Default/Default-dark.css'
+GTK4_LIGHT = 'resource:///org/gtk/libgtk/theme/Default/Default-light.css'
 # The interface font family -> the package that ships it.
 FONT_PACKAGES = {"Inter Variable": "fonts-inter-variable"}
 
@@ -226,6 +238,92 @@ def check_flat_buttons(css):
           resolve(fixture, "button", {"flat"}, set(), "border-color") == "last")
 
 
+def load_style():
+    """snow-gtk-style as a module; it imports gi only when it runs."""
+    sys.dont_write_bytecode = True  # keep __pycache__ out of the image tree
+    loader = importlib.machinery.SourceFileLoader("snow_gtk_style", str(STYLE))
+    module = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def check_light_style(packages):
+    """Check 8."""
+    def imports(rel):
+        sheet = LIGHT / rel
+        return strip_comments(sheet.read_text()).strip() if sheet.is_file() else "missing"
+
+    check("Snow-light's GTK 4 theme is GTK's light built-in theme",
+          imports("gtk-4.0/gtk.css") == f'@import url("{GTK4_LIGHT}");')
+    check("Snow-light keeps GTK's dark theme for applications that ask for it",
+          imports("gtk-4.0/gtk-dark.css") == f'@import url("{GTK4_BASE}");')
+    for rel in ("gtk-3.0/gtk.css", "gtk-3.0/gtk-dark.css"):
+        check(f"Snow-light's {rel} is Snow's GTK 3 theme",
+              imports(rel) == '@import url("../../Snow/gtk-3.0/gtk.css");')
+    index = LIGHT / "index.theme"
+    check("Snow-light's index.theme names GtkTheme=Snow-light",
+          index.is_file() and "\nGtkTheme=Snow-light\n" in index.read_text())
+
+    unit = STYLE_UNIT.read_text() if STYLE_UNIT.is_file() else ""
+    check("the style service runs the shipped program",
+          "\nExecStart=/usr/libexec/snow-gtk-style\n" in unit)
+    check("the style service starts and stops with the graphical session",
+          "\nWantedBy=graphical-session.target\n" in unit
+          and "\nPartOf=graphical-session.target\n" in unit)
+    check("no Snow user preset disables the style service",
+          not any(re.search(r"^\s*disable\s+(snow-|\*)", preset.read_text(), re.M)
+                  for preset in USER_PRESETS.glob("*.preset")))
+    check("shared/packages/snow installs python3-gi for the style service",
+          re.search(r"(^Packages=|^\s+)python3-gi\s*$", packages, re.M) is not None)
+    check("snow-gtk-style ships and is executable", os.access(STYLE, os.X_OK))
+    if not STYLE.is_file():
+        return
+    style = load_style()
+    check("the style service names the shipped themes",
+          (style.DARK, style.LIGHT) == (THEME.name, LIGHT.name))
+
+    for scheme, default, user, owned, expected in [
+        ("default", "Snow", None, True, "set"),
+        ("prefer-light", "Snow", None, True, "set"),
+        ("default", "Snow", "Snow-light", True, None),
+        ("prefer-dark", "Snow", None, True, None),
+        ("prefer-dark", "Snow", "Snow-light", True, "reset"),
+        # another choice by the user stays in both styles
+        ("default", "Snow", "Adwaita", True, None),
+        ("prefer-dark", "Snow", "Adwaita", True, None),
+        ("default", "Snow", "Snow", True, None),
+        # so does an administrator's default
+        ("default", "Adwaita", None, True, None),
+        ("default", "Adwaita", "Snow-light", True, "reset"),
+        # and another theme with one of these names
+        ("default", "Snow", None, False, None),
+        ("default", "Snow", "Snow-light", False, "reset"),
+    ]:
+        action = style.change(scheme, default, user, owned)
+        check(f"style {scheme}, default {default}, user {user}, "
+              f"{'image' if owned else 'other'} theme: {expected}",
+              action == expected, str(action))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        home, data = Path(tmp, "home"), Path(tmp, "home/.local/share")
+        before, after = Path(tmp, "before"), Path(tmp, "after")
+        system = [str(before), "/usr/share/", str(after)]
+
+        def owns():
+            return style.owns_theme(str(data), str(home), system)
+
+        (after / "themes/Snow").mkdir(parents=True)
+        (home / ".themes/Other").mkdir(parents=True)
+        check("the image's themes are used without another Snow before them", owns())
+        for place in (data / "themes", home / ".themes", before / "themes"):
+            for name in ("Snow", "Snow-light"):
+                (place / name).mkdir(parents=True)
+                check(f"{(place / name).relative_to(tmp)} wins over the image's theme",
+                      not owns())
+                (place / name).rmdir()
+
+
 def main():
     # 1. the pinned token copy
     digest = hashlib.sha256(TOKENS.read_bytes()).hexdigest()
@@ -283,6 +381,9 @@ def main():
             check(f"shared/packages/snow installs {package} for {key}",
                   re.search(rf"(^Packages=|^\s+){re.escape(package)}\s*$", packages, re.M)
                   is not None)
+
+    # 8. GTK 4 without libadwaita follows the light style
+    check_light_style(packages)
 
     # 6. local GTK 3 rules preserve undecorated backdrop/disabled buttons
     check_flat_buttons(gtk3)
