@@ -365,11 +365,12 @@ required `profile` choice input with exactly the 4 products, a `select` job
 (main gate, a token that only reads, no action, no secret) whose fixed table equals
 the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
 4 on an automatic run, none when main has moved on, and fails on any
-other value (the self-test runs both scripts of the job, with recorded GitHub
-answers), no `inputs.` reference outside the select step's `env:`,
+other value (the self-test runs both scripts of the job), no
+`inputs.` reference outside a fixed list of lines (step `env:`, the concurrency
+group, conditions),
 the triggers of
 [ADR-0050](../adr/0050-publish-forky-images-automatically.md) with a push filter
-that ignores nothing `build-images.yml` builds on, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
+that ignores no path that starts `build-images.yml`, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
