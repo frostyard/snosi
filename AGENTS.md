@@ -80,6 +80,12 @@ candidate for `frostyard-chairlift`; `first-login.finalize` rejects a package
 older than 0.19.0, the first release that recognizes both Thunderbird IDs.
 The first-login trigger test checks the shipped list and package floor, not
 ChairLift's installed-app detection.
+On Forky only, Snow and Snowfield ship native Igloo
+(`frostyard-igloo-terminal`) and explicitly select `python3-nautilus` to
+load its Files provider. Keep the Ptyxis desktop ID and command alias
+deployment-owned, not migrated in user settings, so an update and rollback
+resolve the same pins and old custom launch commands. Trixie still selects
+Ptyxis ([ADR-0054](docs/adr/0054-use-igloo-on-forky-snow.md)).
 Snow and Snowfield ship the Snow GTK theme
 (`shared/snow/tree/usr/share/themes/Snow/`, ADR-0034), whose colours are
 only core's design tokens (sha256-pinned copy

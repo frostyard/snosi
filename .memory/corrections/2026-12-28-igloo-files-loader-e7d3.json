@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "shared/packages/snow/forky.conf",
+  "correction": "Selecting native Igloo alone does not enable its Files menu in a build that disables Recommends. Select python3-nautilus explicitly on Forky; the Igloo deb supplies the provider and only recommends its loader.",
+  "evidence": "apt-get download frostyard-igloo-terminal from Frostyard forky/main; dpkg-deb -f for 50.2+igloo51.2+3~deb14 shows Recommends: python3-nautilus and dpkg-deb -c lists usr/share/nautilus-python/extensions/igloo-nautilus.py.",
+  "promoted_to": "shared/packages/snow/forky.conf"
+}

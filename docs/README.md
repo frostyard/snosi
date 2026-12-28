@@ -19,6 +19,8 @@ states intent; the categories below hold the record.
 
 ### Decisions (ADRs)
 
+- [adr/0054-use-igloo-on-forky-snow.md](adr/0054-use-igloo-on-forky-snow.md) — **Proposed:** select native Igloo on Forky Snow and Snowfield; keep the Ptyxis desktop ID and command usable across update and rollback
+
 - [adr/0001-var-factory-state-outcome-maps.md](adr/0001-var-factory-state-outcome-maps.md) — every build-time `/var` path is classified in per-product outcome maps, audited fail-closed in both directions (unclassified paths and stale globs)
 - [adr/0002-ship-no-enablement-symlinks-in-etc.md](adr/0002-ship-no-enablement-symlinks-in-etc.md) — images ship zero unit-enablement symlinks in `/etc`; first-boot presets recreate them, with parity proven against a shipped manifest; upgrade reconciliation amended by [ADR-0046](adr/0046-preset-new-unit-names-on-upgrade.md)
 - [adr/0003-runtime-etc-mutation-ban.md](adr/0003-runtime-etc-mutation-ban.md) — shipped payload files may not mutate `/etc` at runtime; enforced by payload-directory scanning with a per-line `etc-guard-allow` escape hatch
