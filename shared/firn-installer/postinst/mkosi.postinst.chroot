@@ -124,7 +124,7 @@ for f in DejaVuSans.ttf DejaVuSansMono.ttf; do
 done
 
 # A boot without systemd.unit= (a hand-edited GRUB command line) gets the
-# console installer, the same as the menu's default entry. Each GRUB entry
+# console installer, independent of the GRUB default. Each GRUB entry
 # names its own target (shared/firn-installer/tools/build-iso.sh). This ISO's
 # /etc lives in the all-in-RAM rootfs; ADR-0002's no-/etc-symlink rule is for
 # golden bootc images.

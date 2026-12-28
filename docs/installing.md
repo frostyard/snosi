@@ -158,12 +158,12 @@ Machines with 4.5 GiB should no longer boot any entry: all entries unpack
 the same live rootfs. The boot menu waits five seconds and then boots the
 default entry:
 
-- **Install snosi (console)**, the default, runs Firn as a terminal wizard on
-  the local display.
-- **Install snosi (graphical)** runs Firn's graphical installer on the local
-  display. It needs no GPU acceleration. On a machine with no usable display
-  it falls back to the terminal wizard, and quitting it returns to the
-  terminal wizard.
+- **Install snosi (graphical)**, the [default](adr/0052-start-the-graphical-installer-by-default.md), runs Firn's graphical
+  installer on the local display. It needs no GPU acceleration. On a machine
+  with no usable display it falls back to the terminal wizard, and quitting
+  it returns to the terminal wizard.
+- **Install snosi (console)** runs Firn as a terminal wizard on the local
+  display. Press **T** at the menu to select it.
 - **Install snosi (graphical with speech)** starts Orca with offline speech.
   Connect headphones or speakers and tap **S** repeatedly as the firmware
   starts the installer media to catch the five-second boot menu. Wait for

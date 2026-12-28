@@ -4,7 +4,7 @@ Successor to `shared/native-installer` per firn's ADR-0010: **one**
 installer ISO for all four snosi bootc products, with
 [firn](https://github.com/frostyard/firn)'s frontends as kiosks and a
 package payload for firn's bootc installer steps. A GRUB menu picks the tty1
-frontend: firn's TUI (the default) or firn-gui in the cage compositor; the
+frontend: firn-gui in the cage compositor (the default) or firn's TUI; the
 TUI always runs on ttyS0 too (see [Boot menu](#boot-menu-graphical-or-console)
 and [Start with speech](#start-with-speech)
 and [ADR-0022](../../docs/adr/0022-installer-graphical-and-console-boot-entries.md)). `mokutil` (Secure Boot
@@ -86,8 +86,8 @@ the display and, through firmware console redirection, on serial:
 
 | Entry | Hotkey | Kernel argument |
 |---|---|---|
-| Install snosi (graphical) | `g` | `systemd.unit=firn-graphical.target` |
-| Install snosi (console), the default | `t` | `systemd.unit=firn-console.target` |
+| Install snosi (graphical), the [default](../../docs/adr/0052-start-the-graphical-installer-by-default.md) | `g` | `systemd.unit=firn-graphical.target` |
+| Install snosi (console) | `t` | `systemd.unit=firn-console.target` |
 | Install snosi (graphical with speech) | `s` | `systemd.unit=firn-graphical.target firn.speech=1` |
 
 All entries print a loading message before GRUB reads the kernel and the

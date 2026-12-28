@@ -12,8 +12,7 @@ The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.14.0;
 the graphical session runs `firn-gui --kiosk` under cage. Keep
 `Environment=LP_NUM_THREADS=0` in `firn-gui.service`: llvmpipe workers can
 finish after virtio-gpu copies the frame, leaving the display stale. The
-GRUB menu boots the TUI (default) or firn-gui in cage, with the TUI always
-on serial. Only the `s` entry runs Orca and Firn on Xwayland for keyboard
+GRUB menu boots firn-gui in cage by default ([ADR-0052](docs/adr/0052-start-the-graphical-installer-by-default.md)); the local TUI is still a menu choice and always runs on serial. Only the `s` entry runs Orca and Firn on Xwayland for keyboard
 access. It disables Orca key echo and passes `FIRN_SCREEN_READER=1` to Firn
 alone to keep password fields masked; the ordinary GUI stays on Wayland
 ([live installer guidance](shared/firn-installer/README.md#start-with-speech),

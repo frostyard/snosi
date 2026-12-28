@@ -6,9 +6,9 @@
 # not the opt-in speech entry. It boots the exact ISO bytes four times and
 # checks over SSH which frontend owns tty1:
 #
-#   1. console entry (the menu default, no key pressed), -cdrom, virtio-vga:
+#   1. console entry (hotkey t), -cdrom, virtio-vga:
 #      the firn TUI kiosk on tty1 and ttyS0, no compositor.
-#   2. graphical entry (hotkey g), -cdrom, virtio-vga: firn-gui running as
+#   2. graphical entry (menu default, no key pressed), -cdrom, virtio-vga: firn-gui running as
 #      root inside cage, the TUI off tty1 but still on ttyS0. Then a
 #      SIGTERM to firn-gui (its Quit path, exit 0) must hand tty1 to the TUI.
 #   3. graphical entry, the ISO as a raw disk (USB-stick boot through the
@@ -290,9 +290,9 @@ check_gui_up() {
 }
 
 # ---------------------------------------------------------------------------
-# Leg 1: console, the menu default.
+# Leg 1: console, selected by hotkey.
 # ---------------------------------------------------------------------------
-boot_leg console cdrom virtio
+boot_leg console cdrom virtio t
 check_cmdline firn-console.target
 check_active "the TUI kiosk owns tty1" firn-kiosk.service 30
 check_eq "firn-gui.service is not started" "$(state firn-gui.service)" inactive
@@ -303,9 +303,9 @@ report_memory
 stop_vm
 
 # ---------------------------------------------------------------------------
-# Leg 2: graphical on virtio-vga, then Quit.
+# Leg 2: graphical on virtio-vga by menu timeout, then Quit.
 # ---------------------------------------------------------------------------
-boot_leg graphical-virtio cdrom virtio g
+boot_leg graphical-virtio cdrom virtio
 check_cmdline firn-graphical.target
 check_gui_up
 check_serial_tui
