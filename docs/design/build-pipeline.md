@@ -147,6 +147,10 @@ Image builds have four phases, in order:
    `updex-suite-switch.service` and the unit or its enablement-manifest
    entry is missing (see
    [sysexts](sysexts.md#automatic-sysext-updates-updex-update-timer)).
+   `shared/outformat/image/finalize/system-image-server.chroot` fails the
+   build when `frostyard-updex` is older than 2.7.0 or has no
+   `system-image-server` command
+   ([ADR-0054](../adr/0054-serve-system-image-updates-over-varlink.md)).
    `shared/outformat/image/finalize/snosi-health-timer.finalize` does the
    same for `snosi-health.timer`, its service and `/usr/bin/snosi-health`,
    for Floe's `snosi-health-report.timer` with its service and
@@ -336,6 +340,14 @@ line distinguishes a verified download from a verified unlock; see the
 [update state contract](../integration-contracts.md#bootc-status-and-update-state).
 The desktop helper is ack-gated per digest and requires `libnotify-bin` on
 graphical products.
+
+A program without root can start the same stager through
+`/run/frostyard/org.frostyard.SystemImage`
+([contract](../specs/system-image-varlink.md),
+[ADR-0054](../adr/0054-serve-system-image-updates-over-varlink.md)).
+`snosi-system-image.socket` starts `updex system-image-server` for each
+connection; it asks polkit, runs the stager and returns its steps and result.
+
 `snosi-update-status` uses the recorded check as history and live bootc
 state for the next boot. `snosi-update-status --check` compares
 the followed registry image's version label; `--pkg-diff` compares the

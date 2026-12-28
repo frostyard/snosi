@@ -490,6 +490,7 @@ jobs:
           bash ./test/no-nbc-test.sh
           ./test/no-private-keys-test.sh
           ./test/updex-timer-guard-test.sh
+          ./test/system-image-socket-test.sh
           ./test/snosi-health-timer-guard-test.sh
           ./test/ghostty-terminfo-test.sh
           ./test/base-hardware-utils-test.sh

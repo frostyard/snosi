@@ -353,6 +353,11 @@ Frostyard scopes signed: floe, snow, snowfield and sundog.
 That shared library retains `version=` support as an API even though the
 only shipped stager publishes a bootc `digest=` identity; do not remove
 its version parser without a separate interface decision.
+Base also ships `org.frostyard.SystemImage`, the Varlink interface that lets a
+program without root start the stager
+([contract](docs/specs/system-image-varlink.md), ADR-0054):
+`snosi-system-image.socket` runs `updex system-image-server`, and polkit
+decides. Keep the stager's `[snosi-result=]` tokens in step with updex.
 Base enables the packaged `updex-update.timer` on every image through
 `mkosi.images/base/mkosi.extra/usr/lib/systemd/system-preset/05-updex.preset`.
 It stages sysext revisions with updex, and a staged revision applies at the
@@ -467,7 +472,8 @@ substitute for live Firn install, update or rollback evidence. See
     `shared/download/verify-attestations.sh` (ADR-0024).
     `check-dependencies.yml` (weekly) opens the bump PR for these pins.
   - the newest Frostyard APT version at build time, unpinned:
-    `frostyard-updex` (`mkosi.images/base/mkosi.conf`), `frostyard-chairlift`
+    `frostyard-updex` (`mkosi.images/base/mkosi.conf`; at least 2.7.0, checked by
+    `shared/outformat/image/finalize/system-image-server.chroot`), `frostyard-chairlift`
     and `frostyard-intuneme` (`shared/packages/{snow,sundog}/mkosi.conf`).
   - exact Frostyard APT pins: `frostyard-firn` and `frostyard-firn-gui` in
     `shared/firn-installer/mkosi.conf` (`test/firn-installer-iso-test.sh`

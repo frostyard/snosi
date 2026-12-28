@@ -69,6 +69,7 @@ states intent; the categories below hold the record.
 - [adr/0048-let-libadwaita-follow-the-desktop-style.md](adr/0048-let-libadwaita-follow-the-desktop-style.md) — **Accepted:** amends ADR-0034: remove Snow's user-priority libadwaita colours so Settings and other native libadwaita apps follow the selected style; keep old imports working without rewriting homes
 - [adr/0049-switch-the-gtk-theme-with-the-desktop-style.md](adr/0049-switch-the-gtk-theme-with-the-desktop-style.md) — **Accepted:** amends ADR-0034: on trixie a user service selects the `Snow-light` theme while the desktop style is light, through a volatile dconf database below every user or administrator choice, so GTK 4.18 apps without libadwaita follow it; forky's GTK does so itself
 - [adr/0050-publish-forky-images-automatically.md](adr/0050-publish-forky-images-automatically.md) — **Accepted:** amends ADR-0038, ADR-0039 and ADR-0041: `forky-publish.yml` also starts by itself, for all 4 products, on a push that starts `build-images.yml` and on a daily schedule; no repository dispatch, and `:forky` still moves only by dispatch
+- [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** base ships the socket, units and polkit actions of `org.frostyard.SystemImage`; one method, `Upgrade`, runs the unchanged stager through `updex system-image-server`; image builds need `frostyard-updex` 2.7.0 or later
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 
 ### Design
@@ -84,6 +85,7 @@ states intent; the categories below hold the record.
 ### Specs
 
 - [specs/bootc-secure-lab-handoff.md](specs/bootc-secure-lab-handoff.md) — planned manual Snow bootc Firn install → signed update → rollback manifest and lab evidence contract; fixture coverage is not live proof
+- [specs/system-image-varlink.md](specs/system-image-varlink.md) — the Varlink interface `org.frostyard.SystemImage`: socket, polkit actions, `Upgrade`, its replies and errors
 
 New contracts start from [specs/TEMPLATE.md](specs/TEMPLATE.md);
 [native-ab-contracts.md](native-ab-contracts.md) below is historical except
