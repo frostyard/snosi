@@ -422,8 +422,13 @@ The publisher must atomically advance that same tag to the accepted immutable
 reference and emit exactly the marker for its supplied slot,
 `BOOTC_SECURE_UPDATE_PUBLISH: N+1: published` or
 `BOOTC_SECURE_UPDATE_PUBLISH: N+2: published`. A no-op marker is rejected.
-The installed host follows `TRACKING_REF`, while installer provenance records
-both `tracking_ref` and the accepted immutable N `oci_ref`.
+The live harness checks that the installed host follows `TRACKING_REF` and
+that `oci_ref` in the guest's `/var/lib/snosi/bootc-secure-install.json`
+matches the handoff's accepted immutable N reference. Only the retired
+Fisherman adapter wrote that guest file. Firn does not write it, so this live
+harness stops at the provenance check on a Firn install, even with a valid
+handoff manifest. The offline fixtures still run; they do not validate a
+Firn install or update.
 
 While the VM is live, external runners may exercise the updater only via the
 registry and SSH. They must never open or mutate the target disk, TPM state
