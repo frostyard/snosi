@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later
+ *
+ * Snow for GTK 4 applications that do not use libadwaita, on forky. GTK 4.20
+ * and later follow the desktop style, and this built-in stylesheet holds
+ * GTK's light, dark and high-contrast themes behind media queries. See
+ * docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md.
+ */
+@import url("resource:///org/gtk/libgtk/theme/Default/gtk.css");

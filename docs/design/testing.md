@@ -264,6 +264,16 @@ must be one of those tokens; only the alpha may differ. The legacy libadwaita im
 must exist without applying any CSS, and `/etc/skel` must not ship a GTK 4
 user stylesheet. The gschema override must name `Snow` and the dark scheme,
 and its font must have its package in the Snow package list.
+On trixie, `Snow-light` must import GTK's light stylesheet and Snow's GTK 3 one.
+The test runs the `snow-gtk-style` program from start to stop signal against a
+stand-in for GSettings and dconf's service: the theme at the start, after each
+style change or administrator's lock and after the stop. The program must keep
+the session's dconf profile and write only its own database. The test also checks
+the database order of the `user` profile, the unit's ordering, the mode and
+`python3-gi`. Forky must import GTK's own stylesheet and
+ship no part of the service
+([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)). Real
+dconf, systemd and GTK were checked in a VM, not in CI.
 It checks GTK 3 flat-button backdrop transparency. The day/night wallpaper
 must be the current output of
 `artwork/wallpaper/generate_snow_wallpaper.py --check`, paint only tokens

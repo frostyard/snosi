@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Snow-light
+Comment=Snow while the desktop style is light
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Snow-light
+IconTheme=Adwaita
+CursorTheme=Adwaita

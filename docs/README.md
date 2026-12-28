@@ -67,6 +67,7 @@ states intent; the categories below hold the record.
 - [adr/0046-preset-new-unit-names-on-upgrade.md](adr/0046-preset-new-unit-names-on-upgrade.md) — **Accepted:** amends ADR-0002: enable-only upgrade presets apply to new unit names per scope, not new links for known names; the first upgrade seeds history from the previous snapshot and removal report
 - [adr/0047-restart-incusd-when-a-refresh-changes-it.md](adr/0047-restart-incusd-when-a-refresh-changes-it.md) — **Accepted:** amends ADR-0026: after a sysext refresh the incus extension restarts `incus.service`, only when it runs another incusd than the merged one; never `incus.socket` or `incus-startup.service`
 - [adr/0048-let-libadwaita-follow-the-desktop-style.md](adr/0048-let-libadwaita-follow-the-desktop-style.md) — **Accepted:** amends ADR-0034: remove Snow's user-priority libadwaita colours so Settings and other native libadwaita apps follow the selected style; keep old imports working without rewriting homes
+- [adr/0049-switch-the-gtk-theme-with-the-desktop-style.md](adr/0049-switch-the-gtk-theme-with-the-desktop-style.md) — **Accepted:** amends ADR-0034: on trixie a user service selects the `Snow-light` theme while the desktop style is light, through a volatile dconf database below every user or administrator choice, so GTK 4.18 apps without libadwaita follow it; forky's GTK does so itself
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 
 ### Design
