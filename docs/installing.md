@@ -263,8 +263,9 @@ disposing of it or transferring it to another user.
 
 Each bootc product also has a forky stream: the same composition, built on
 Debian testing (forky, `VERSION_ID` 14) instead of trixie
-([ADR-0037](adr/0037-build-forky-as-a-second-suite.md)). It is opt-in and has
-no support claim. Debian testing changes every day, so a forky image can break
+([ADR-0037](adr/0037-build-forky-as-a-second-suite.md)). It is a preview: trixie
+stays the default, no machine moves to forky by itself, and forky has no
+support claim. Debian testing changes every day, so a forky image can break
 where the trixie image does not. Forky Snow, Floe and Sundog carry the Debian
 testing kernel, which can regress on your hardware before Debian fixes it;
 Snowfield carries the linux-surface kernel on both suites, which can regress
@@ -325,10 +326,16 @@ trixie.
 Sysexts follow the suite. At the first boot after a switch,
 `updex-suite-switch.service` (ordered before `updex-update.service`) links
 each enabled feature to the sysext built for the running suite: file names
-with `_14_` on forky and `_13_` on trixie. `sunshine` is built only on trixie,
-so on forky its feature has no image.
+with `_14_` on forky and `_13_` on trixie. `sunshine` and `himmelblau`
+(Microsoft Entra ID login) are built only on trixie, so on forky these features
+have no image. Do not switch a machine that needs `himmelblau` to log in.
 
-The `:forky` tag moves only to a forky image that passed its checks
+New forky images are built and signed after changes on main and once a day,
+under `forky-<timestamp>` tags
+([ADR-0050](adr/0050-publish-forky-images-automatically.md)). Do not follow
+those tags: they are test images that nobody may have started yet, and they
+never update. The `:forky` tag moves only when a maintainer moves it to an image
+that passed its checks
 ([ADR-0040](adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)). If a
 bad image is ever published under it, the tag is moved back to an earlier
 image, but that does not repair a machine that already staged or booted the bad

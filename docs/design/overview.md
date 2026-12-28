@@ -273,7 +273,9 @@ producer/consumer boundaries are mapped in
 
 `.github/workflows/build.yml` publishes sysexts. `build-images.yml` builds
 four OCI profiles and signs immutable digest references before promoting
-`latest`. `build-installer-iso.yml` builds Firn and publishes a signed index
+`latest`. `forky-publish.yml` does the same on Debian testing (forky) as an
+opt-in preview, separate from trixie and without moving a tag that machines
+follow (ADR-0050). `build-installer-iso.yml` builds Firn and publishes a signed index
 at `isos/native/v1/`. Its public key and publication scripts remain under
 `shared/native-ab/keys/` and `shared/native-ab/publish/`; the stable URL is
 derived by `workers/native-installer-redirect/`. After the index and the

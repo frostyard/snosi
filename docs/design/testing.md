@@ -363,9 +363,12 @@ malformed name each fail.
 [ADR-0039](../adr/0039-publish-forky-test-images-of-every-product.md): the
 required `profile` choice input with exactly the 4 products, a `select` job
 (main gate, `permissions: {}`, no action, no secret) whose fixed table equals
-the `secure-build` matrix and that outputs exactly 1 entry and fails on any
-other value, no `inputs.` reference outside the select step's `env:`,
-dispatch only from main in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
+the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
+4 on an automatic run and fails on any other value (the self-test runs that
+script), no `inputs.` reference outside the select step's `env:`,
+the triggers of
+[ADR-0050](../adr/0050-publish-forky-images-automatically.md) with a push filter
+that ignores nothing `build-images.yml` builds on, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
@@ -379,11 +382,11 @@ only, its `contents: read` and `packages: write` permissions (no `id-token`,
 no `attestations`), inputs only through `env:`, the `^forky-[0-9]{14}$`
 check, the order plan summary, signature, version check and move, the move
 as its only registry write, and no `latest` in its steps. It also holds the
-top-level `concurrency:` block: 1 group made of the workflow, the product and
-the mode, with `cancel-in-progress: false`
+`concurrency:` block of each writing job: 1 group made of the workflow, the
+product and the mode, with `cancel-in-progress: false`
 ([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md)).
 Its self-test mutates the workflow and requires each mutation to fail; the
-mutations include the single-group form, a group without the product, a group
+mutations include 1 group for the workflow, a group without the product, a group
 without the mode and `cancel-in-progress: true`. It also checks that in
 `build-images.yml` the steps from the immutable push through `latest` promotion use
 Actions' default success gate, with validation and attestation before

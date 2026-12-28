@@ -116,9 +116,14 @@ immutable version digest before moving `latest`, deletes credentials before any
 registry write, and then advances the tracking tag.
 
 `forky-publish.yml` publishes forky **test images** of Floe, Snow, Snowfield
-or Sundog on manual dispatch from main, 1 product per dispatch
+and Sundog from main: all 4 on each change that `build-images.yml` builds and
+once a day, and 1 product on a manual dispatch
 ([ADR-0038](adr/0038-publish-signed-forky-test-images.md),
-[ADR-0039](adr/0039-publish-forky-test-images-of-every-product.md)). It runs
+[ADR-0039](adr/0039-publish-forky-test-images-of-every-product.md),
+[ADR-0050](adr/0050-publish-forky-images-automatically.md)). A failed forky
+run does not touch trixie. When no automatic run has passed for 3 days,
+`forky-freshness` in `nightly-compliance.yml` fails: open the latest
+`forky-publish.yml` runs to see which product stopped and at which step. It runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the
 forky contract
 (`shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json`), and

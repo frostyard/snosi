@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Static gate for .github/workflows/forky-publish.yml (ADR-0038, ADR-0039,
-ADR-0040, ADR-0041).
+"""Gate for .github/workflows/forky-publish.yml (ADR-0038, ADR-0039, ADR-0040,
+ADR-0041, ADR-0050).
 
 The forky publish workflow signs and publishes forky test images of Floe,
-Snow, Snowfield or Sundog, 1 product per dispatch, or moves the moving
-`:forky` tag of 1 product to an already published forky test image. It must:
+Snow, Snowfield and Sundog, all 4 on an automatic run and 1 product per
+dispatch, or moves the moving `:forky` tag of 1 product to an already
+published forky test image. It must:
 
   0. take a required choice input `profile` with exactly the 4 products, and
      map it in a `select` job (main gate, no permissions, no checkout, no
-     secret) to exactly 1 matrix entry from a fixed table equal to the
-     build-images.yml secure-build matrix; take a boolean `promote` (default
-     false) and a string `source_tag` (default ""), and refuse a non-empty
-     source_tag without promote in `select`; the inputs reach a script only
-     through env, never by interpolation into a run: script;
-  1. run only on workflow_dispatch, only from main, in the native-build
-     environment, with SNOSI_BOOTC_SECURE_SUITE=forky for the whole job;
+     secret) to exactly 1 matrix entry on a dispatch and to all 4 on any
+     other event, from a fixed table equal to the build-images.yml
+     secure-build matrix; take a boolean `promote` (default false) and a
+     string `source_tag` (default ""), and refuse a non-empty source_tag
+     without promote in `select`; the inputs reach a script only through env,
+     never by interpolation into a run: script. The self-test also runs the
+     select script;
+  1. run only on a push to main, the `build` repository dispatch, 1 daily
+     schedule and workflow_dispatch, only from main, in the native-build
+     environment, with SNOSI_BOOTC_SECURE_SUITE=forky for the whole job; the
+     push ignores only what build-images.yml ignores, and builds on every
+     other change that build-images.yml builds on (ADR-0050);
   2. never move latest, upload R2 manifests or record a release tag: no step
      runs promote-published-image.sh or manifestmv.sh, or uses the R2 upload
      or upload-artifact actions, and no command names a :latest reference;
@@ -31,19 +37,23 @@ Snow, Snowfield or Sundog, 1 product per dispatch, or moves the moving
      the step summary, the Cosign verification of the digest, the version
      check of that digest and the :forky move, in this order; the move is the
      only registry write, and no step names latest;
-  6. set exactly 1 top-level concurrency group, made of the workflow, the
-     product and the mode (publish or promote), with cancel-in-progress false:
-     dispatches of different products, or of publish and promote, run in
-     parallel, and 2 dispatches of the same product and mode run 1 at a time
-     (ADR-0041).
+  6. set 1 concurrency group on each writing job, made of the workflow, the
+     product and the mode (publish or promote), with cancel-in-progress false,
+     and none for the workflow: different products, and publish and promote,
+     run in parallel, 2 runs of the same product and mode run 1 at a time, and
+     a newer run replaces only a run that still waits (ADR-0041, ADR-0050).
 
 The parse is line based on purpose, as in workflow-pins-test.py: CI python may
 not ship PyYAML. The self-test mutates the real workflow and requires each
 mutation to fail, so every check can fail.
 """
 
+import json
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -65,22 +75,28 @@ SELECT_ENV = "          PROFILE: ${{ inputs.profile }}"
 PROMOTE_ENV = "          PROMOTE: ${{ inputs.promote }}"
 SOURCE_TAG_ENV = "          SOURCE_TAG: ${{ inputs.source_tag }}"
 SOURCE_TAG_REFUSAL = "if [[ $PROMOTE != true && -n $SOURCE_TAG ]]; then"
-CONCURRENCY_GROUP = (
-    "  group: ${{ github.workflow }}-${{ inputs.profile }}"
-    "-${{ inputs.promote && 'promote' || 'publish' }}"
-)
-CONCURRENCY_LINES = [CONCURRENCY_GROUP, "  cancel-in-progress: false"]
+EVENTS = {"push", "repository_dispatch", "schedule", "workflow_dispatch"}
+PUBLISH_GATE = "github.event_name != 'pull_request'"
+PROMOTE_GATE = "github.event_name == 'workflow_dispatch'"
+# build-images.yml may ignore these and forky-publish.yml not: its own file
+# (a repair of it must publish), and build-mechanics.yml, whose entry goes
+# away with that workflow. Building on more than trixie does is harmless.
+PUSH_ONLY_IMAGES_IGNORES = {
+    ".github/workflows/forky-publish.yml",
+    ".github/workflows/build-mechanics.yml",
+}
+PUBLISH_GROUP = "      group: ${{ github.workflow }}-${{ matrix.profile }}-publish"
+PROMOTE_GROUP = "      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote"
+NO_CANCEL = "      cancel-in-progress: false"
 # The only lines that may name an input, and how often each appears: the
-# select step's env, the env of the source tag step of forky-promote, the job
-# conditions that pick forky-publish or forky-promote, and the concurrency
-# group, which is per product and per mode (ADR-0041).
+# select step's env, the env of the source tag step of forky-promote, and the
+# job conditions that pick forky-publish or forky-promote.
 INPUT_LINES = {
     SELECT_ENV: 1,
     PROMOTE_ENV: 1,
     SOURCE_TAG_ENV: 2,
     "      !inputs.promote": 1,
     "      inputs.promote": 1,
-    CONCURRENCY_GROUP: 1,
 }
 PROMOTE_STEPS = [
     "Checkout repository",
@@ -131,7 +147,9 @@ REGISTRY_WRITES = [
     "attest-build-provenance",
     "gh api",
 ]
-SELECT_JSON = "'[{profile: $profile, description: $description}]')"
+SELECT_JSON = "'$matrix + [{profile: $profile, description: $description}]')"
+SELECT_EVENT_ENV = "          EVENT_NAME: ${{ github.event_name }}"
+SELECT_STEP = "Select the products"
 SELECT_FALLBACK = re.compile(r"^\s+\*\) echo \"::error::[^\"]*\" >&2; exit 1 ;;$")
 TABLE_ROW = re.compile(r'^\s+([a-z0-9-]+)\) description="([^"]*)" ;;$')
 MATRIX_INCLUDE = "        include: ${{ fromJSON(needs.select.outputs.matrix) }}"
@@ -248,7 +266,106 @@ def commands(lines: list[str]) -> list[str]:
     return out
 
 
-def gate_errors(job: list[str], name: str) -> list[str]:
+def ignored_paths(on: list[str]) -> list[str]:
+    """The push paths-ignore entries of an on: block."""
+    if "  push:" not in on:
+        return []
+    push = block(on, on.index("  push:"), 2)
+    if "    paths-ignore:" not in push:
+        return []
+    ignored = block(push, push.index("    paths-ignore:"), 4)
+    return [line.strip().removeprefix("- ").strip('"') for line in code(ignored) if line.strip()]
+
+
+def check_triggers(on: list[str], images_on: list[str]) -> list[str]:
+    errors: list[str] = []
+    events = {m.group(1) for line in on if (m := re.match(r"^  ([A-Za-z_]+):", line))}
+    if events != EVENTS:
+        errors.append(f"triggers must be exactly {sorted(EVENTS)}; found {sorted(events)}")
+    push = code(block(on, on.index("  push:"), 2)) if "  push:" in on else []
+    if [line for line in push if not line.startswith("      ")] != ["    branches: [main]", "    paths-ignore:"]:
+        errors.append("the push trigger must hold only branches: [main] and paths-ignore")
+    ignored = set(ignored_paths(on))
+    images_ignored = set(ignored_paths(images_on))
+    if not images_ignored:
+        errors.append("build-images.yml has no push paths-ignore list")
+    if extra := sorted(ignored - images_ignored):
+        errors.append(f"the push trigger ignores {extra}, which build-images.yml builds on")
+    if missing := sorted(images_ignored - ignored - PUSH_ONLY_IMAGES_IGNORES):
+        errors.append(f"the push trigger must ignore {missing}, as build-images.yml does")
+    if ".github/workflows/forky-publish.yml" in ignored:
+        errors.append("the push trigger must not ignore forky-publish.yml: a repair of it must publish")
+    dispatch = "  repository_dispatch:"
+    if [line.strip() for line in (block(on, on.index(dispatch), 2) if dispatch in on else [])] != ["types:", "- build"]:
+        errors.append("repository_dispatch must take exactly the type build, as build-images.yml")
+    schedule = code(block(on, on.index("  schedule:"), 2)) if "  schedule:" in on else []
+    if len(schedule) != 1 or not re.match(r'^    - cron: "\d{1,2} \d{1,2} \* \* \*"$', schedule[0]):
+        errors.append(f"the schedule must be exactly 1 daily cron; found {schedule}")
+    return errors
+
+
+def check_concurrency(lines: list[str]) -> list[str]:
+    errors: list[str] = []
+    if any(line.startswith("concurrency:") for line in lines):
+        errors.append("the workflow must have no top-level concurrency: an automatic run holds all 4 products (ADR-0050)")
+    for name, group in ((JOB, PUBLISH_GROUP), (PROMOTE_JOB, PROMOTE_GROUP)):
+        job = job_block(lines, name) or []
+        found = code(block(job, job.index("    concurrency:"), 4)) if "    concurrency:" in job else []
+        if found != [group, NO_CANCEL]:
+            errors.append(
+                f"{name} must hold exactly 1 concurrency group per product and mode (ADR-0041, ADR-0050):\n"
+                f"  expected {[group, NO_CANCEL]}\n  actual   {found}"
+            )
+    return errors
+
+
+def select_script(lines: list[str]) -> str:
+    step = dict(steps(job_block(lines, SELECT_JOB) or [])).get(SELECT_STEP, [])
+    if "        run: |" not in step:
+        return ""
+    return "\n".join(line[10:] for line in block(step, step.index("        run: |"), 8))
+
+
+def run_select(script: str, event: str, profile: str = "", promote: str = "", source_tag: str = "") -> list[str] | None:
+    """The products that the select script puts in the matrix; None if it fails."""
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "output"
+        output.touch()
+        result = subprocess.run(
+            ["bash", "-c", script],
+            env={
+                **os.environ, "GITHUB_OUTPUT": str(output),
+                "GITHUB_STEP_SUMMARY": str(Path(tmp) / "summary"),
+                "EVENT_NAME": event, "PROFILE": profile, "PROMOTE": promote, "SOURCE_TAG": source_tag,
+            },
+            capture_output=True, text=True, check=False,
+        )
+        matrix = [l.removeprefix("matrix=") for l in output.read_text().splitlines() if l.startswith("matrix=")]
+    if result.returncode != 0:
+        return None if not matrix else ["failed after it wrote a matrix"]
+    return [entry["profile"] for entry in json.loads(matrix[0])] if len(matrix) == 1 else []
+
+
+def select_run_errors(script: str) -> list[str]:
+    tag = "forky-20260101000000"
+    cases = [
+        (("push",), PRODUCTS),
+        (("schedule",), PRODUCTS),
+        (("repository_dispatch",), PRODUCTS),
+        *((("workflow_dispatch", product, "false"), [product]) for product in PRODUCTS),
+        (("workflow_dispatch", "snow", "true", tag), ["snow"]),
+        (("workflow_dispatch", "snow", "false", tag), None),
+        (("workflow_dispatch", "cayo", "false"), None),
+        (("workflow_dispatch", "", "false"), None),
+    ]
+    return [
+        f"select with {args} must give {expected}; found {found}"
+        for args, expected in cases
+        if (found := run_select(script, *args)) != expected
+    ]
+
+
+def gate_errors(job: list[str], name: str, event_gate: str) -> list[str]:
     errors: list[str] = []
     condition: list[str] = []
     for index, line in enumerate(job):
@@ -258,8 +375,8 @@ def gate_errors(job: list[str], name: str) -> list[str]:
     condition_text = " ".join(part.strip() for part in condition)
     if "github.ref == 'refs/heads/main'" not in condition_text:
         errors.append(f"{name} job if must require github.ref == 'refs/heads/main'")
-    if "github.event_name == 'workflow_dispatch'" not in condition_text:
-        errors.append(f"{name} job if must require github.event_name == 'workflow_dispatch'")
+    if event_gate not in condition_text:
+        errors.append(f"{name} job if must require {event_gate}")
     if "||" in condition_text:
         errors.append(f"{name} job if must not hold an alternative (||)")
     return errors
@@ -308,7 +425,7 @@ def check_select(lines: list[str], on: list[str], images_job: list[str] | None) 
     select = job_block(lines, SELECT_JOB)
     if select is None:
         return errors + [f"workflow has no {SELECT_JOB} job"]
-    errors += gate_errors(select, SELECT_JOB)
+    errors += gate_errors(select, SELECT_JOB, PUBLISH_GATE)
     if "    permissions: {}" not in select:
         errors.append(f"{SELECT_JOB} job must set permissions: {{}}")
     if "environment:" in "\n".join(select):
@@ -328,7 +445,7 @@ def check_select(lines: list[str], on: list[str], images_job: list[str] | None) 
     if not any(SELECT_FALLBACK.match(line) for line in select_code):
         errors.append(f"the {SELECT_JOB} table must fail (exit 1) on any other value")
     if not any(line.strip() == SELECT_JSON for line in select_code):
-        errors.append(f"the {SELECT_JOB} step must output exactly 1 matrix entry: {SELECT_JSON}")
+        errors.append(f"the {SELECT_JOB} step must add 1 matrix entry per product: {SELECT_JSON}")
     if sum("matrix=" in line and "GITHUB_OUTPUT" in line for line in select_code) != 1:
         errors.append(f"the {SELECT_JOB} step must write the matrix output exactly once")
 
@@ -346,9 +463,9 @@ def check_select(lines: list[str], on: list[str], images_job: list[str] | None) 
     for line, count in INPUT_LINES.items():
         if sum(entry == line for entry in code(lines)) != count:
             errors.append(f"the line {line.strip()!r} must appear exactly {count} time(s)")
-    for line in (SELECT_ENV, PROMOTE_ENV, SOURCE_TAG_ENV):
+    for line in (SELECT_EVENT_ENV, SELECT_ENV, PROMOTE_ENV, SOURCE_TAG_ENV):
         if sum(entry == line for entry in select_code) != 1:
-            errors.append(f"the {SELECT_JOB} step must take the input once through env: {line.strip()}")
+            errors.append(f"the {SELECT_JOB} step must take the value once through env: {line.strip()}")
     return errors
 
 
@@ -387,7 +504,7 @@ def check_promote(lines: list[str], publish: list[str] | None) -> list[str]:
     job = job_block(lines, PROMOTE_JOB)
     if job is None:
         return [f"workflow has no {PROMOTE_JOB} job"]
-    errors += gate_errors(job, PROMOTE_JOB)
+    errors += gate_errors(job, PROMOTE_JOB, PROMOTE_GATE)
     if "inputs.promote" not in condition_terms(job):
         errors.append(f"{PROMOTE_JOB} job if must require inputs.promote")
     if "    needs: select" not in job:
@@ -521,24 +638,13 @@ def check(forky_text: str, images_text: str) -> list[str]:
     if on is None:
         errors.append("workflow has no top-level on: block")
     else:
-        events = {m.group(1) for line in on if (m := re.match(r"^  ([A-Za-z_]+):", line))}
-        if events != {"workflow_dispatch"}:
-            errors.append(f"triggers must be exactly workflow_dispatch; found {sorted(events)}")
+        errors += check_triggers(on, top_block(images_text.splitlines(), "on") or [])
         errors += check_select(lines, on, job_block(images_text.splitlines(), "secure-build"))
     if "permissions: {}" not in lines:
         errors.append("top-level permissions must be {}")
 
-    # 6. The concurrency group: 1 per product and per mode, no cancel.
-    concurrency = top_block(lines, "concurrency")
-    if concurrency is None:
-        errors.append("workflow has no top-level concurrency: block")
-    else:
-        found = [line.rstrip() for line in code(concurrency) if line.strip()]
-        if found != CONCURRENCY_LINES:
-            errors.append(
-                "top-level concurrency must be exactly 1 group per product and mode (ADR-0041):\n"
-                f"  expected {CONCURRENCY_LINES}\n  actual   {found}"
-            )
+    # 6. The concurrency groups: 1 per product and per mode, no cancel.
+    errors += check_concurrency(lines)
 
     jobs = top_block(lines, "jobs") or []
     names = [m.group(1) for line in jobs if (m := JOB_KEY.match(line))]
@@ -549,7 +655,7 @@ def check(forky_text: str, images_text: str) -> list[str]:
         errors.append(f"workflow has no {JOB} job")
         return errors
 
-    errors += gate_errors(job, JOB)
+    errors += gate_errors(job, JOB, PUBLISH_GATE)
     if "!inputs.promote" not in condition_terms(job):
         errors.append(f"{JOB} job if must require !inputs.promote, so promote=true builds nothing")
     errors += check_promote(lines, job)
@@ -755,26 +861,35 @@ def self_test(forky_text: str, images_text: str) -> int:
         return lambda text: _replace_nth(text, old, new, text.count(old))
 
     cases = {
-        "push trigger": sub("on:\n  workflow_dispatch:\n", "on:\n  workflow_dispatch:\n  push:\n    branches: [main]\n"),
+        # ADR-0050: the automatic triggers.
+        "pull_request trigger": sub("on:\n  push:\n", "on:\n  pull_request:\n  push:\n"),
+        "push of any branch": sub("    branches: [main]\n", "    branches: ['**']\n"),
+        "push of a tag": sub("    branches: [main]\n", "    branches: [main]\n    tags: ['*']\n"),
+        "an image input ignored": sub("    paths-ignore:\n", '    paths-ignore:\n      - "shared/**"\n'),
+        "own file ignored": sub("    paths-ignore:\n", '    paths-ignore:\n      - ".github/workflows/forky-publish.yml"\n'),
+        "docs not ignored": sub('      - "docs/**"\n', ""),
+        "no daily run": sub('    - cron: "30 10 * * *"\n', ""),
+        "a weekly run": sub('"30 10 * * *"', '"30 10 * * 1"'),
+        "no build dispatch": sub("  repository_dispatch:\n    types:\n      - build\n", ""),
         "main gate removed": sub("github.ref == 'refs/heads/main'", "true", 2),
         "publish job main gate removed": lambda t: _replace_nth(t, "github.ref == 'refs/heads/main'", "true", 2),
         "select job main gate removed": lambda t: _replace_nth(t, "github.ref == 'refs/heads/main'", "true", 1),
         "an all option": sub("          - sundog\n", "          - sundog\n          - all\n"),
         "a fifth profile": sub("          - sundog\n", "          - sundog\n          - cayo\n"),
         "a fifth table row": sub(
-            '            sundog) description="Sundog Linux OS Image" ;;\n',
-            '            sundog) description="Sundog Linux OS Image" ;;\n            cayo) description="Cayo" ;;\n',
+            '              sundog) description="Sundog Linux OS Image" ;;\n',
+            '              sundog) description="Sundog Linux OS Image" ;;\n              cayo) description="Cayo" ;;\n',
         ),
         "a description that differs from secure-build": sub('snow) description="Snow Linux OS Image"', 'snow) description="Snow Image"'),
-        "inputs.profile in a run script": sub('case "$PROFILE" in', 'case "${{ inputs.profile }}" in'),
+        "inputs.profile in a run script": sub('products=("$PROFILE")', 'products=("${{ inputs.profile }}")'),
         "inputs.profile in the build": sub("--profile ${{ matrix.profile }}", "--profile ${{ inputs.profile }}"),
-        "fallback accepts any value": sub("exit 1 ;;\n          esac", "description=x ;;\n          esac"),
-        "all products in one run": sub(SELECT_JSON, "'[{profile: \"floe\"}, {profile: $profile, description: $description}]')"),
+        "fallback accepts any value": sub("exit 1 ;;\n            esac", "description=x ;;\n            esac"),
+        "an extra matrix entry": sub(SELECT_JSON, "'$matrix + [{profile: \"floe\"}, {profile: $profile, description: $description}]')"),
         "static matrix entry": sub(MATRIX_INCLUDE + "\n", "        include:\n          - profile: floe\n            description: \"Floe Linux Server Image\"\n"),
         "select job with a token": sub("    permissions: {}\n    outputs:", "    permissions:\n      contents: read\n    outputs:"),
         "select job with a checkout": lambda t: sub(
-            "      - name: Select the product\n",
-            f"      - name: Checkout\n        {_pin_line(t, 'actions/checkout')}\n      - name: Select the product\n",
+            f"      - name: {SELECT_STEP}\n",
+            f"      - name: Checkout\n        {_pin_line(t, 'actions/checkout')}\n      - name: {SELECT_STEP}\n",
         )(t),
         "publish job without needs": sub("    needs: select\n", ""),
         "input not required": sub("        required: true\n", "        required: false\n"),
@@ -798,18 +913,20 @@ def self_test(forky_text: str, images_text: str) -> int:
         "push of version": sub(f'push-immutable-image.sh "$IMAGE" "{TAG}"', f'push-immutable-image.sh "$IMAGE" "{VERSION}"'),
         "verify of version": sub(f"          VERSION_TAG: {TAG}", f"          VERSION_TAG: {VERSION}"),
         "summary step removed": sub(f"      - name: {SUMMARY_STEP}\n", "      - name: Something else\n"),
-        # ADR-0041: 1 concurrency group per product and per mode.
-        "1 concurrency group for the workflow": sub(CONCURRENCY_GROUP, "  group: ${{ github.workflow }}"),
-        "concurrency group without the product": sub(
-            CONCURRENCY_GROUP,
-            "  group: ${{ github.workflow }}-${{ inputs.promote && 'promote' || 'publish' }}",
+        # ADR-0041, ADR-0050: 1 concurrency group per product and per mode.
+        "1 concurrency group for the workflow": sub(
+            "permissions: {}\n\nenv:", "permissions: {}\n\nconcurrency: forky\n\nenv:"
         ),
-        "concurrency group without the mode": sub(
-            CONCURRENCY_GROUP, "  group: ${{ github.workflow }}-${{ inputs.profile }}"
+        "publish group without the product": sub(PUBLISH_GROUP, "      group: ${{ github.workflow }}-publish"),
+        "publish group without the mode": sub(
+            PUBLISH_GROUP, "      group: ${{ github.workflow }}-${{ matrix.profile }}"
         ),
-        "concurrency that cancels in progress": sub(
-            "  cancel-in-progress: false", "  cancel-in-progress: true"
+        "promote group shared with publish": sub(
+            PROMOTE_GROUP, "      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-publish"
         ),
+        "publish that cancels in progress": sub(NO_CANCEL, "      cancel-in-progress: true"),
+        "promote that cancels in progress": sub_last(NO_CANCEL, "      cancel-in-progress: true"),
+        "publish job without concurrency": sub(f"    concurrency:\n{PUBLISH_GROUP}\n{NO_CANCEL}\n", ""),
         "step renamed": sub("      - name: Sign SBOM\n", "      - name: Sign the SBOM\n"),
         "credential compare dropped": sub(
             "          cmp -s /var/tmp/bootc-secure-credentials/mok.crt shared/native-ab/keys/mok-2026.crt || {",
@@ -829,8 +946,8 @@ def self_test(forky_text: str, images_text: str) -> int:
         "source_tag input removed": sub("      source_tag:\n", "      source_ref:\n"),
         "source_tag accepted without promote": sub(SOURCE_TAG_REFUSAL, "if false; then"),
         "source_tag refusal does not fail": sub(
-            '(ADR-0040)" >&2\n            exit 1\n          fi\n          case',
-            '(ADR-0040)" >&2\n          fi\n          case',
+            '(ADR-0040)" >&2\n            exit 1\n          fi\n          if [[ $EVENT_NAME',
+            '(ADR-0040)" >&2\n          fi\n          if [[ $EVENT_NAME',
         ),
         "publish job runs on promote": sub("&&\n      !inputs.promote\n", "\n"),
         "promote job runs without promote": sub("&&\n      inputs.promote\n", "&&\n      true\n"),
@@ -888,6 +1005,33 @@ def self_test(forky_text: str, images_text: str) -> int:
         if not check(mutate(forky_text), images_text):
             print(f"{PREFIX} FAIL self-test mutation passed: {name}", file=sys.stderr)
             failures += 1
+    # The select script itself: what it selects, and that the cases can fail.
+    script = select_script(forky_text.splitlines())
+    for error in select_run_errors(script):
+        print(f"{PREFIX} FAIL {error}", file=sys.stderr)
+        failures += 1
+    script_cases = {
+        "automatic runs miss a product": ("products=(floe snow snowfield sundog)", "products=(floe snow snowfield)"),
+        "a dispatch publishes everything": ('products=("$PROFILE")', "products=(floe snow snowfield sundog)"),
+        "select keeps only the last product": ("'$matrix + [", "'["),
+    }
+    for name, (old, new) in script_cases.items():
+        if script.count(old) != 1 or not select_run_errors(script.replace(old, new)):
+            print(f"{PREFIX} FAIL self-test select mutation passed: {name}", file=sys.stderr)
+            failures += 1
+    # A new input that build-images.yml stops ignoring must fail here too, and
+    # so must a path it starts to ignore.
+    for name, old, new in (
+        ("build-images.yml builds on docs", '      - "docs/**"\n', ""),
+        ("build-images.yml ignores a new path", '      - "docs/**"\n', '      - "docs/**"\n      - "new/**"\n'),
+    ):
+        if old not in images_text or not check(forky_text, images_text.replace(old, new, 1)):
+            print(f"{PREFIX} FAIL self-test mutation passed: {name}", file=sys.stderr)
+            failures += 1
+    # build-images.yml may drop its entry for the retired mechanics publisher.
+    if check(forky_text, images_text.replace('      - ".github/workflows/build-mechanics.yml"\n', "")):
+        print(f"{PREFIX} FAIL self-test: the workflow must pass without the build-mechanics.yml entry", file=sys.stderr)
+        failures += 1
     gate_cases = (
         (LATEST_STEP, "if: ${{ !cancelled() }}"),
         ("Verify pushed secure image", "continue-on-error: true"),
@@ -938,7 +1082,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         elif not check(_mutate_promote_cosign_release(alt_forky), alt_images):
             print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an alternate pin", file=sys.stderr)
             failures += 1
-    return len(cases) + len(gate_cases) + 4 if failures == 0 else -failures
+    return len(cases) + len(script_cases) + len(gate_cases) + 7 if failures == 0 else -failures
 
 
 def main() -> int:

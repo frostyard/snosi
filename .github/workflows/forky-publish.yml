@@ -1,18 +1,26 @@
-# Publish signed forky TEST images of Floe, Snow, Snowfield or Sundog
-# (ADR-0038, amended by ADR-0039), or move the moving `:forky` tag of 1
-# product to an already published forky test image (ADR-0040).
+# Publish signed forky TEST images of Floe, Snow, Snowfield and Sundog
+# (ADR-0038, ADR-0039), automatically since ADR-0050, or move the moving
+# `:forky` tag of 1 product to an already published forky test image
+# (ADR-0040).
 #
 # The Debian release is a build input (ADR-0037): `mkosi --release forky`
-# builds each product composition on Debian testing. This workflow signs and
-# publishes 1 product image per dispatch so the lab can prove install, update
-# and rollback on forky with signed N and N+1 digests of that product.
+# builds each product composition on Debian testing.
+#
+# When it runs, always from main (the native-build environment allows only
+# main):
+#   - on every push that build-images.yml builds, on the same `build`
+#     repository dispatch, and once a day because Debian testing changes
+#     without us: all 4 products
+#   - on a manual dispatch: the 1 product of the `profile` input
+#
+# This is a separate workflow so that forky never stops or delays trixie: no
+# trixie job needs a job of this file, and they share no concurrency group. A
+# forky failure is a red run of this workflow only.
 #
 # TEST IMAGES ONLY, with no support claim. Deliberately:
-#   - dispatch only, from main (the native-build environment allows only main)
-#   - 1 product per dispatch: the dispatcher selects it in the `profile`
-#     input, so each registry write is a deliberate choice; there is no "all"
 #   - published only under immutable `forky-<14 digits>` tags in the product
-#     repository; `latest` and every trixie tag are never touched
+#     repository; `latest` and every trixie tag are never touched, and a
+#     publish run does not move `:forky`
 #   - no R2 manifests, no release
 #   - SNOSI_BOOTC_SECURE_SUITE=forky selects the forky secure contract; the
 #     helper scripts refuse a forky promote to latest and a tag of the wrong
@@ -34,10 +42,55 @@
 name: Publish forky test images (no latest)
 
 on:
+  push:
+    branches: [main]
+    # The changes that build-images.yml does not build either: a forky image
+    # has the same inputs. This file is not in the list, so a repair of it
+    # publishes. test/forky-publish-workflow-test.py compares the lists.
+    paths-ignore:
+      - "shared/download/package-versions.json"
+      - "latest-versions.txt"
+      - "shared/download/sysext-checksums.json"
+      - "**/*.md"
+      - ".agents/**"
+      - ".claude/**"
+      - ".knowledge/**"
+      - ".memory/**"
+      - "docs/**"
+      - "skills/**"
+      - "workers/**"
+      - ".github/workflows/build-installer-iso.yml"
+      - ".github/workflows/deploy-native-installer-redirect.yml"
+      - ".github/workflows/ai-fix-requested.yml"
+      - ".github/workflows/bootc-secure-nightly.yml"
+      - ".github/workflows/check-dependencies.yml"
+      - ".github/workflows/check-packages.yml"
+      - ".github/workflows/claude.yml"
+      - ".github/workflows/nightly-compliance.yml"
+      - ".github/workflows/pr-triage-dispatch.yml"
+      - ".github/workflows/scorecard.yml"
+      - ".github/workflows/test-install.yml"
+      - ".github/workflows/triage.yml"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/prompts/**"
+      - ".github/actionlint.yaml"
+      - ".github/auto-qa-tuning.json"
+      - ".github/dependabot.yml"
+      - ".github/renovate.json5"
+      - ".github/risk-paths.json"
+      - ".github/workflows/risk-paths.yml"
+      - ".github/workflows/test-bootc-secure.yml"
+      - ".github/workflows/validate.yml"
+  repository_dispatch:
+    types:
+      - build
+  schedule:
+    # 10:30 UTC: clear of the nightly checks and the dependency checks.
+    - cron: "30 10 * * *"
   workflow_dispatch:
     inputs:
       profile:
-        description: "Product (1 per dispatch). Different products, and publish vs promote, run in parallel; 2 dispatches of the same product and mode run 1 at a time"
+        description: "Product (1 per dispatch; automatic runs publish all 4). Different products, and publish vs promote, run in parallel; 2 runs of the same product and mode run 1 at a time"
         required: true
         type: choice
         default: floe
@@ -59,32 +112,21 @@ on:
 
 permissions: {}
 
-# 1 run at a time for each product and each mode (ADR-0041). Dispatches of
-# different products, and of publish and promote, queue in separate groups and
-# run in parallel: a publish writes only a new immutable forky-<14 digits> tag,
-# and a promote writes only :forky from a source tag that already exists, so
-# they share no tag. 2 dispatches of the same product and mode run 1 at a time.
-# GitHub keeps at most 1 waiting run per group, so a 3rd dispatch of the same
-# product and mode replaces the waiting run before it starts any job: dispatch
-# the next run of 1 product and mode only after the previous one has started.
-concurrency:
-  group: ${{ github.workflow }}-${{ inputs.profile }}-${{ inputs.promote && 'promote' || 'publish' }}
-  cancel-in-progress: false
-
 env:
   REPO_NAME: snosi
 
 jobs:
   select:
-    # Maps the dispatch input to exactly 1 matrix entry from a fixed table of
-    # the 4 products, with the descriptions of build-images.yml secure-build
-    # (test/forky-publish-workflow-test.py compares the two). Any other value
-    # fails, so nothing publishes. A source_tag without promote=true also
-    # fails, so a publish run never ignores it. The inputs reach the script
-    # only through env, never by expression interpolation into the script. No
-    # checkout, no token, no secret.
+    # Maps the run to matrix entries from a fixed table of the 4 products,
+    # with the descriptions of build-images.yml secure-build
+    # (test/forky-publish-workflow-test.py compares the two): 1 entry for a
+    # manual dispatch, all 4 for an automatic run. Any other value fails, so
+    # nothing publishes. A source_tag without promote=true also fails, so a
+    # publish run never ignores it. The inputs reach the script only through
+    # env, never by expression interpolation into the script. No checkout, no
+    # token, no secret.
     if: >-
-      github.event_name == 'workflow_dispatch' &&
+      github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -93,9 +135,10 @@ jobs:
       matrix: ${{ steps.select.outputs.matrix }}
       profile: ${{ steps.select.outputs.profile }}
     steps:
-      - name: Select the product
+      - name: Select the products
         id: select
         env:
+          EVENT_NAME: ${{ github.event_name }}
           PROFILE: ${{ inputs.profile }}
           PROMOTE: ${{ inputs.promote }}
           SOURCE_TAG: ${{ inputs.source_tag }}
@@ -105,25 +148,41 @@ jobs:
             echo "::error::source_tag is only valid with promote=true (ADR-0040)" >&2
             exit 1
           fi
-          case "$PROFILE" in
-            floe) description="Floe Linux Server Image" ;;
-            snow) description="Snow Linux OS Image" ;;
-            snowfield) description="Snowfield Linux OS Image" ;;
-            sundog) description="Sundog Linux OS Image" ;;
-            *) echo "::error::unknown forky product: '$PROFILE'" >&2; exit 1 ;;
-          esac
-          matrix=$(jq -cn --arg profile "$PROFILE" --arg description "$description" \
-            '[{profile: $profile, description: $description}]')
+          if [[ $EVENT_NAME == workflow_dispatch ]]; then
+            products=("$PROFILE")
+          else
+            products=(floe snow snowfield sundog)
+          fi
+          matrix='[]'
+          for product in "${products[@]}"; do
+            case "$product" in
+              floe) description="Floe Linux Server Image" ;;
+              snow) description="Snow Linux OS Image" ;;
+              snowfield) description="Snowfield Linux OS Image" ;;
+              sundog) description="Sundog Linux OS Image" ;;
+              *) echo "::error::unknown forky product: '$product'" >&2; exit 1 ;;
+            esac
+            matrix=$(jq -cn --argjson matrix "$matrix" --arg profile "$product" --arg description "$description" \
+              '$matrix + [{profile: $profile, description: $description}]')
+          done
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
-          echo "- Selected forky product: \`$PROFILE\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Selected forky products: \`${products[*]}\`" >> "$GITHUB_STEP_SUMMARY"
 
   forky-publish:
     needs: select
     if: >-
-      github.event_name == 'workflow_dispatch' &&
+      github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main' &&
       !inputs.promote
+    # 1 build at a time for each product. A newer run replaces a run that
+    # still waits, so superseded work stops before it starts. A build that has
+    # started always finishes: GitHub cannot limit a cancel to the steps
+    # before the push, and a cancel after it can leave an unsigned tag
+    # (ADR-0050).
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.profile }}-publish
+      cancel-in-progress: false
     environment: native-build
     runs-on: ubuntu-latest
     # A hung mkosi/apt otherwise burns the 6-hour default.
@@ -578,6 +637,11 @@ jobs:
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       inputs.promote
+    # Its own group: a promote never waits for a build of its product, and
+    # both write different tags (ADR-0041).
+    concurrency:
+      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote
+      cancel-in-progress: false
     environment: native-build
     runs-on: ubuntu-latest
     timeout-minutes: 15
