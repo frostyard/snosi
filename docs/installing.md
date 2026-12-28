@@ -386,4 +386,5 @@ Known issue: the Debian kernels 7.2.11 to 7.2.15, 7.3.3 and 7.3.4, and the
 linux-surface kernels `7.2.15-1-surface` and `7.3.4-1-surface`, have an
 upstream btrfs fs-verity defect: the kernel logs `FILE CORRUPTED` lines that a
 re-read corrects ([#1130](https://github.com/frostyard/snosi/issues/1130)).
-The trixie images use the same kernels, so it is not specific to forky.
+Check the running version with `uname -r`: the defect depends on the kernel
+version, not the stream the machine follows.

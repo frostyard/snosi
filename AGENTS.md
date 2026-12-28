@@ -503,9 +503,8 @@ A row of core's repository baseline (ADR-0071) is done only when its whole
 rule holds, not only its check; a known gap is a follow-up issue, named in
 the PR's row table.
 `README.md` names no kernel suite: `shared/kernel/backports/trixie.conf`
-selects it for trixie (Forky while trixie-backports kernels are
-uninstallable) and `forky.conf` for forky, and a suite named in the README
-goes stale when that selection moves.
+selects it for trixie and `forky.conf` for forky. Naming a suite in the
+README would go stale when that selection moves.
 A snosi ADR links another repository's gate or schedule (a lab gate, a soak,
 an APT withdrawal) and never states it as snosi's; when a plan changes an
 accepted ADR's consequence, a new ADR amends it (ADR-0031).
