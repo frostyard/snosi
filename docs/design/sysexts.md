@@ -684,7 +684,8 @@ Target, so a host selects only the files of its own suite.
   A feature that was on before a switch to forky keeps its setting in `/etc`
   and its trixie image, and works again after a switch back. Drop the
   `RemoveFiles=` entry when a forky build starts;
-  `test/suite-isolation-test.sh` fails when the list and the build differ.
+  `test/suite-isolation-test.sh` fails when the list differs from the features
+  without a `Format=sysext` image in the forky configuration.
   `test/build-workflow-permissions-test.py` holds these rules.
 
 ### Compressed output: every sysext publishes as `.raw.zst`

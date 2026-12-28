@@ -669,7 +669,8 @@ removed = {
     name for name in defined
     if f"/usr/lib/{prefix}{name}{suffix}" in (base.get("RemoveFiles") or [])
 }
-unbuilt = defined - names
+built = {image.get("Image") for image in images if image.get("Format") == "sysext"}
+unbuilt = defined - built
 if unbuilt == removed:
     ok(f"base defines no feature without a forky sysext (removed: {', '.join(sorted(removed))})")
 else:
