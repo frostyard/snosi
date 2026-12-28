@@ -4,11 +4,9 @@
 # Boot smoke test for the published installer ISO: proves the exact candidate
 # bytes boot (kernel + packed initramfs + systemd userspace) to the firn
 # installer TUI on the serial console (the kiosk replaces getty, so there is
-# no login prompt). SSH assertions are impossible on
-# published bytes -- the local ISO harness injects its key into the rootfs
-# BEFORE assembly (test/native-installer-iso-test.sh Step 1), which would
-# defeat "boot what users download". Plain (non-Secure-Boot) OVMF; SB
-# enforcement of the ISO chain is test/native-installer-iso-test.sh's job.
+# no login prompt). This test boots the exact ISO bytes without injecting
+# SSH keys. It uses plain OVMF and does not prove Secure Boot enforcement;
+# that is covered by the lab Firn install matrix with secureboot=true.
 #
 # Usage: sudo native-iso-boot-smoke-test.sh <prepared-dir> [base-url]
 #
