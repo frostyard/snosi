@@ -30,7 +30,10 @@ gpg() {
     if [[ $FIRN_CASE == wrong-fingerprint ]]; then
         fingerprint=0000000000000000000000000000000000000000
     fi
-    printf 'pub:::::::::\nfpr:::::::::%s:\n' "$fingerprint"
+    printf 'pub:::::::::\nfpr:::::::::%s:\nsub:::::::::\nfpr:::::::::1111111111111111111111111111111111111111:\n' "$fingerprint"
+    if [[ $FIRN_CASE == extra-primary-key ]]; then
+        printf 'pub:::::::::\nfpr:::::::::2222222222222222222222222222222222222222:\n'
+    fi
 }
 gpgv() {
     printf 'signature checked\n'
@@ -65,6 +68,11 @@ def blocks_in(heading: str) -> list[str]:
     return [dedent(match[2]) for match in re.finditer(r"^([ ]*)```bash\n(.*?)^\1```$", section, re.M | re.S)]
 
 
+def write_block() -> str:
+    (block,) = [block for block in blocks_in("Write and boot the installer") if "sudo dd" in block]
+    return block
+
+
 def run(block: str, case: str, reply: str = "") -> tuple[int, str]:
     with TemporaryDirectory(prefix="snosi-docs-firn-") as directory:
         root = Path(directory)
@@ -96,16 +104,21 @@ class FirnInstallTest(unittest.TestCase):
         status, output = run(block, "good")
         self.assertEqual(status, 0, output)
         self.assertIn(f"signature checked\n{OK}\n", output)
-        for case in ("download-fails", "wrong-fingerprint", "bad-signature", "wrong-checksum"):
+        for case in ("download-fails", "wrong-fingerprint", "extra-primary-key",
+                     "bad-signature", "wrong-checksum"):
             with self.subTest(case=case):
                 status, output = run(block, case)
                 self.assertNotIn(OK, output)
                 self.assertNotEqual(status, 0, output)
-                if case in ("download-fails", "wrong-fingerprint"):
+                if case in ("download-fails", "wrong-fingerprint", "extra-primary-key"):
                     self.assertNotIn("signature checked", output)
 
+    def test_write_uses_a_placeholder(self):
+        defaults = re.findall(r"^[ \t]*DISK=(\S+)", write_block(), re.M)
+        self.assertEqual(defaults, ["/dev/REPLACE-ME"])
+
     def test_write(self):
-        (block,) = [block for block in blocks_in("Write and boot the installer") if "sudo dd" in block]
+        block = write_block()
         with self.subTest(case="confirm"):
             status, output = run(block, "confirm", "exact")
             self.assertEqual(status, 0, output)
