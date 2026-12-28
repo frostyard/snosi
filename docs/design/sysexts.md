@@ -510,9 +510,9 @@ this does not uninstall a separately installed package.
   of the extensions directory and move its matching `<name>_*.raw` files
   and any `<name>.raw` alias from `/var/lib/extensions.d/` to a backup
   directory outside both trees. Verify the link target and file names first;
-  do not touch other extensions or any application state. Also back up the
-  `Enabled=true` drop-in at `/etc/sysupdate.<name>.d/<name>.feature.d/00-updex.conf`
-  by moving it out of `/etc/sysupdate.<name>.d/` to prevent reinstall on rollback.
+  do not touch other extensions or any application state. A rollback boots the
+  older deployment's own `/etc`, which can still enable the add-on; after rolling
+  back, run `sudo updex features disable <name> --now --force` there.
   Reboot so the old image is no longer merged and its processes stop. Rolling
   back and using Updex is an alternative only if you still have a bootable
   deployment that actually includes that feature and transfer.
