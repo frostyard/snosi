@@ -258,7 +258,7 @@ reboot_and_assert() { # old boot id recovery mok expected-version
 }
 
 run_fixtures() {
-    local work state digest n1 n2
+    local work state digest n1 n2 composefs_id cmdline_id entries uki
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     state="$work/install-state.json"
@@ -285,6 +285,28 @@ run_fixtures() {
     assert_false 'non-timestamp image versions are rejected' valid_image_version 20260729
     assert_true 'successful oneshot reconciler may be inactive' reconciler_succeeded $'ActiveState=inactive\nResult=success'
     assert_false 'failed reconciler result is rejected' reconciler_succeeded $'ActiveState=inactive\nResult=exit-code'
+    composefs_id=$(printf 'c%.0s' {1..128})
+    if cmdline_id=$(composefs_from_cmdline "rw composefs=?$composefs_id") && [[ $cmdline_id == "$composefs_id" ]]; then
+        pass 'composefs parser returns its one digest'
+    else
+        fail 'composefs parser returns its one digest'
+    fi
+    assert_false 'composefs parser rejects a root-only command line' composefs_from_cmdline 'root=/dev/vda2'
+    assert_false 'composefs parser rejects multiple digests' composefs_from_cmdline "composefs=$composefs_id composefs=$composefs_id"
+
+    entries="$work/secure.conf"
+    uki="/EFI/Linux/bootc/bootc_composefs-$composefs_id.efi"
+    printf 'efi %s\n' "$uki" >"$entries"
+    assert_true 'Type #2-only efi entry is accepted' type2_only "$entries"
+    printf 'linux /vmlinuz\n' >>"$entries"
+    assert_false 'raw BLS fallback is rejected' type2_only "$entries"
+    assert_true 'Type #2-only uki entry is accepted via process substitution' type2_only <(printf 'uki %s\n' "$uki")
+
+    assert_true 'one signed PCR-11 token is accepted' signed_pcr11_token \
+        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[],"tpm2_pubkey_pcrs":[11]}}}'
+    assert_false 'a TPM token bound only to a direct PCR is rejected' signed_pcr11_token \
+        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[11],"tpm2_pubkey_pcrs":[]}}}'
+
     assert_true 'root status yields exactly one backing device' root_backing_device $'  device:  /dev/vda2\n'
     assert_false 'root status rejects no backing device' root_backing_device 'type: LUKS2'
     assert_false 'root status rejects multiple backing devices' root_backing_device $'device: /dev/vda2\ndevice: /dev/vdb2'
