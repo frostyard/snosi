@@ -146,14 +146,11 @@ help=$("$COLLECTOR" --help)
 check "--help documents --list" grep -qF -- '--list' <<<"$help"
 check "--help keeps the test hooks out" bash -c "! grep -q SNOSI_HEALTH <<<\"\$1\"" _ "$help"
 
-# Readers of /run/snosi/update-check read keys by name, so the new
-# error_class line cannot change what they print.
+# The MOTD reads update-check keys by name, so an extra error_class line
+# cannot change what it prints.
 check "the motd hook reads update-check keys by name" \
     grep -qF "outcome=\$(sed -n 's/^outcome=//p' \"\$CHECK\")" \
     "$ROOT_DIR/mkosi.images/base/mkosi.extra/etc/update-motd.d/86-bootc-update-staged"
-check "snosi-update-status reads update-check keys by name" \
-    grep -qF 'outcome=$(key outcome "$CHECK")' \
-    "$ROOT_DIR/mkosi.images/base/mkosi.extra/usr/bin/snosi-update-status"
 
 # The motd hook on fixtures: a copy with /run/snosi redirected into a scratch
 # directory, never the real /run.
@@ -255,6 +252,19 @@ check "CLI: held check plus a live queued rollback never advises toggling it" \
 out=$(cli_run "$not_queued")
 check "CLI: held check with no live rollback keeps the original advice" \
     test "$(motd_count "$out" 'use .*bootc rollback')" = 1
+
+# Reorder the data and interleave another snapshot field: parsing must not
+# rely on line order or confuse staged_version with remote_version.
+cat >"$MOTD_DIR/update-check" <<'RECORD'
+checked_at=2026-01-02T03:04:05Z
+staged_version=v1
+remote_version=v2
+outcome=staged
+RECORD
+out=$(cli_run "$with_stage")
+check "snosi-update-status reads update-check keys by name" \
+    grep -qxF 'Last check: update to v2 staged (2026-01-02T03:04:05Z)' <<<"$out"
+
 printf 'outcome=staged\n' >"$MOTD_DIR/update-check"
 printf 'digest=sha256:0123456789abcdef0123\n' >"$MOTD_DIR/update-staged"
 out=$(cli_run "$not_queued")
