@@ -460,7 +460,7 @@ Forky secure assembly path: `.github/workflows/forky-publish.yml` (main
 only) builds the forky products (Floe, Snow, Snowfield and Sundog on an
 automatic run, 1 of them on a dispatch) with `SNOSI_BOOTC_SECURE_SUITE=forky`,
 assembles and validates the secure artifact against the forky contract, and
-publishes only immutable `forky-<version>` test tags (ADR-0038, ADR-0039,
+publishes it under an immutable `forky-<version>` test tag (ADR-0038, ADR-0039,
 ADR-0050).
 
 The forky-publish runs listed above (2026-11-17) were the secure-assembly

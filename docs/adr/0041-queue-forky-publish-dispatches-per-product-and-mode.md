@@ -1,6 +1,6 @@
 # 0041 — Queue forky-publish dispatches per product and per mode
 
-- **Status:** Accepted; amended by [ADR-0050](0050-publish-forky-images-automatically.md) (the group moves from the workflow to each job, and a waiting run is no longer replaced)
+- **Status:** Accepted; amended by [ADR-0050](0050-publish-forky-images-automatically.md) (the group moves from the workflow to each job, and a new run no longer replaces the waiting one)
 - **Date:** 2026-11-15
 
 ## Context

@@ -400,17 +400,18 @@ most 20 reportable problems and 1 weekly count, never a `crash` report, and
 `manifests/forky/`. `build-images.yml` publishes
 signed OCI images by immutable digest before promoting `latest`. `forky-publish.yml`
 (main only) publishes signed forky test images of Floe, Snow, Snowfield and
-Sundog: all 4 on each main change that `build-images.yml` builds and once a
-day, separate from trixie, and 1 product per dispatch (the required `profile`
-choice input) (ADR-0050). They go under immutable `forky-<ts>` tags, never `latest`;
+Sundog: all 4 on an automatic run (a push that starts `build-images.yml`, and
+daily) and 1 on a dispatch (the required `profile` choice input) (ADR-0050).
+They go under immutable `forky-<ts>` tags, never `latest`;
 `SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky contract (ADR-0038,
 ADR-0039). With `promote=true` it builds nothing and moves only `:forky` to
 a `source_tag` digest after its signature and version checks; a lab N+1 PASS
 on that digest comes first, and a rollback is a re-point, never a GHCR
 delete (ADR-0040). Its job concurrency groups are per product and
-mode (ADR-0041), a started build always finishes, and a run publishes only
-while its commit is the head of main. `nightly-compliance.yml` fails when
-no automatic run has published a product for 3 days. The `notesd` sysext pins an attested `.deb` file;
+mode (ADR-0041) and cancel no started job. It pushes only when its commit was the
+head of main in the check before the push. `nightly-compliance.yml` fails when,
+for a product, no automatic run has passed its last signature check for 3 days.
+The `notesd` sysext pins an attested `.deb` file;
 `shared/download/verify-attestations.sh` checks its GitHub build-provenance
 attestation at pin time and in both suite jobs of `build.yml`
 ([ADR-0024](docs/adr/0024-verify-attestations-of-first-party-sysext-debs.md)).

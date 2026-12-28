@@ -365,16 +365,18 @@ required `profile` choice input with exactly the 4 products, a `select` job
 (main gate, a token that only reads, no action, no secret) whose fixed table equals
 the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
 4 on an automatic run, none when main has moved on, and fails on any
-other value (the self-test runs both scripts of the job, with recorded GitHub
-answers), no `inputs.` reference outside the select step's `env:`,
+other value (the self-test runs both scripts of the job), no
+`inputs.` reference outside a fixed list of lines (step `env:`, the concurrency
+group, conditions),
 the triggers of
 [ADR-0050](../adr/0050-publish-forky-images-automatically.md) with a push filter
-that ignores nothing `build-images.yml` builds on, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
+that ignores no path that starts `build-images.yml`, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
 `build-images.yml` `secure-build` minus the omitted steps; a shared step outside
-the test's short list of forky-specific steps must be byte-identical. For
+the test's short list of forky-specific steps must be byte-identical, apart from
+the condition on the head of main. For
 [ADR-0040](../adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)
 it also checks the boolean `promote` input (default false) and the
 `source_tag` input, the refusal of a `source_tag` without `promote` in
@@ -390,8 +392,8 @@ the groups in which automatic runs, and promotions of 1 product, take turns,
 `queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
 limits of the build. The step that reads the head of main must come directly
 before the push with its exact text and no condition, and every step from the
-push to the last signature check must have the condition that it passed; the
-self-test runs that script and the run summary. It holds the
+push to the last signature check must have the condition that the commit
+is the head; the self-test runs that script and the run summary. It holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
 second page of runs, a run that failed for 1 product, runs in which main moved on.

@@ -116,22 +116,22 @@ immutable version digest before moving `latest`, deletes credentials before any
 registry write, and then advances the tracking tag.
 
 `forky-publish.yml` publishes forky **test images** of Floe, Snow, Snowfield
-and Sundog from main: all 4 on each change that `build-images.yml` builds and
-once a day, and 1 product on a manual dispatch
+and Sundog from main: all 4 on an automatic run, on a push that starts
+`build-images.yml` and on a daily schedule, and 1 product on a manual dispatch
 ([ADR-0038](adr/0038-publish-signed-forky-test-images.md),
 [ADR-0039](adr/0039-publish-forky-test-images-of-every-product.md),
-[ADR-0050](adr/0050-publish-forky-images-automatically.md)). A failed forky
-run does not touch trixie. When no automatic run has published a product for 3
-days, `forky-freshness` in `nightly-compliance.yml` fails and names it: open the
-latest `forky-publish.yml` runs to see at which step it stopped. A run publishes
-only while its commit is the head of main; its summary says when it did not. Do
-not run an old run again: dispatch a new one. Do not cancel
-a publish job that has started: a cancel between push and signature leaves an
-unsigned tag. The workflow runs
+[ADR-0050](adr/0050-publish-forky-images-automatically.md)). When no automatic
+run has passed its last signature check of a product for 3 days,
+`forky-freshness` in `nightly-compliance.yml` fails and names the product: open
+the latest `forky-publish.yml` runs to see at which step they stopped. The step
+before the push reads the head of main, and nothing is pushed when that is not
+the commit of the run. Do not run an old run again: dispatch a new one. Do not
+cancel a publish job that has started: a cancel between push and signature can
+leave an unsigned tag. The workflow runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the
 forky contract
 (`shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json`), and
-pushes only an immutable `forky-<version>` tag. It never moves `latest`, and
+pushes an immutable `forky-<version>` tag. It never moves `latest`, and
 `promote-published-image.sh` refuses a forky promotion. A `forky-<version>` tag
 is a test artifact with no support claim and no update stream; its assembly
 label equals `assembly.compatibility` in the forky contract, not the trixie one.
