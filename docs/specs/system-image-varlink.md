@@ -73,10 +73,10 @@ their meaning.
 
 ## Rules
 
-- polkit MUST allow the action before the stager starts. Only a caller with user
-  ID 0 is not asked. An active local caller who authenticated a short time ago
-  may be allowed without a new question (`auth_admin_keep`). Permission for one
-  action MUST NOT allow the other, and no image ships a polkit rule for them.
+- For a caller whose user ID is not 0, polkit MUST allow the action before the
+  stager starts; the service does not check a caller with user ID 0. What polkit
+  requires is set by the defaults in the policy file. Permission for one action
+  MUST NOT allow the other, and no image ships a polkit rule for them.
 - A caller other than root needs Linux 6.5 (`SO_PEERPIDFD`) and polkit 124
   (`pidfd` subjects). Without them the call is refused.
 - The call takes no image, path or option. The service runs the stager without

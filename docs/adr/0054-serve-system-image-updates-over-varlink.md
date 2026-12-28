@@ -30,8 +30,8 @@ Base ships the interface `org.frostyard.SystemImage` with one method,
   `/usr/lib/systemd/system/sockets.target.wants`, like updex's socket. It has no
   `[Install]` section, so presets and `/etc` are not involved. Every user may
   connect. The socket and the service have the stager's composefs condition.
-- **Two polkit actions.** `upgrade` asks for an administrator, and an active
-  local session keeps the permission for a few minutes. `roll-back` always asks.
+- **Two polkit actions.** The defaults are
+  `auth_admin`, and `auth_admin_keep` for `upgrade` in an active local session.
   No method uses `roll-back` yet; it exists now so that the two permissions are
   separate from the start.
 - **No time limit and no sandbox.** A download may take hours. podman and bootc
