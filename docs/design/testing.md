@@ -364,7 +364,7 @@ malformed name each fail.
 required `profile` choice input with exactly the 4 products, a `select` job
 (main gate, a token that only reads, no action, no secret) whose fixed table equals
 the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
-4 on an automatic run, none when a newer automatic run waits, and fails on any
+4 on an automatic run, none when main has moved on, and fails on any
 other value (the self-test runs both scripts of the job, with recorded GitHub
 answers), no `inputs.` reference outside the select step's `env:`,
 the triggers of
@@ -386,11 +386,15 @@ as its only registry write, and no `latest` in its steps. It also holds the
 `concurrency:` block of each writing job: 1 group made of the workflow, the
 product and the mode, with `cancel-in-progress: false`
 ([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md)),
-the group in which automatic runs take turns, `queue: max` on each of them,
-`fail-fast: false` and the time limits of the build. It holds the
+the groups in which automatic runs, and promotions of 1 product, take turns,
+`queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
+limits of the build. The step that reads the head of main must come directly
+before the push with its exact text and no condition, and every step from the
+push to the last signature check must have the condition that it passed; the
+self-test runs that script and the run summary. It holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
-second page of runs, a run that failed for 1 product, superseded runs.
+second page of runs, a run that failed for 1 product, runs in which main moved on.
 Its self-test mutates the workflow and requires each mutation to fail; the
 mutations include a waiting run that can be replaced, a group without the
 product, a group without the mode and `cancel-in-progress: true`. It also checks that in

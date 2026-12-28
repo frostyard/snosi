@@ -123,7 +123,9 @@ once a day, and 1 product on a manual dispatch
 [ADR-0050](adr/0050-publish-forky-images-automatically.md)). A failed forky
 run does not touch trixie. When no automatic run has published a product for 3
 days, `forky-freshness` in `nightly-compliance.yml` fails and names it: open the
-latest `forky-publish.yml` runs to see at which step it stopped. Do not cancel
+latest `forky-publish.yml` runs to see at which step it stopped. A run publishes
+only while its commit is the head of main; its summary says when it did not. Do
+not run an old run again: dispatch a new one. Do not cancel
 a publish job that has started: a cancel between push and signature leaves an
 unsigned tag. The workflow runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the

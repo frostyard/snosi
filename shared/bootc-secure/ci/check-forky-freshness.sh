@@ -5,15 +5,18 @@
 #
 # Usage: GITHUB_REPOSITORY=OWNER/REPO GH_TOKEN=... check-forky-freshness.sh
 #
-# The evidence is a passed forky-publish job, by the time it finished: the
-# registry shows a tag also when its signature or validation failed after the
-# push. A run that was superseded passes without such a job, and a run that
-# failed for 1 product still published the others. A rerun keeps the creation
-# time of its run, for up to 30 days, so the creation time only ends the search.
+# The evidence is the last check of the published image, a step of forky-publish,
+# by the time it passed. The registry shows a tag also when its signature or
+# validation failed after the push, and a job passes without this step when main
+# moved on during the build. A rerun keeps the creation time of its run, for up
+# to 30 days, so the creation time only ends the search.
 set -euo pipefail
 
 : "${GITHUB_REPOSITORY:?}"
 PRODUCTS=(floe snow snowfield sundog)
+# A step name of forky-publish.yml; test/forky-publish-workflow-test.py holds
+# them together.
+PUBLISHED="Re-verify key signature after attestation"
 
 since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
 oldest=$(date -u -d '34 days ago' +%Y-%m-%dT%H:%M:%SZ)
@@ -30,10 +33,11 @@ for ((page = 1; ${#fresh[@]} < ${#PRODUCTS[@]}; page++)); do
         last=$created
         [[ $branch == main && $event != workflow_dispatch && ! $updated < $since ]] || continue
         jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" \
-            --jq '.jobs[] | select(.conclusion == "success") | [.completed_at, .name] | @tsv')
-        while IFS=$'\t' read -r completed name; do
+            --jq '.jobs[] | .name as $job | .steps[]? | select(.conclusion == "success") | [.completed_at, $job, .name] | @tsv')
+        while IFS=$'\t' read -r completed job step; do
             for product in "${PRODUCTS[@]}"; do
-                [[ $name == "forky-publish ($product, "* && ! $completed < $since ]] || continue
+                [[ $job == "forky-publish ($product, "* && $step == "$PUBLISHED" ]] || continue
+                [[ ! $completed < $since ]] || continue
                 [[ ${fresh[$product]:-} > $completed ]] || fresh[$product]=$completed
             done
         done <<<"$jobs"
