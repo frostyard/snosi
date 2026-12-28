@@ -679,6 +679,12 @@ Target, so a host selects only the files of its own suite.
 - **Known gaps:** `himmelblau` is trixie-only for now: its scoped source
   (ADR-0020) builds in a separate invocation, and `build-forky` has no such
   step. `sunshine` is trixie-only because upstream publishes no forky deb.
+  `mkosi.images/base/mkosi.conf.d/forky.conf` removes the feature definitions
+  of both from the forky base, so updex and ChairLift do not offer them there.
+  A feature that was on before a switch to forky keeps its setting in `/etc`
+  and its trixie image, and works again after a switch back. Drop the
+  `RemoveFiles=` entry when a forky build starts;
+  `test/suite-isolation-test.sh` fails when the list and the build differ.
   `test/build-workflow-permissions-test.py` holds these rules.
 
 ### Compressed output: every sysext publishes as `.raw.zst`

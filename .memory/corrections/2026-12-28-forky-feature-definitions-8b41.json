@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "sysexts without a forky build",
+  "correction": "Leaving a sysext out of the forky build does not remove it from a forky image. Base ships the sysupdate definitions of every sysext, so updex and ChairLift offered sunshine and himmelblau on forky, and updex-suite-switch.service failed at each boot when one of them was on. Remove the definition from the forky base too.",
+  "evidence": "Snow VMs, 2026-12-28, forky-20261228170025: ChairLift showed sunshine as On, and updex-suite-switch.service ended with 'no versions available' for sunshine and himmelblau.",
+  "promoted_to": "docs/design/sysexts.md"
+}

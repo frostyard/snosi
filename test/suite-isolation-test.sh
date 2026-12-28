@@ -23,8 +23,9 @@
 #                  sandbox and extra trees (the product tree and the secure
 #                  contract copy too) after the trees they replace. The
 #                  forky default (sysext) summary has Release=forky in every
-#                  image and builds no image that the root trixie fragment
-#                  (mkosi.conf.d/trixie.conf) adds to Dependencies=.
+#                  image, builds no image that the root trixie fragment
+#                  (mkosi.conf.d/trixie.conf) adds to Dependencies=, and its
+#                  base defines a feature only for a sysext that it builds.
 #
 # MKOSI selects the binary (validate.yml sets MKOSI=mkosi).
 set -euo pipefail
@@ -364,7 +365,7 @@ self_check_verdicts() {
             pass "self-check: $description is detected"
         fi
     }
-    verdict_fails "a helper exception (malformed summary JSON) in the sysext check" 2 \
+    verdict_fails "a helper exception (malformed summary JSON) in the sysext check" 3 \
         - "$root" "$tmp/malformed.json" <<<"$SYSEXT_VERDICTS_PY"
     verdict_fails "a helper exception (malformed summary JSON) in the product smoke" 12 \
         - "$root" "$tmp/malformed.json" floe shared/floe/tree floe-tree \
@@ -597,11 +598,12 @@ check_forky_sysexts() {
         fail "the forky default summary failed: $(tail -n 3 "$tmp/err" | paste -sd' ' -)"
         return 1
     fi
-    run_verdicts "forky default sysext set" 2 - "$root" "$json" <<<"$SYSEXT_VERDICTS_PY"
+    run_verdicts "forky default sysext set" 3 - "$root" "$json" <<<"$SYSEXT_VERDICTS_PY"
 }
 
 read -r -d '' SYSEXT_VERDICTS_PY <<'PY' || true
 import json
+import os
 import re
 import sys
 
@@ -652,6 +654,29 @@ elif leaks:
     not_ok(f"trixie-only sysexts reach a forky build: {leaks}")
 else:
     ok(f"no trixie-only sysext is built on forky ({', '.join(sorted(trixie_only))})")
+
+# updex and ChairLift offer each feature that base defines, so a forky base
+# must define exactly the sysexts that the forky build makes.
+prefix, suffix = "sysupdate.", ".d"
+lib = f"{root}/mkosi.images/base/mkosi.extra/usr/lib"
+defined = {
+    entry[len(prefix) : -len(suffix)]
+    for entry in os.listdir(lib)
+    if entry.startswith(prefix) and entry.endswith(suffix)
+}
+base = next(image for image in images if image.get("Image") == "base")
+removed = {
+    name for name in defined
+    if f"/usr/lib/{prefix}{name}{suffix}" in (base.get("RemoveFiles") or [])
+}
+unbuilt = defined - names
+if unbuilt == removed:
+    ok(f"base defines no feature without a forky sysext (removed: {', '.join(sorted(removed))})")
+else:
+    not_ok(
+        "RemoveFiles= of mkosi.images/base/mkosi.conf.d/forky.conf must name the features "
+        f"without a forky sysext: {sorted(unbuilt)}, but it names {sorted(removed)}"
+    )
 
 print(f"# verdicts {verdicts}")
 sys.exit(1 if bad else 0)
