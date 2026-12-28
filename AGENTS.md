@@ -411,8 +411,6 @@ delete (ADR-0040). Its job concurrency groups are per product and
 mode (ADR-0041) and cancel no started job. It pushes only when its commit was the
 head of main in the check before the push. `nightly-compliance.yml` fails when,
 for a product, no automatic run has passed its last signature check for 3 days.
-The `notesd` sysext pins an attested `.deb` file;
-that describes the former delivery contract, not a current build input.
 The retired server add-ons have no build or base sysupdate wiring; don't add
 automatic removal of installed images or state
 ([ADR-0044](docs/adr/0044-retire-unused-server-sysexts.md) and

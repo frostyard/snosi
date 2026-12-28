@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "docs/design/sysexts.md",
+  "correction": "Removing a merged Updex feature requires --now --force and a reboot to end existing processes. Once its definitions are gone, move only the identified add-on link and staged images aside and reboot; do not assume the previous deployment still defines the feature.",
+  "evidence": "Cross-review of 500ae9f8; the Updex active-removal guard and the existing Pods, Pilothouse and readd removal guidance in docs/design/sysexts.md.",
+  "promoted_to": "docs/design/sysexts.md"
+}

@@ -496,13 +496,24 @@ feature to relink. The old link and files stay available for rollback. The
 loss of that runtime on a suite switch is not an uninstall. These statements
 assume no separately supplied transfer/feature definitions.
 
-If you want to stop an installed add-on, back up its data and retain the old
-signed artifacts first. Use `updex features disable <name> --now` on an
-image that still defines it, not on a new image that no longer recognizes it.
-This removes local sysext copies and unmerges units, so check their processes
-have stopped too. If you already upgraded, return to the previous deployment
-that offered it before using that command. Do not delete application data as
-part of the OS update.
+To remove an installed server sysext, first back up its application data
+and keep a copy of the old signed artifacts. Remove one add-on at a time;
+this does not uninstall a separately installed package.
+
+- **While the feature is still defined:** run
+  `sudo updex features disable <name> --now --force`, then reboot. Without
+  `--force`, Updex refuses to remove an active sysext. Unmerging files and
+  reloading systemd do not stop processes already running; the reboot ends
+  them.
+- **Once the feature is no longer defined:** Updex cannot remove it by name.
+  Move only the selected add-on's `/var/lib/extensions/<name>.raw` link out
+  of the extensions directory and move its matching `<name>_*.raw` files
+  and any `<name>.raw` alias from `/var/lib/extensions.d/` to a backup
+  directory outside both trees. Verify the link target and file names first;
+  do not touch other extensions or any application state. Reboot so the old
+  image is no longer merged and its processes stop. Rolling back and using
+  Updex is an alternative only if you still have a bootable deployment that
+  actually includes that feature and transfer.
 
 ### pilothouse (retired)
 The pilothouse sysext (frostyard-pilothouse, the web administration console
