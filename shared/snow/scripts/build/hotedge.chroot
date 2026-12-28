@@ -14,7 +14,8 @@ ARCHIVE="$TMP/hotedge.tar.gz"
 # remove any existing hotedge directory
 rm -rf "$DESTINATION"
 verified_download "hotedge" "$ARCHIVE"
-tar -xzf "$ARCHIVE" -C "$TMP"
+# Keep repository-only GitHub metadata out of the installed extension.
+tar --exclude='*/.github' -xzf "$ARCHIVE" -C "$TMP"
 
 SOURCE_DIR=$(find "$TMP" -maxdepth 1 -type d -name 'hotedge-*' | head -n 1)
 if [[ -z "$SOURCE_DIR" ]]; then
