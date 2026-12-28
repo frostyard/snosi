@@ -123,7 +123,8 @@ the interface is not off.
 To end a running update instead, for example one that hangs, leave out `flock`:
 run `sudo systemctl stop 'snosi-system-image@*.service'` after the first command.
 That ends every update that was started through this interface. It can leave an
-image staged; the next run of the timer finishes or replaces it.
+image staged, also with its deployment left locked. Do not count on a later run of
+the timer to repair that: it can fail and leave the deployment as it was.
 
 The client of a stopped instance gets no last reply. The timer keeps working.
 
