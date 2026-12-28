@@ -29,46 +29,52 @@ checked, with `promote-forky-image.sh`, which writes no other tag. Each
 product moves by itself. A dispatch without `promote` publishes and moves the
 same way.
 
-**Never to older code.** GitHub does not promise the order of runs, and an old
-run can be run again. So the step before the move,
-`check-forky-source-order.sh`, reads the commit of the current `:forky` image
-from its `org.opencontainers.image.url` label and asks GitHub how the 2 commits
-are ordered. `:forky` moves when its commit is the same or an ancestor. When
-`:forky` is newer, the image stays published and the tag stays. When the step
-cannot tell, the job fails and the tag stays. All jobs that write `:forky` of a
-product, publish and promote, share 1 concurrency group with `queue: max`, so
-nothing moves the tag between this check and the move, and nothing that waits
-is replaced.
+**Only the head of main moves the tag.** The rule of ADR-0050 for the push
+applies again to the tag: immediately before the move, the job reads the head
+of main. When that is no longer the commit of the run, the image stays
+published, `:forky` stays where it is, and the run summary says so. An old run
+that is run again therefore never moves `:forky` to old code. When the head
+cannot be read, the job fails and the tag stays. All jobs that write `:forky`
+of a product, publish and promote, share 1 concurrency group with `queue: max`,
+so they never write at the same time.
 
 **No lab proof before each move.** The operator rule of ADR-0040 ends. Trixie
 has no such rule for `latest`. The lab still polls `:forky` and tests it after
 the move.
 
 **The way back.** The `promote=true` dispatch stays as ADR-0040 describes it.
-The next publish run would move `:forky` forward again. The repository variable
-`FORKY_HOLD` stops that. When it is not set, `:forky` moves. While it has any
-value, images are still built and published and only the tag stays. The
-`promote=true` dispatch works with and without it. To go back, in this order:
+The next publish run would move `:forky` forward again. The variable
+`FORKY_HOLD` of the `native-build` environment stops that. When it is not set,
+`:forky` moves. While it has any value, images are still built and published and
+only the tag stays. The `promote=true` dispatch works with and without it. To go
+back, in this order:
 
-1. Set the hold: give the repository variable `FORKY_HOLD` a value, for
-   example `true`.
+1. Set the hold: give the variable `FORKY_HOLD` of the environment
+   `native-build` a value, for example `true`.
 2. Promote the earlier image: dispatch `forky-publish.yml` with `promote=true`
    and the good `forky-<timestamp>` tag, once for each affected product.
 
-The promotion waits for a build of its product that has started, and then has
-the last word. Do not cancel that build: a cancel between push and signature
-leaves an unsigned tag. GitHub does not document when a waiting run reads the
-variable, so a run that was created before a move back never moves `:forky`
-after it, whatever it read (`moved-back` in `check-forky-source-order.sh`).
+The order is what makes this safe. A build of the product that has started may
+not have seen the hold, but the promotion waits for it and writes after it. A
+job that starts later sees the hold, also when its run was created earlier.
+That is why the variable belongs to the environment: GitHub documents that
+environment-level variables reach the runner after the job starts, and does not
+document when a waiting run reads a repository variable. A repository variable
+of the same name holds the tag too, but a run that is already waiting may miss
+it. The hold has not been tried on GitHub yet: after setting it, check that the
+summary of the next publication says `held by FORKY_HOLD`. Do not cancel the build: a cancel between push and signature
+leaves an unsigned tag.
 
 After the fix is on main, delete the variable. The next run moves `:forky`.
 
 **Notice.** `forky-freshness` in `nightly-compliance.yml` now fails when
 `:forky` of a product has not moved for 3 days, forward or back. It reads the
 time of the move from the steps of the workflow runs: the version of the image
-is the time of its build, which a move back does not renew. When the hold is
-set, the message says `held by FORKY_HOLD`, so a forgotten hold shows too. The
-run summary of a held publication says the same.
+is the time of its build, which a move back does not renew. A promotion to the
+image that `:forky` already has moves nothing: its move step is skipped and does
+not count. When a run in those 3 days was held, the message says `held by
+FORKY_HOLD` and when, so a forgotten hold shows too. The run summary of a held
+publication says the same.
 
 ## Open question: a boot test before the move
 
@@ -100,8 +106,11 @@ starts". Until that is measured, the move does not wait for a boot test.
   waits for a build that has started: up to 50 minutes in the runs of
   2026-11-17, and at most 2 hours for each build that is ahead of it. A machine that already has the bad image
   does not wait: it goes back with `bootc rollback`.
-- Running an old publish run again does not move `:forky` to old code.
-- The publish job may read workflow runs (`actions: read`), nothing more.
+- Every commit on main counts, also 1 that starts no run. When one lands in the
+  short time between push and move, `:forky` waits for the next run (ADR-0050).
+- Setting the hold needs the right to change the `native-build` environment.
+- A hold is read once, when the job starts. Set during a build, it does not stop
+  the move at the end of that build; the promotion that follows it does.
 
 ## Alternatives considered
 
@@ -110,8 +119,10 @@ starts". Until that is measured, the move does not wait for a boot test.
 - **Separate groups for publish and promote:** the move back does not wait,
   but a build that has started can undo it a few minutes later, or somebody
   must wait for that build or cancel it.
-- **Compare the versions of the images, not the commits:** the version is the
-  time of the build, and a delayed older commit is built later.
+- **Compare the commit with that of the current `:forky` image, and look for
+  earlier moves back in the workflow runs:** also lets a commit move the tag that
+  only a documentation change followed, but needs a case for each cancelled,
+  delayed or repeated run.
 - **No hold:** the move back would last less than 1 day.
 - **Disable the workflow as the hold:** a disabled workflow takes no dispatch,
   so the move back would not work.

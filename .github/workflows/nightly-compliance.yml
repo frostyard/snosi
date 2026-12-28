@@ -45,7 +45,7 @@ jobs:
 
   forky-freshness:
     # Fails when :forky of 1 of the 4 products has not moved in the last 3
-    # days, and says so when FORKY_HOLD holds it (ADR-0051).
+    # days, and says so when FORKY_HOLD held it (ADR-0051).
     name: The forky tag moved in the last 3 days
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -60,7 +60,6 @@ jobs:
 
       - name: Require a recent move of the forky tag of each product
         env:
-          FORKY_HOLD: ${{ vars.FORKY_HOLD }}
           GH_TOKEN: ${{ github.token }}
         run: ./shared/bootc-secure/ci/check-forky-freshness.sh
 

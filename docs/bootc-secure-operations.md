@@ -124,7 +124,10 @@ once a day, and 1 product on a manual dispatch
 run does not touch trixie. When `:forky` of a product has not moved for 3 days,
 `forky-freshness` in `nightly-compliance.yml` fails and names it: open the
 latest `forky-publish.yml` runs to see at which step it stopped, or, when the
-message says `held by FORKY_HOLD`, see if the hold is still needed. Do not cancel
+message says `held by FORKY_HOLD`, see if the hold is still needed. A run
+publishes and moves `:forky` only while its commit is the head of main; its
+summary says when it did not. Do not run an old run again: dispatch a new one.
+Do not cancel
 a publish job that has started: a cancel between push and signature leaves an
 unsigned tag. The workflow runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the
@@ -132,7 +135,7 @@ forky contract
 (`shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json`), and
 pushes an immutable `forky-<version>` tag. After the same checks that move
 `latest` on trixie, it moves `:forky` of that product to the new digest, unless
-`:forky` already has a newer commit or is held
+main has moved on or the tag is held
 ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). It never moves
 `latest`, and `promote-published-image.sh` refuses a forky promotion. Its
 assembly label equals `assembly.compatibility` in the forky contract, not the
@@ -141,8 +144,9 @@ trixie one. `:forky` is a preview stream with no support claim, and a
 
 To move `:forky` back to an earlier image, do these 2 steps in this order:
 
-1. Set the hold: give the repository variable `FORKY_HOLD` a value, for example
-   `true`. Publish runs still build and publish, but no longer move `:forky`.
+1. Set the hold: give the variable `FORKY_HOLD` of the environment
+   `native-build` a value, for example `true` (Settings, Environments,
+   native-build, Environment variables). Publish runs still build and publish, but no longer move `:forky`.
    Any value holds, `false` too.
 2. Promote the earlier image: dispatch `forky-publish.yml` from main with
    `promote=true` and the known-good `forky-<version>` tag as `source_tag`,
@@ -152,8 +156,12 @@ To move `:forky` back to an earlier image, do these 2 steps in this order:
 
 The promotion waits until a build of its product that has started is finished,
 at most 2 hours, and for dispatches of that product that were queued before it,
-and then moves the tag. Let that build finish; do not cancel
-it. No run that was created before the promotion moves the tag again.
+and then moves the tag. Let that build finish; do not cancel it. It can still
+move `:forky` forward, and the promotion then moves it back. Every job that
+starts after the hold keeps the tag where it is, also when its run was created
+before; the summary of its run then says `held by FORKY_HOLD`. Check that once.
+Wait until a promotion has ended before the next one of the same
+product: GitHub does not promise the order of 2 that wait.
 
 After the fix is on main, delete the variable. The next publish run moves
 `:forky` forward.

@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Fail when :forky of a product has not moved in the last 3 days (ADR-0051).
 #
-# Usage: GITHUB_REPOSITORY=OWNER/REPO GH_TOKEN=... [FORKY_HOLD=...] \
-#            check-forky-freshness.sh
+# Usage: GITHUB_REPOSITORY=OWNER/REPO GH_TOKEN=... check-forky-freshness.sh
 #
 # The evidence is a passed step of forky-publish.yml that moves the tag,
 # forward or back, by the time it finished. The registry has no such time: the
 # version of the image is the time of its build, and a move back today names an
 # old build. A rerun keeps the creation time of its run, for up to 30 days, so
-# the creation time only ends the search.
+# the creation time only ends the search. A dispatch to the image that :forky
+# already has skips the step. The hold is read from the steps too: FORKY_HOLD
+# belongs to the native-build environment, which this check does not enter.
 set -euo pipefail
 
 : "${GITHUB_REPOSITORY:?}"
@@ -18,10 +19,11 @@ PRODUCTS=(floe snow snowfield sundog)
 # holds them together.
 FORWARD="Promote validated digest to forky"
 BACK="Move the forky tag to the verified digest"
+HELD="Keep the forky tag, held by FORKY_HOLD"
 
 since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
 oldest=$(date -u -d '34 days ago' +%Y-%m-%dT%H:%M:%SZ)
-declare -A fresh=()
+declare -A fresh=() held=()
 
 # Newest first. No created or status filter: with one, GitHub returns at most
 # 1,000 runs and says nothing about the rest.
@@ -37,10 +39,13 @@ for ((page = 1; ${#fresh[@]} < ${#PRODUCTS[@]}; page++)); do
             --jq '.jobs[] | .name as $job | .steps[]? | select(.conclusion == "success") | [.completed_at, $job, .name] | @tsv')
         while IFS=$'\t' read -r completed job step; do
             for product in "${PRODUCTS[@]}"; do
-                [[ $job == "forky-publish ($product, "* && $step == "$FORWARD" ||
-                    $job == "forky-promote ($product)" && $step == "$BACK" ]] || continue
                 [[ ! $completed < $since ]] || continue
-                [[ ${fresh[$product]:-} > $completed ]] || fresh[$product]=$completed
+                if [[ $job == "forky-publish ($product, "* && $step == "$FORWARD" ||
+                    $job == "forky-promote ($product)" && $step == "$BACK" ]]; then
+                    [[ ${fresh[$product]:-} > $completed ]] || fresh[$product]=$completed
+                elif [[ $job == "forky-publish ($product, "* && $step == "$HELD" ]]; then
+                    [[ ${held[$product]:-} > $completed ]] || held[$product]=$completed
+                fi
             done
         done <<<"$jobs"
         ((${#fresh[@]} < ${#PRODUCTS[@]})) || break
@@ -54,7 +59,7 @@ for product in "${PRODUCTS[@]}"; do
         echo "$product: :forky moved at ${fresh[$product]}"
     else
         reason="see the forky-publish.yml runs"
-        [[ -z ${FORKY_HOLD:-} ]] || reason="held by FORKY_HOLD"
+        [[ -z ${held[$product]:-} ]] || reason="held by FORKY_HOLD at ${held[$product]}"
         echo "::error::$product:forky has not moved for 3 days (since $since): $reason" >&2
         rc=1
     fi

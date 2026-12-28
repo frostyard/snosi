@@ -31,38 +31,44 @@ An automatic run publishes all 4 products, each in its own matrix job with
 perhaps between push and signature. A manual dispatch still publishes 1
 product.
 
-**Who can start a publication.** Nobody new. A manual dispatch needs
-`actions: write`. The workflow does not take the `build` repository dispatch
-that `build-images.yml` takes, because a token with only `contents: write` can
-send one. A `workflow_run` trigger on `build-images.yml` would open the same
-way in 2 steps. A new Frostyard package therefore reaches the forky images with
-the next push or daily run, or with a manual dispatch.
+**Who can start a publication.** A merge to main now starts a signed
+publication, as it does for trixie. So a token with `contents: write` that can
+merge an approved change can start one, without `actions: write`. A manual
+dispatch still needs `actions: write`. The workflow does not take the `build`
+repository dispatch that `build-images.yml` takes, because a token with only
+`contents: write` can send one without any change to main. A `workflow_run`
+trigger on `build-images.yml` would open the same way in 2 steps. A new
+Frostyard package therefore reaches the forky images with the next push or
+daily run, or with a manual dispatch.
 
 **Trixie.** No trixie job needs a forky job, and the 2 workflows share no
 concurrency group. A forky failure is a red run of the forky workflow only.
-They do share the organisation's limit on parallel jobs (60 on the plan of
-2026-12-28). Forky holds at most 4 of these at a time for its builds, 1 for
-each product. Building and packaging, the 2 long steps before the push, stop
-after 45 minutes each, and a job after 2 hours. So forky cannot stop trixie,
-but when the limit is reached a trixie job can wait until a forky job, or any
-other job of the organisation, ends.
+They use the same pool of GitHub-hosted runners and share the organisation's
+limit on parallel jobs (60 on the plan of 2026-12-28). An automatic run builds
+at most 2 products at a time (`max-parallel: 2`). Building and packaging, the 2
+long steps before the push, stop after 45 minutes each, and a job after 2 hours.
+This bounds the delay but does not remove it: when the limit is reached, a
+trixie job can wait until a forky job, or any other job of the organisation,
+ends. A manual dispatch adds 1 more build.
 
-**Superseded runs.** The concurrency group of
+**Only the head of main publishes.** Immediately before the push, the job reads
+the head of main. When that is no longer the commit of the run, the job pushes
+nothing and says so in the run summary. This 1 rule covers a delayed run, an
+old run that is run again and a commit that a newer one replaced, without
+looking at other runs. When the head cannot be read, the job fails and nothing
+is published. The `select` job reads the head too, so that a run that is
+already too old builds nothing.
+
+**Queues.** The concurrency group of
 [ADR-0041](0041-queue-forky-publish-dispatches-per-product-and-mode.md) moves
 from the workflow to each writing job, because 1 automatic run holds all 4
 products. It stays per product and per mode, with `cancel-in-progress: false`.
 A build that has started finishes. GitHub cannot limit a cancel to the steps
 before the push, and a cancel after the push can leave an immutable tag with no
-signature.
-
-GitHub's normal queue keeps 1 waiting job and replaces it in the order of
-arrival. An older commit that arrives late, for example by a rerun, would then
-push out a newer one. So every group has `queue: max`, which replaces nothing,
-and the automatic runs take turns in a group of the whole workflow. When the
-turn of a run comes, its `select` job looks for another automatic run that has
-not finished and whose commit contains its own commit, or that is a later run
-of the same commit. If there is one, the run is superseded: it selects no
-product and ends. An error in this check builds.
+signature. The automatic runs take turns in a group of the whole workflow, and
+so do the promotions of 1 product. Every group has `queue: max`, so GitHub does
+not replace a waiting run: it would replace in the order of arrival, and an old
+run that is run again could push out the newest one.
 
 **`:forky` does not move.** An automatic run writes only new immutable
 `forky-<14 digits>` tags. `:forky` still moves only by the dispatch of
@@ -70,17 +76,28 @@ product and ends. An error in this check builds.
 
 **Notice.** The `forky-freshness` job of `nightly-compliance.yml` fails when an
 automatic run has not published each product in the last 3 days. It reads the
-publish jobs and the time at which they finished, not the registry: a tag
-exists after its push even if its signature or validation failed later. A
-manual dispatch does not count.
+last check of each publish job and the time at which it passed, not the
+registry: a tag exists after its push even if its signature or validation failed
+later. A job that pushed nothing, because main had moved on, does not count, and
+neither does a manual dispatch.
 
 ## Consequences
 
-- A forky fix on main normally reaches a published image after 1 build, or
-  after 2 when a build is already running. A break in Debian testing normally
-  shows in the next daily run. Neither has a guaranteed time: runs wait for
-  runners, a run that is superseded leaves its work to a newer one, and GitHub
-  can delay or drop a scheduled run. What a maintainer can rely on is the
+- Every commit on main counts for the rule, also 1 that starts no run, such as
+  a change of the documentation. It stops a build that is running, and then the
+  next image comes with the next change that builds, with the daily run, or with
+  a dispatch. Replayed on the 73 commits of the 3 weeks before 2026-12-28 with
+  the push 40 minutes after the start of a job of 55 minutes, each product was
+  published 34 to 40 times in 65 automatic runs, with a longest gap of 33 hours.
+- A commit that reaches main in the time of the push itself does not stop it.
+  Its own run, or the daily run, publishes after it.
+- GitHub orders a queue by the time at which a run started to wait, and does not
+  promise that this is the order of the dispatches. So wait until a promotion
+  has ended before the next one of the same product.
+- A forky fix on main normally reaches a published image after 1 or 2 builds. A
+  break in Debian testing normally shows in the next daily run. Neither has a
+  guaranteed time: runs wait for runners, main can move on during a build, and
+  GitHub can delay or drop a scheduled run. What a maintainer can rely on is the
   notice, which has the same limit: `nightly-compliance.yml` is scheduled too,
   so a missing nightly run is itself a sign.
 - Machines that follow `:forky` or `:latest` see no change.
@@ -95,9 +112,9 @@ manual dispatch does not count.
 - The production key signs forky images without a person starting each run, so
   the strict update policy of a machine accepts them. That was already true of
   a dispatched image; there are now more of them.
-- Each run uses 4 more runners, for 25 to 50 minutes each (measured on
-  2026-11-17).
-- A dispatch waits behind a build of the same product and is never replaced,
+- An automatic run uses 2 runners, for 1 to 2 hours in all: each product took
+  25 to 50 minutes on 2026-11-17.
+- A dispatch waits behind a build of the same product and is not replaced,
   so the 1-waiting-run limit of ADR-0041 is gone.
 - The next automatic run starts only when all 4 products of the one before
   have finished.
@@ -109,11 +126,15 @@ manual dispatch does not count.
   could then stop or delay trixie.
 - **GitHub's normal queue, where the last arrival replaces the waiting run:**
   no check to maintain, but the order of arrival is not the order of commits.
-- **1 forky build at a time:** holds 1 runner instead of 4, but a run of 4
-  products then takes about 2.5 hours, longer than the time between merges on
-  many days.
+- **1 forky build at a time:** holds 1 runner instead of 2, but in the same
+  replay the last product was published only 23 times, with a gap of 64 hours.
+- **All 4 at the same time:** holds 4 runners, and in the same replay published
+  hardly more often.
+- **Compare a run with the other runs, or its commit with theirs:** lets a
+  commit publish that only a documentation change followed, but needs a rule
+  for each order in which runs can arrive, end, be cancelled or be run again.
 - **`cancel-in-progress: true`, as `build-images.yml` has:** it saves the rest
-  of a superseded build, but can cancel between push and signature.
+  of an outdated build, but can cancel between push and signature.
 - **A build job and a push job with different cancel rules:** cancels exactly
   before the push, but passes a multi-gigabyte image between 2 jobs and gives
   up the step parity with `secure-build`, which is what keeps the 2 paths the
