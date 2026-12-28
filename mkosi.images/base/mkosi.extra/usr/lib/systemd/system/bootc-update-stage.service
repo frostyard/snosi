@@ -8,7 +8,7 @@ Wants=network-online.target
 # Do NOT use ConditionPathExists=/run/ostree-booted here — that path does not
 # exist on composefs-booted systems (it is why the upstream
 # bootc-fetch-apply-updates.timer never fires). The script additionally exits
-# cleanly when the system is not bootc-managed (e.g. nbc A/B installs).
+# cleanly when the system is not bootc-managed.
 ConditionKernelCommandLine=composefs
 
 [Service]
