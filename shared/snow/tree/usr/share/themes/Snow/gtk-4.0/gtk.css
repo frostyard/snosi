@@ -4,7 +4,8 @@
  * replaces the GTK theme with its own stylesheets). GTK 4.18 does not follow
  * the desktop colour scheme without libadwaita, so this selects GTK's dark
  * built-in theme, and snow-gtk-style.service selects Snow-light instead while
- * the style is light. See docs/adr/0034-snow-gtk-theme.md and
+ * the style is light. Forky replaces this file. See
+ * docs/adr/0034-snow-gtk-theme.md and
  * docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md.
  */
 @import url("resource:///org/gtk/libgtk/theme/Default/Default-dark.css");

@@ -21,9 +21,10 @@ This test checks that:
      is the current output of artwork/wallpaper/generate_snow_wallpaper.py,
      paints only design-token colours, and is the pair that snow.xml and
      the gschema override name;
-  8. Snow-light and snow-gtk-style.service give GTK 4 applications without
-     libadwaita the light style, and leave every other theme choice alone
-     (docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md).
+  8. GTK 4 applications without libadwaita follow the light style
+     (docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md): on
+     trixie through Snow-light and snow-gtk-style.service, whose program runs
+     here against a stand-in for GSettings; on forky through GTK itself.
 Checks 2 and 7 also run on bad fixtures, and check 6's resolver runs on a
 fixture with the old backdrop rule, so the guard is shown to fail.
 
@@ -35,21 +36,28 @@ import importlib.machinery
 import importlib.util
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 TREE = REPO / "shared/snow/tree"
 THEME = TREE / "usr/share/themes/Snow"
-LIGHT = TREE / "usr/share/themes/Snow-light"
-STYLE = TREE / "usr/libexec/snow-gtk-style"
-STYLE_UNIT = TREE / "usr/lib/systemd/user/snow-gtk-style.service"
+SUITES = REPO / "shared/suite"
+TRIXIE = SUITES / "trixie/snow-tree"
+FORKY = SUITES / "forky/snow-tree"
+LIGHT = TRIXIE / "usr/share/themes/Snow-light"
+STYLE = TRIXIE / "usr/libexec/snow-gtk-style"
+STYLE_UNIT = TRIXIE / "usr/lib/systemd/user/snow-gtk-style.service"
+STYLE_DB = "service-db:shm/snow_gtk_style"
 USER_PRESETS = TREE / "usr/lib/systemd/user-preset"
 LIBADWAITA = THEME / "libadwaita/gtk.css"
 SKEL = TREE / "etc/skel/.config/gtk-4.0/gtk.css"
 OVERRIDE = TREE / "usr/share/glib-2.0/schemas/zz0-01-snowlinux-desktop.gschema.override"
+COMPOSITION = REPO / "shared/composition/snow/mkosi.conf"
 PACKAGES = REPO / "shared/packages/snow/mkosi.conf"
 TOKENS = REPO / "test/fixtures/frostyard-design/colors.css"
 WALLPAPER = {"day": "/usr/share/backgrounds/snow/snow-l.svg",
@@ -66,6 +74,7 @@ TOKENS_SHA256 = "7c3026520376af0091b7d05f5213499e458cd6befcce118d39235e3de520e62
 GTK3_BASE = 'resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css'
 GTK4_BASE = 'resource:///org/gtk/libgtk/theme/Default/Default-dark.css'
 GTK4_LIGHT = 'resource:///org/gtk/libgtk/theme/Default/Default-light.css'
+GTK4_BOTH = 'resource:///org/gtk/libgtk/theme/Default/gtk.css'
 # The interface font family -> the package that ships it.
 FONT_PACKAGES = {"Inter Variable": "fonts-inter-variable"}
 
@@ -248,62 +257,183 @@ def load_style():
     return module
 
 
-def check_light_style(packages):
+def run_style(style, home, scheme, *steps):
+    """Run the style program's main() against a stand-in for GSettings.
+
+    Each step is a color-scheme to switch to, or a signal to send. Returns the
+    volatile gtk-theme after the start and after each step, then what the
+    program left behind, and the keys it wrote.
+    """
+    volatile, handlers, signals, seen, wrote = {}, {}, {}, [], set()
+    state = {"scheme": scheme, "running": True, "synced": None}
+
+    class Settings:
+        @staticmethod
+        def new(schema):
+            assert schema == "org.gnome.desktop.interface", schema
+            # dconf reads the profile when GSettings starts
+            assert os.environ.get("DCONF_PROFILE") == "snow-gtk-style", "wrong dconf profile"
+            return Settings()
+
+        @staticmethod
+        def sync():
+            state["synced"] = dict(volatile)
+
+        def get_string(self, key):
+            return {"color-scheme": state["scheme"]}[key]
+
+        def set_string(self, key, value):
+            wrote.add(key)
+            volatile[key] = value
+            return True
+
+        def reset(self, key):
+            wrote.add(key)
+            volatile.pop(key, None)
+
+        def connect(self, name, handler):
+            handlers.setdefault(name, []).append(handler)
+
+    class MainLoop:
+        def quit(self, *_):
+            state["running"] = False
+
+        def run(self):
+            seen.append(volatile.get("gtk-theme"))
+            for step in steps:
+                if isinstance(step, signal.Signals):
+                    signals[step]()
+                else:
+                    state["scheme"] = step
+                    for handler in handlers.get("changed::color-scheme", []):
+                        handler(None, "color-scheme")
+                seen.append(volatile.get("gtk-theme"))
+            assert not state["running"], "the program ignored its stop signal"
+
+    glib = types.SimpleNamespace(
+        MainLoop=MainLoop, PRIORITY_DEFAULT=0,
+        unix_signal_add=lambda _priority, number, handler: signals.update({number: handler}),
+        get_user_data_dir=lambda: f"{home}/.local/share", get_home_dir=lambda: str(home),
+        get_system_data_dirs=lambda: ["/usr/share"])
+    repository = types.ModuleType("gi.repository")
+    repository.Gio, repository.GLib = types.SimpleNamespace(Settings=Settings), glib
+    fakes = {"gi": types.ModuleType("gi"), "gi.repository": repository}
+    saved = {name: sys.modules.get(name) for name in fakes}
+    environ = dict(os.environ)
+    os.environ.pop("DCONF_PROFILE", None)
+    sys.modules.update(fakes)
+    try:
+        style.main()
+    finally:
+        os.environ.clear()
+        os.environ.update(environ)
+        for name, module in saved.items():
+            if module is None:
+                del sys.modules[name]
+            else:
+                sys.modules[name] = module
+    return seen, state["synced"], wrote
+
+
+def check_style_program(style):
+    """What the style program does, start to stop."""
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        for name, scheme, steps, expected in [
+            ("starts light, stops", "default", [], ["Snow-light"]),
+            ("starts with prefer-light", "prefer-light", [], ["Snow-light"]),
+            ("starts dark", "prefer-dark", [], [None]),
+            ("follows dark to light and back", "prefer-dark",
+             ["default", "prefer-dark"], [None, "Snow-light", None]),
+            ("follows light to dark and back", "default",
+             ["prefer-dark", "prefer-light"], ["Snow-light", None, "Snow-light"]),
+        ]:
+            for stop in (signal.SIGTERM, signal.SIGINT):
+                try:
+                    seen, left, wrote = run_style(style, home, scheme, *steps, stop)
+                except (AssertionError, KeyError) as error:
+                    check(f"the style program {name} ({stop.name})", False, repr(error))
+                    continue
+                check(f"the style program {name} ({stop.name}): gtk-theme {expected}",
+                      seen[:-1] == expected, str(seen))
+                check(f"... then clears its setting and waits for dconf ({stop.name})",
+                      left == {}, str(left))
+                check(f"... and writes no other key ({stop.name})", wrote <= {"gtk-theme"},
+                      str(wrote))
+        (home / ".themes/Snow").mkdir(parents=True)
+        seen, _, _ = run_style(style, home, "default", signal.SIGTERM)
+        check("the style program keeps a user's own theme named Snow", seen[0] is None, str(seen))
+
+
+def databases(path):
+    """The database lines of a dconf profile, in order."""
+    lines = path.read_text().splitlines() if path.is_file() else []
+    return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+
+
+def check_light_style():
     """Check 8."""
-    def imports(rel):
-        sheet = LIGHT / rel
+    def imports(sheet):
         return strip_comments(sheet.read_text()).strip() if sheet.is_file() else "missing"
 
+    check("forky's Snow GTK 4 theme is GTK's own, which follows the style",
+          imports(FORKY / "usr/share/themes/Snow/gtk-4.0/gtk.css")
+          == f'@import url("{GTK4_BOTH}");')
+    for tree in (TREE, FORKY):
+        stray = [str(path.relative_to(REPO)) for path in tree.rglob("*")
+                 if path.name.startswith(("Snow-light", "snow-gtk-style"))]
+        check(f"{tree.relative_to(REPO)} ships no part of trixie's style service", not stray,
+              ", ".join(stray))
+
     check("Snow-light's GTK 4 theme is GTK's light built-in theme",
-          imports("gtk-4.0/gtk.css") == f'@import url("{GTK4_LIGHT}");')
+          imports(LIGHT / "gtk-4.0/gtk.css") == f'@import url("{GTK4_LIGHT}");')
     check("Snow-light keeps GTK's dark theme for applications that ask for it",
-          imports("gtk-4.0/gtk-dark.css") == f'@import url("{GTK4_BASE}");')
+          imports(LIGHT / "gtk-4.0/gtk-dark.css") == f'@import url("{GTK4_BASE}");')
     for rel in ("gtk-3.0/gtk.css", "gtk-3.0/gtk-dark.css"):
         check(f"Snow-light's {rel} is Snow's GTK 3 theme",
-              imports(rel) == '@import url("../../Snow/gtk-3.0/gtk.css");')
+              imports(LIGHT / rel) == '@import url("../../Snow/gtk-3.0/gtk.css");')
     index = LIGHT / "index.theme"
     check("Snow-light's index.theme names GtkTheme=Snow-light",
           index.is_file() and "\nGtkTheme=Snow-light\n" in index.read_text())
 
+    # The user's choice wins because of the order of the databases, and a
+    # volatile first database keeps the program out of the user's own.
+    shared = databases(TREE / "etc/dconf/profile/user")
+    check("the user profile reads the style database after every other",
+          shared[:1] == ["user-db:user"]
+          and databases(TRIXIE / "etc/dconf/profile/user") == shared + [STYLE_DB])
+    check("the style program's profile writes to the volatile style database",
+          databases(TRIXIE / "usr/share/dconf/profile/snow-gtk-style") == [STYLE_DB] + shared)
+
     unit = STYLE_UNIT.read_text() if STYLE_UNIT.is_file() else ""
+    after = " ".join(re.findall(r"^After=(.*)$", unit, re.M)).split()
     check("the style service runs the shipped program",
           "\nExecStart=/usr/libexec/snow-gtk-style\n" in unit)
     check("the style service starts and stops with the graphical session",
           "\nWantedBy=graphical-session.target\n" in unit
           and "\nPartOf=graphical-session.target\n" in unit)
+    check("the style service stops before the bus and dconf do",
+          {"dbus.service", "dconf.service"} <= set(after), str(after))
+    check("the style service stays off under a mandatory dconf profile",
+          "\nConditionPathExists=!/run/dconf/user/%U\n" in unit)
     check("no Snow user preset disables the style service",
           not any(re.search(r"^\s*disable\s+(snow-|\*)", preset.read_text(), re.M)
                   for preset in USER_PRESETS.glob("*.preset")))
-    check("shared/packages/snow installs python3-gi for the style service",
-          re.search(r"(^Packages=|^\s+)python3-gi\s*$", packages, re.M) is not None)
+    fragment = SUITES / "trixie/snow.conf"
+    check("shared/suite/trixie/snow.conf adds the tree and python3-gi",
+          fragment.is_file()
+          and {"ExtraTrees=%D/shared/suite/trixie/snow-tree", "Packages=python3-gi"}
+          <= set(fragment.read_text().splitlines()))
+    composition = COMPOSITION.read_text().splitlines()
+    check("the Snow composition includes shared/suite/trixie/snow.conf",
+          "Include=%D/shared/suite/trixie/snow.conf" in composition)
     check("snow-gtk-style ships and is executable", os.access(STYLE, os.X_OK))
     if not STYLE.is_file():
         return
     style = load_style()
     check("the style service names the shipped themes",
           (style.DARK, style.LIGHT) == (THEME.name, LIGHT.name))
-
-    for scheme, default, user, owned, expected in [
-        ("default", "Snow", None, True, "set"),
-        ("prefer-light", "Snow", None, True, "set"),
-        ("default", "Snow", "Snow-light", True, None),
-        ("prefer-dark", "Snow", None, True, None),
-        ("prefer-dark", "Snow", "Snow-light", True, "reset"),
-        # another choice by the user stays in both styles
-        ("default", "Snow", "Adwaita", True, None),
-        ("prefer-dark", "Snow", "Adwaita", True, None),
-        ("default", "Snow", "Snow", True, None),
-        # so does an administrator's default
-        ("default", "Adwaita", None, True, None),
-        ("default", "Adwaita", "Snow-light", True, "reset"),
-        # and another theme with one of these names
-        ("default", "Snow", None, False, None),
-        ("default", "Snow", "Snow-light", False, "reset"),
-    ]:
-        action = style.change(scheme, default, user, owned)
-        check(f"style {scheme}, default {default}, user {user}, "
-              f"{'image' if owned else 'other'} theme: {expected}",
-              action == expected, str(action))
+    check_style_program(style)
 
     with tempfile.TemporaryDirectory() as tmp:
         home, data = Path(tmp, "home"), Path(tmp, "home/.local/share")
@@ -383,7 +513,7 @@ def main():
                   is not None)
 
     # 8. GTK 4 without libadwaita follows the light style
-    check_light_style(packages)
+    check_light_style()
 
     # 6. local GTK 3 rules preserve undecorated backdrop/disabled buttons
     check_flat_buttons(gtk3)

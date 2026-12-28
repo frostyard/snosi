@@ -3,12 +3,17 @@
 Description=Switch Snow's GTK theme with the light or dark style
 Documentation=https://github.com/frostyard/snosi/blob/main/docs/adr/0049-switch-the-gtk-theme-with-the-desktop-style.md
 PartOf=graphical-session.target
-After=graphical-session-pre.target
+# After the bus and dconf also means: stopped before them.
+After=graphical-session-pre.target dbus.service dconf.service
 ConditionUser=!@system
+# A mandatory dconf profile overrides DCONF_PROFILE, so the program would write
+# to the user's own database.
+ConditionPathExists=!/run/dconf/user/%U
 
 [Service]
 ExecStart=/usr/libexec/snow-gtk-style
 Restart=on-failure
+TimeoutStopSec=5s
 Slice=session.slice
 
 [Install]

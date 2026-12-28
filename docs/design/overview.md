@@ -147,18 +147,22 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 Snow and Snowfield ship the Snow theme, built only from the colour tokens of
 frostyard/core's design system
 ([ADR-0034](../adr/0034-snow-gtk-theme.md)). Its GTK stylesheets are under
-`shared/snow/tree/usr/share/themes/`:
+`usr/share/themes/` in `shared/snow/tree` and, for what differs per suite,
+`shared/suite/{trixie,forky}/snow-tree`:
 
 | Layer | File | Reaches |
 |---|---|---|
 | GTK 3 theme | `Snow/gtk-3.0/gtk.css` | GTK 3 apps in both styles; `Snow-light` imports it |
-| GTK 4 theme, dark style | `Snow/gtk-4.0/gtk.css` | GTK 4 apps without libadwaita (GTK's dark built-in theme) |
-| GTK 4 theme, light style | `Snow-light/gtk-4.0/gtk.css` | the same apps (GTK's light built-in theme) |
+| GTK 4 theme, trixie, dark style | `Snow/gtk-4.0/gtk.css` | GTK 4 apps without libadwaita (GTK's dark built-in theme) |
+| GTK 4 theme, trixie, light style | `Snow-light/gtk-4.0/gtk.css` | the same apps (GTK's light built-in theme) |
+| GTK 4 theme, forky | `Snow/gtk-4.0/gtk.css` | the same apps (GTK's built-in theme, which follows the style) |
 
-GTK 4.18 reads only `gtk-theme` for these apps, so the user service
+Trixie's GTK 4.18 reads only `gtk-theme` for these apps, so the user service
 `snow-gtk-style.service` sets it to `Snow-light` while `color-scheme` is not
-`prefer-dark`, and resets it otherwise and when it stops. It leaves any other
-theme choice, by the user or an administrator, alone
+`prefer-dark`, and resets it otherwise and when it stops. It writes only to
+`service-db:shm/snow_gtk_style`, a dconf database in `XDG_RUNTIME_DIR` that
+`/etc/dconf/profile/user` reads last: any theme choice by the user or an
+administrator wins, and nothing persists
 ([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)).
 
 Libadwaita ignores `gtk-theme` and uses its own light and dark palettes
@@ -185,8 +189,9 @@ core's tokens. `test/snow-gtk-theme-test.py` rejects:
 
 - a theme colour or wallpaper paint that is not a token;
 - a missing or active legacy libadwaita import target;
-- a `Snow-light` theme or style service that is missing, not started with the
-  session, or that replaces another theme choice;
+- on trixie, a `Snow-light` theme or style service that is missing, does not
+  follow the style, or could write to a user's own settings; on forky, a GTK 4
+  theme that does not follow the style, or any part of that service;
 - a GTK 4 user stylesheet in `/etc/skel`;
 - a font setting whose package is missing;
 - a wallpaper SVG that differs from the generator's output, or that
