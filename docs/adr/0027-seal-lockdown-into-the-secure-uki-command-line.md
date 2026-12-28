@@ -51,7 +51,7 @@ point.
 - The PCR 11 values change. TPM2 unlock does not depend on fixed PCR 11
   values: the LUKS token is a signed policy (`--tpm2-pcrs=` empty,
   `--tpm2-public-key-pcrs=11`, pcrlock off; see
-  [bootc secure install contract](../bootc-secure-install-contract.md) and
+  [bootc secure install contract](https://github.com/frostyard/snosi/blob/98bfa212/docs/bootc-secure-install-contract.md) and
   firn `internal/enroll/tpm.go`). Every update already changes PCR 11, because
   `composefs=?<digest>` changes with every image. Each UKI carries its own
   `.pcrsig` from the same PCR key, so updates and rollbacks keep unlock.

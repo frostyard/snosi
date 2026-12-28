@@ -454,9 +454,9 @@ require additional deployment, rollback, or signing validation.
 publication validates the immutable OCI digest, secure artifact and
 signature before promoting `latest`. The bootc-secure spike QEMU/OVMF/swtpm
 path is feasibility evidence, not Firn installation evidence. The
-`test/bootc-secure-install-test.sh --fixtures`,
-`test/bootc-secure-update-test.sh --fixtures` and rotation fixtures validate
-protocol shapes and failure handling, not installed update or rollback.
+`test/bootc-secure-image-contract-test.sh` checks the shipped JSON.
+Update and rotation fixtures validate [harness protocols](../bootc-secure-operations.md#retained-update-and-rotation-harnesses)
+and failure handling, not installed update or rollback.
 
 Fresh-install evidence exists for **Snow, Floe and Sundog** as VM evidence only.
 Argo workflow `bootc-only-iso-install-54wr4` (frostyard/lab

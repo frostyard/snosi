@@ -188,7 +188,7 @@ The publication-guard job exercises BATS guard fixtures, no-NBC checks,
 RequiredBy and runtime `/etc` guards, service and sysext tests, and
 `test/retirement-plan-test.py`; some account provisioning fixtures use root
 in disposable test roots. The bootc-secure-contracts job checks protected
-CI wiring, static/negative artifacts, installation/update fixtures,
+CI wiring, static/negative artifacts, secure image contract and update fixtures,
 `test/bootc-secure-docs-test.sh`, and publisher contracts. The
 mkosi-config-sanity job runs summaries and
 `check-profile-dependencies.sh` for all profiles. The installer-redirect
