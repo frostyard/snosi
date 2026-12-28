@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Guard .github/workflows/build.yml: job permissions, the publish steps and
-the order of the 2 suites.
+the order of the 2 suites, and guard build-images.yml publication concurrency.
 
 The trixie job `build` and the forky job `build-forky` (ADR-0037) each run
 mkosi as root and publish sysexts to R2 with repogen's publish-to-r2. The
@@ -14,6 +14,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = Path(os.environ.get("BUILD_WORKFLOW", ROOT / ".github/workflows/build.yml"))
+IMAGES_WORKFLOW = ROOT / ".github/workflows/build-images.yml"
 JOB_PATTERN = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
 PERMISSION_PATTERN = re.compile(r"^      ([A-Za-z0-9_-]+):\s*(\S+)\s*$")
 USES_PATTERN = re.compile(
@@ -284,6 +285,22 @@ def check(text: str) -> None:
         )
 
 
+def check_image_concurrency(text: str) -> None:
+    # Serialize the whole run, including release. Do not cancel publishers
+    # or opt into a backlog of pending builds.
+    block = re.search(r"^concurrency:\n(.*?)(?=^[^ \t\n#]|\Z)", text, re.MULTILINE | re.DOTALL)
+    entries = sorted(
+        line.strip() for line in block[1].splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ) if block else []
+    if entries != [
+        "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+        "group: ${{ github.workflow }}-${{ github.ref || github.run_id }}",
+    ]:
+        fail("build-images.yml must serialize each ref, cancel only pull_request runs, "
+             "and keep GitHub's default pending queue")
+
+
 def mutate(text: str, old: str, new: str, count: int = 1) -> str:
     if text.count(old) < count:
         raise SystemExit(f"build-workflow-permissions-test: self-test fixture is stale: {old!r}")
@@ -426,6 +443,7 @@ def self_tests(text: str) -> int:
 text = WORKFLOW.read_text()
 try:
     check(text)
+    check_image_concurrency(IMAGES_WORKFLOW.read_text())
 except Failed as error:
     raise SystemExit(f"build-workflow-permissions-test: {error}")
 count = self_tests(text)

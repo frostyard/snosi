@@ -36,8 +36,9 @@ For each profile (`floe`, `snow`, `snowfield`, `sundog`):
 Each matrix leg publishes one profile and fails independently: check all 4.
 Find the last step that **started**, not the last that passed. If the log is
 cut off (runner lost), treat every step it could have reached as unknown. A
-newer run on `main` can cancel an in-progress run at any step, so a cancelled run
-needs the same checks as a failed one.
+new main push waits for the active run; GitHub replaces any pending run in the
+same group. A manually cancelled run or a run cancelled under the old workflow
+still needs the same checks as a failed one.
 
 ### A. Before promotion
 

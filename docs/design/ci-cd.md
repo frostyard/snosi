@@ -34,6 +34,20 @@ the 2 allow lists: `BRANCH_PIN_ALLOW` for the untagged repositories whose
 pins name a dated default-branch commit, and `READ_ALL_ALLOW` for
 `scorecard.yml`, whose job replaces the top-level `read-all` grant.
 
+`build-images.yml` cancels superseded pull-request mechanics runs only.
+Main pushes and dispatches on `main` share one workflow-level group: a new run
+waits for the active run, including its release job if eligible. GitHub keeps
+only the newest pending run in the group. The release job still requires a
+non-cancelled main push and needs the Snow tag artifact to create a release.
+
+The group serializes publication, not source commits. An active main push
+cannot promote after a newer push that waited behind it. A fresh dispatch
+uses the main tip at trigger time (`repository_dispatch` uses the default
+branch); it publishes but does not create a GitHub release. A rerun of an old
+publish can still move `latest` to a fresh build of the original commit after
+a newer commit has published. For recovery, follow the
+[publication runbook](../../runbooks/image-publication-failure.md#fresh-run-not-a-rerun).
+
 `build-images.yml` resets mkosi dependencies to `base` in each matrix job.
 Neither OCI workflow passes `--sandbox-tree=shared/himmelblau/sandbox`, so
 himmelblau's third-party APT source never reaches an image build
