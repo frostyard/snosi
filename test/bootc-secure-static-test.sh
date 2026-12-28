@@ -92,6 +92,11 @@ grep -Fqx 'install_items+=" /usr/lib/udev/rules.d/90-image-dissect.rules "' \
 grep -Fq 'SYMLINK+="gpt-auto-root-luks"' "$artifact_validator"
 grep -Fq 'no udev rule creating /dev/gpt-auto-root-luks' "$artifact_validator"
 
+# The initrd keeps the root unlock prompt until it is answered.
+grep -Fqx 'add_dracutmodules+=" snosi-root-unlock "' \
+    "$tree/usr/lib/dracut/dracut.conf.d/37-root-unlock.conf"
+[[ -x "$tree/usr/lib/dracut/modules.d/90snosi-root-unlock/module-setup.sh" ]]
+
 # Issue 1378: dracut 113 copies NvPCR definitions before the rootfs masks
 # exist. The module masks those definitions without disabling TPM setup or
 # PCR units, and the artifact validator checks the masks in the UKI.

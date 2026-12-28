@@ -1,6 +1,6 @@
 # 0050 — Publish forky images automatically beside trixie
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR-0051](0051-move-the-forky-tag-automatically.md) (a publish run moves `:forky`, the notice reads those moves, and publish and promote share a group)
 - **Date:** 2026-12-28
 
 ## Context

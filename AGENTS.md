@@ -251,8 +251,8 @@ hidden-command and libostree-floor checks in every OCI build. On 2026-12-14
 the Task 1-3 rootfs proof and the Task 5 artifact and negative tests passed on
 Floe of both suites with throwaway keys. Published assembly with the release
 keys is not yet shown: on trixie it runs first in the main `build-images.yml`
-run that follows the pin, on forky at the next forky-publish dispatch of each
-product. bootc 1.17.4 and later copy
+run that follows the pin, on forky in the first `forky-publish.yml` publish run
+that builds each product after the pin. bootc 1.17.4 and later copy
 `/usr/lib/bootc/install/systemd-boot/loader.conf` at install instead of
 writing `timeout 5`, so `shared/bootc-secure/tree` ships it for both suites.
 bootc 1.17.3 and later stage global UKI addons with an update and swap them
@@ -276,6 +276,9 @@ jobs, validation before the push).
 `shared/bootc-secure/tree/usr/lib/dracut/dracut.conf.d/35-gpt-auto-udev-rules.conf`
 installs the required rule; `test/bootc-secure-artifact-test.sh` verifies it
 inside the UKI. Recheck when dracut or systemd moves the rule.
+`shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-root-unlock/`
+keeps the initrd's root unlock prompt until it is answered; the same test
+checks its two drop-ins inside the UKI.
 `shared/bootc-secure/finalize/disable-nvpcr.chroot` masks rootfs definitions.
 `shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-nvpcr-mask/` masks
 the NvPCR definitions that Forky dracut 113 copies into the initrd (#1378).
@@ -398,19 +401,22 @@ most 20 reportable problems and 1 weekly count, never a `crash` report, and
 (`needs: build`, so never beside the trixie publish) publishes the forky
 `_14_` sysexts to the same `ext/<name>/` and its manifests to
 `manifests/forky/`. `build-images.yml` publishes
-signed OCI images by immutable digest before promoting `latest`. `forky-publish.yml`
-(main only) publishes signed forky test images of Floe, Snow, Snowfield and
-Sundog: all 4 on an automatic run (a push that starts `build-images.yml`, and
-daily) and 1 on a dispatch (the required `profile` choice input) (ADR-0050).
-They go under immutable `forky-<ts>` tags, never `latest`;
+signed OCI images by immutable digest before promoting `latest`.
+`forky-publish.yml` (main only) publishes signed forky test images of Floe,
+Snow, Snowfield and Sundog: all 4 on an automatic run (a push that starts
+`build-images.yml`, and daily) and 1 on a dispatch (the required `profile` choice
+input) (ADR-0050). They go under immutable `forky-<ts>` tags, never `latest`.
+After the checks that trixie's `latest` needs, the run moves `:forky` too, unless
+main has moved on or `FORKY_HOLD` has a value (ADR-0051);
 `SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky contract (ADR-0038,
-ADR-0039). With `promote=true` it builds nothing and moves only `:forky` to
-a `source_tag` digest after its signature and version checks; a lab N+1 PASS
-on that digest comes first, and a rollback is a re-point, never a GHCR
-delete (ADR-0040). Its job concurrency groups are per product and
-mode (ADR-0041) and cancel no started job. It pushes only when its commit was the
-head of main in the check before the push. `nightly-compliance.yml` fails when,
-for a product, no automatic run has passed its last signature check for 3 days.
+ADR-0039). With `promote=true` it builds nothing and moves only `:forky` back
+to a `source_tag` digest after its signature and version checks: set the
+variable `FORKY_HOLD` of the `native-build` environment first, or the next run
+can move it forward, and never delete in GHCR (ADR-0040, ADR-0051). Its writing
+jobs take turns per product. Never cancel a started one: it can leave an unsigned
+tag. The step before the push and the one before the move check that the commit of
+the run is the head of main. `nightly-compliance.yml` fails when,
+for a product, no run has passed the step that moves `:forky` for 3 days.
 The retired server add-ons have no build or base sysupdate wiring; don't add
 automatic removal of installed images or state
 ([ADR-0044](docs/adr/0044-retire-unused-server-sysexts.md) and

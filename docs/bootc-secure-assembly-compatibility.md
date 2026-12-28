@@ -281,8 +281,9 @@ pair, with throwaway MOK and PCR keys, in a QEMU VM with a software TPM. Tasks
 Publication is a separate check, because secure-build runs only on `main`. On
 trixie, `Validate locally assembled secure artifact` in the first main
 `build-images.yml` run after the pin runs before `Push immutable version tag`,
-so a failure publishes nothing for that product. On forky, the next
-`forky-publish.yml` dispatch of each product is that check.
+so a failure publishes nothing for that product. On forky, the first
+`forky-publish.yml` publish run that builds each product after the pin runs
+that check, whether automatic or dispatched.
 
 ### Pair evidence: 1.17.4 / 2026.7 (2026-11-22)
 
@@ -330,9 +331,8 @@ so a failure publishes nothing for that product. On forky, the next
   (sundog `forky-20261117162653`), 2026-11-17, each with
   `bootc-pair: bootc 1.17.4, libostree-1-1 2026.6-frostyard202611132023~deb14`
   and both `Image packaged` lines.
-- Not yet shown: the forky pair in secure assembly, which the next
-  `forky-publish.yml` dispatch of each product shows (until then the forky
-  secure evidence is the 1.17.4/2026.6 runs above). A lab install showing
+- Not shown at the time: this forky pair in secure assembly (the forky
+  secure evidence then was the 1.17.4/2026.6 runs above). A lab install showing
   the 5-second menu on trixie, and a booted static-delta Flatpak update,
   are not done.
 
@@ -461,7 +461,9 @@ only) builds the forky products (Floe, Snow, Snowfield and Sundog on an
 automatic run, 1 of them on a dispatch) with `SNOSI_BOOTC_SECURE_SUITE=forky`,
 assembles and validates the secure artifact against the forky contract, and
 publishes it under an immutable `forky-<version>` test tag (ADR-0038, ADR-0039,
-ADR-0050).
+ADR-0050). It then moves `:forky` of the product to that image, unless a
+check fails, the tag is held or main has moved on; a `promote=true` dispatch can
+move it back (ADR-0051).
 
 The forky-publish runs listed above (2026-11-17) were the secure-assembly
 and publication evidence for 1.17.4/2026.6. A lab install, update and rollback
@@ -589,7 +591,8 @@ adds nothing. `validate_initrd_nvpcr_masks` in
 NvPCR definition without a `/dev/null` mask. `build-images.yml` and
 `forky-publish.yml` run this check before any push.
 
-After merge, dispatch `forky-publish.yml` from `main`. Boot the resulting
+After merge, use the first `forky-publish.yml` publish run that includes
+this change, or dispatch a publish run from `main`. Boot the resulting
 Forky image in the lab. Make sure `systemd-tpm2-setup-early.service` does not
 fail. Forky boot proof: pending.
 

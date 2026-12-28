@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "docs/installing.md, MOK recovery",
+  "correction": "Never tell a user to enroll a certificate from the EFI partition by its file name: that partition is writable and MokManager trusts any selected key. Request the enrollment from the verified installer medium, which carries the certificate.",
+  "evidence": "Review of 3ab93649.",
+  "promoted_to": "docs/installing.md"
+}

@@ -30,6 +30,17 @@ validate_initrd_nvpcr_masks() {
     echo "bootc secure initramfs NvPCR masks validated ($count definitions)"
 }
 
+# The prompt for the encrypted root must outlast the 90 s default device
+# timeout and a run of wrong answers (90snosi-root-unlock).
+validate_initrd_root_unlock() {
+    local units=$1/usr/lib/systemd/system
+    grep -Fqsx 'JobTimeoutSec=infinity' "$units/dev-gpt\\x2dauto\\x2droot.device.d/50-snosi-root-unlock.conf" &&
+        grep -Fqsx 'Restart=on-failure' "$units/systemd-cryptsetup@root.service.d/50-snosi-root-unlock.conf" || {
+        echo "Error: initramfs lets the root unlock prompt give up" >&2
+        return 1
+    }
+}
+
 # This is a structural initramfs check. Forced discovery proves that the exact
 # embedded generator can emit a root cryptsetup unit and has cryptsetup support;
 # it does not exercise production EFI discovery or reproduce issue 517's VM
@@ -96,6 +107,8 @@ validate_gpt_auto_cryptsetup() (
     # adds the initrd masks (issue #1378).
     validate_initrd_nvpcr_masks "$initrd_root" || return 1
 
+    validate_initrd_root_unlock "$initrd_root" || return 1
+
     generator_root=/run/snosi-gpt-auto-generator-test
     mkdir -p \
         "$initrd_root$generator_root/normal" \
@@ -161,6 +174,13 @@ if [[ ${FIXTURE_OMIT_GPT_AUTO_RULE:-0} != 1 ]]; then
     printf 'ENV{ID_PART_GPT_AUTO_ROOT}=="1", ENV{ID_FS_TYPE}=="crypto_LUKS", SYMLINK+="gpt-auto-root-luks"\n' \
         >usr/lib/udev/rules.d/90-image-dissect.rules
 fi
+if [[ ${FIXTURE_OMIT_ROOT_UNLOCK:-0} != 1 ]]; then
+    device='usr/lib/systemd/system/dev-gpt\x2dauto\x2droot.device.d'
+    service=usr/lib/systemd/system/systemd-cryptsetup@root.service.d
+    mkdir -p "$device" "$service"
+    cp "$ROOT_UNLOCK_MODULE/device.conf" "$device/50-snosi-root-unlock.conf"
+    cp "$ROOT_UNLOCK_MODULE/cryptsetup.conf" "$service/50-snosi-root-unlock.conf"
+fi
 case ${FIXTURE_NVPCR:-} in
     masked|unmasked)
         mkdir -p usr/lib/nvpcr
@@ -197,6 +217,7 @@ EOF
     chmod +x "$fixture/bin/objcopy" "$fixture/bin/lsinitrd" "$fixture/bin/chroot" "$fixture/bin/zstd"
 
     ROOTFS="$fixture/root"
+    export ROOT_UNLOCK_MODULE="$ROOT_DIR/shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-root-unlock"
     PATH="$fixture/bin:$PATH" SNOSI_GPT_AUTO_FIXTURE=1 \
         FIXTURE_NVPCR='' validate_gpt_auto_cryptsetup
     PATH="$fixture/bin:$PATH" SNOSI_GPT_AUTO_FIXTURE=1 \
@@ -214,6 +235,16 @@ EOF
     set -e
     [[ $status -eq 1 && $output == *"no udev rule creating /dev/gpt-auto-root-luks"* ]] || {
         echo "Error: missing gpt-auto-root-luks udev rule was not diagnosed" >&2
+        return 1
+    }
+
+    set +e
+    output=$(PATH="$fixture/bin:$PATH" SNOSI_GPT_AUTO_FIXTURE=1 \
+        FIXTURE_OMIT_ROOT_UNLOCK=1 validate_gpt_auto_cryptsetup 2>&1)
+    status=$?
+    set -e
+    [[ $status -eq 1 && $output == *"lets the root unlock prompt give up"* ]] || {
+        echo "Error: an initramfs whose root unlock prompt gives up was not diagnosed" >&2
         return 1
     }
 
