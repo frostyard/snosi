@@ -44,34 +44,25 @@ jobs:
         run: python3 ./test/workflow-pins-test.py
 
   forky-freshness:
-    # Fails when :forky of a product names an image older than 3 days
-    # (ADR-0051): its builds fail, or FORKY_HOLD is still set. Reads the
-    # public registry without a login.
+    # Fails when :forky of 1 of the 4 products has not moved in the last 3
+    # days, and says so when FORKY_HOLD holds it (ADR-0051).
     name: The forky tag moved in the last 3 days
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - name: Check the age of each forky image
-        run: |
-          set -euo pipefail
-          oldest=$(date -u -d '3 days ago' +%Y%m%d%H%M%S)
-          rc=0
-          for product in floe snow snowfield sundog; do
-            image="ghcr.io/$GITHUB_REPOSITORY_OWNER/$product:forky"
-            version=$(skopeo inspect --retry-times 3 --no-tags \
-              --format '{{ index .Labels "org.opencontainers.image.version" }}' "docker://$image") || version=
-            if [[ ! $version =~ ^[0-9]{14}$ ]]; then
-              echo "::error::cannot read the version of $image: '$version'" >&2
-              rc=1
-            elif [[ $version < $oldest ]]; then
-              echo "::error::$image has not moved for 3 days (version $version): see the forky-publish.yml runs and the FORKY_HOLD variable" >&2
-              rc=1
-            else
-              echo "$image: $version"
-            fi
-          done
-          exit "$rc"
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require a recent move of the forky tag of each product
+        env:
+          FORKY_HOLD: ${{ vars.FORKY_HOLD }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./shared/bootc-secure/ci/check-forky-freshness.sh
 
   action-pin-tags:
     name: Online action pin tag check

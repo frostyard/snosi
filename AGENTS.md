@@ -404,14 +404,16 @@ Snow, Snowfield and Sundog: all 4 on each main change that `build-images.yml`
 builds and once a day, separate from trixie, and 1 product per dispatch (the
 required `profile` choice input) (ADR-0050). They go under immutable
 `forky-<ts>` tags, never `latest`, and `:forky` moves to each one that passed
-trixie's checks (ADR-0051); `SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky
-contract (ADR-0038, ADR-0039). With `promote=true` it builds nothing and moves
-only `:forky` back to a `source_tag` digest after its signature and version
-checks: set the repository variable `FORKY_HOLD=true` first, or the next run
-moves it forward, and never delete in GHCR (ADR-0040, ADR-0051). Its job
-concurrency groups are per product and mode (ADR-0041), and a started build
-always finishes. `nightly-compliance.yml` fails when `:forky` is older than 3
-days. The `notesd` sysext pins an attested `.deb` file;
+trixie's checks, never to an older commit (ADR-0051);
+`SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky contract (ADR-0038,
+ADR-0039). With `promote=true` it builds nothing and moves only `:forky` back
+to a `source_tag` digest after its signature and version checks: set the
+repository variable `FORKY_HOLD` first, or the next run moves it forward, and
+never delete in GHCR (ADR-0040, ADR-0051). Its writing jobs take turns per
+product, a started build always finishes (never cancel one: it can leave an
+unsigned tag), and a run ends without building when a newer automatic one
+waits. `nightly-compliance.yml` fails when `:forky` has not moved for 3 days.
+The `notesd` sysext pins an attested `.deb` file;
 `shared/download/verify-attestations.sh` checks its GitHub build-provenance
 attestation at pin time and in both suite jobs of `build.yml`
 ([ADR-0024](docs/adr/0024-verify-attestations-of-first-party-sysext-debs.md)).

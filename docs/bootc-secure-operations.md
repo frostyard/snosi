@@ -121,33 +121,42 @@ once a day, and 1 product on a manual dispatch
 ([ADR-0038](adr/0038-publish-signed-forky-test-images.md),
 [ADR-0039](adr/0039-publish-forky-test-images-of-every-product.md),
 [ADR-0050](adr/0050-publish-forky-images-automatically.md)). A failed forky
-run does not touch trixie. When `:forky` of a product is older than 3 days,
-`forky-freshness` in `nightly-compliance.yml` fails: open the latest
-`forky-publish.yml` runs to see at which step that product stopped, and look
-for a forgotten `FORKY_HOLD` variable. It runs
+run does not touch trixie. When `:forky` of a product has not moved for 3 days,
+`forky-freshness` in `nightly-compliance.yml` fails and names it: open the
+latest `forky-publish.yml` runs to see at which step it stopped, or, when the
+message says `held by FORKY_HOLD`, see if the hold is still needed. Do not cancel
+a publish job that has started: a cancel between push and signature leaves an
+unsigned tag. The workflow runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the
 forky contract
 (`shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json`), and
 pushes an immutable `forky-<version>` tag. After the same checks that move
-`latest` on trixie, it moves `:forky` of that product to the new digest
+`latest` on trixie, it moves `:forky` of that product to the new digest, unless
+`:forky` already has a newer commit or is held
 ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). It never moves
 `latest`, and `promote-published-image.sh` refuses a forky promotion. Its
 assembly label equals `assembly.compatibility` in the forky contract, not the
 trixie one. `:forky` is a preview stream with no support claim, and a
 `forky-<version>` tag never updates.
 
-To move `:forky` back to an earlier image:
+To move `:forky` back to an earlier image, do these 2 steps in this order:
 
-1. Set the repository variable `FORKY_HOLD` to `true`, so that publish runs no
-   longer move `:forky`.
-2. Wait for the `forky-publish.yml` runs that have started, or cancel them.
-   They read the variable when their job starts.
-3. Dispatch `forky-publish.yml` from main with `promote=true` and the
-   known-good `forky-<version>` tag as `source_tag`, once for each affected
-   product. It verifies the signature and the version of that digest, builds
-   nothing and writes no other tag
+1. Set the hold: give the repository variable `FORKY_HOLD` a value, for example
+   `true`. Publish runs still build and publish, but no longer move `:forky`.
+   Any value holds, `false` too.
+2. Promote the earlier image: dispatch `forky-publish.yml` from main with
+   `promote=true` and the known-good `forky-<version>` tag as `source_tag`,
+   once for each affected product. It verifies the signature and the version of
+   that digest, builds nothing and writes no other tag
    ([ADR-0040](adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)).
-4. After the fix is on main, delete the variable.
+
+The promotion waits until a build of its product that has started is finished,
+at most 2 hours, and for dispatches of that product that were queued before it,
+and then moves the tag. Let that build finish; do not cancel
+it. No run that was created before the promotion moves the tag again.
+
+After the fix is on main, delete the variable. The next publish run moves
+`:forky` forward.
 
 Never delete the tag or a package version in the GHCR UI. A machine that
 already booted the bad image goes back with `sudo bootc rollback`.

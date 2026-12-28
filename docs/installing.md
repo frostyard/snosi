@@ -334,10 +334,10 @@ New forky images are built and signed after changes on main and once a day.
 The `:forky` tag moves to each one that passes the checks that a trixie image
 must pass ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). These
 checks do not start the image, so an image can pass them and still fail on your
-machine. Do not follow a `forky-<timestamp>` tag: it never updates. If a
-bad image is ever published under it, the tag is moved back to an earlier
-image, but that does not repair a machine that already staged or booted the bad
-image: use the rollback below on that machine.
+machine. Do not follow a `forky-<timestamp>` tag: it never updates, and it
+always names the same image. If `:forky` ever moves to a bad image, a maintainer
+moves `:forky` back to an earlier one. That does not repair a machine that
+already staged or booted the bad image: use the rollback below on that machine.
 
 To go back to the deployment you switched from, before you make other changes:
 
