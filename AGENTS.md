@@ -280,6 +280,9 @@ jobs, validation before the push).
 `shared/bootc-secure/tree/usr/lib/dracut/dracut.conf.d/35-gpt-auto-udev-rules.conf`
 installs the required rule; `test/bootc-secure-artifact-test.sh` verifies it
 inside the UKI. Recheck when dracut or systemd moves the rule.
+`shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-root-unlock/`
+keeps the initrd's root unlock prompt until it is answered; the same test
+checks its two drop-ins inside the UKI.
 `shared/bootc-secure/finalize/disable-nvpcr.chroot` masks rootfs definitions.
 `shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-nvpcr-mask/` masks
 the NvPCR definitions that Forky dracut 113 copies into the initrd (#1378).

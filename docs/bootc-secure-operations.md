@@ -220,6 +220,25 @@ After approval in the same firmware state, verify `mokutil --sb-state`, the
 enrolled public certificate fingerprint, and MOK signatures on systemd-boot and
 unlock test result as evidence.
 
+## Unlock Prompt At Boot
+
+When the TPM cannot unlock the root, the initrd asks for the passphrase or the
+recovery key. The prompt has no time limit. After several failed attempts the
+unlock service fails, starts again after 1 second and asks again. systemd
+counts more than typed answers as attempts, for example a failed TPM unlock, so
+the number of answers in one run varies. The dracut module
+`shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-root-unlock/` sets
+both, because systemd's defaults (90 seconds for `/dev/gpt-auto-root`, no
+restart of the unlock service) end in emergency mode, where the root account
+is locked.
+
+The initrd cannot tell a slow answer from a root that never appears. If the
+root partition is missing, the start therefore also waits without a limit
+instead of entering emergency mode.
+
+An installed system gets this with its next image, because the initrd is part
+of the image.
+
 ## TPM Unlock Retries At Boot
 
 On Secure Boot hardware, the root TPM unseal often retries 1 to 4 times and

@@ -215,13 +215,38 @@ Once you are connected, install with Firn:
 If Secure Boot was enabled and MOK enrollment was selected, MokManager displays
 a blue screen during the first boot:
 
-1. Press a key before the countdown expires.
+1. If it shows a countdown, press a key before it expires. If it shows the
+   menu at once, answer it right away: a restart at the menu loses the request.
 2. Select **Enroll MOK**.
 3. Select **Continue**, then **Yes**.
 4. Enter the one-time MOK password chosen in Firn.
 
 The machine reboots again and starts Snosi. Missing or rejecting enrollment
-leaves the MOK-signed stage untrusted while Secure Boot is enforced.
+leaves the MOK-signed stage untrusted while Secure Boot is enforced: the
+machine stops at "Verification failed: (0x1A) Security Violation".
+
+### Recover from a missed MOK enrollment
+
+You do not need to install again, and Secure Boot can stay on.
+
+Request the enrollment again from an installer USB drive that you
+[downloaded and verified](#download-and-verify-firn):
+
+1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no
+   password.
+2. Run these commands. `mokutil --import` asks for a new one-time password;
+   `--timeout -1` removes the 10-second countdown from the blue screen. We
+   saw a test VM restart by itself after about 5 minutes there.
+
+   ```bash
+   openssl x509 -in /usr/lib/snosi/mok.crt -outform DER -out /tmp/snosi.cer
+   mokutil --import /tmp/snosi.cer
+   mokutil --timeout -1
+   poweroff
+   ```
+
+3. Remove the USB drive, start the machine and
+   [complete the enrollment](#complete-mok-enrollment) with the new password.
 
 ## After installation
 
