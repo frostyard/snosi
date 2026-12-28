@@ -400,19 +400,20 @@ most 20 reportable problems and 1 weekly count, never a `crash` report, and
 `manifests/forky/`. `build-images.yml` publishes
 signed OCI images by immutable digest before promoting `latest`.
 `forky-publish.yml` (main only) publishes signed forky test images of Floe,
-Snow, Snowfield and Sundog: all 4 on each main change that `build-images.yml`
-builds and once a day, separate from trixie, and 1 product per dispatch (the
-required `profile` choice input) (ADR-0050). They go under immutable
-`forky-<ts>` tags, never `latest`, and `:forky` moves to each one that passed
-trixie's checks (ADR-0051);
+Snow, Snowfield and Sundog: all 4 on an automatic run (a push that starts
+`build-images.yml`, and daily) and 1 on a dispatch (the required `profile` choice
+input) (ADR-0050). They go under immutable `forky-<ts>` tags, never `latest`.
+After the checks that trixie's `latest` needs, the run moves `:forky` too, unless
+main has moved on or `FORKY_HOLD` has a value (ADR-0051);
 `SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky contract (ADR-0038,
 ADR-0039). With `promote=true` it builds nothing and moves only `:forky` back
 to a `source_tag` digest after its signature and version checks: set the
 variable `FORKY_HOLD` of the `native-build` environment first, or the next run
-moves it forward, and never delete in GHCR (ADR-0040, ADR-0051). Its writing jobs take turns per
-product, a started build always finishes (never cancel one: it can leave an
-unsigned tag), and a run publishes and moves `:forky` only while its commit is
-the head of main. `nightly-compliance.yml` fails when `:forky` has not moved for 3 days.
+can move it forward, and never delete in GHCR (ADR-0040, ADR-0051). Its writing
+jobs take turns per product. Never cancel a started one: it can leave an unsigned
+tag. The step before the push and the one before the move check that the commit of
+the run is the head of main. `nightly-compliance.yml` fails when,
+for a product, no run has passed the step that moves `:forky` for 3 days.
 The `notesd` sysext pins an attested `.deb` file;
 `shared/download/verify-attestations.sh` checks its GitHub build-provenance
 attestation at pin time and in both suite jobs of `build.yml`

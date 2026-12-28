@@ -377,8 +377,9 @@ each `sudo` call of a suite-aware script, and the step list and action pins of
 `build-images.yml` `secure-build` minus the omitted steps, with the check
 of the head of main, the move of `:forky` and the trace of a hold in the place
 of the move of `latest`, held to their exact text and to the default success
-gate of every check before them ([ADR-0051](../adr/0051-move-the-forky-tag-automatically.md)); a shared step outside
-the test's short list of forky-specific steps must be byte-identical. For
+gate of the checks before them ([ADR-0051](../adr/0051-move-the-forky-tag-automatically.md)); a shared step outside
+the test's short list of forky-specific steps must be byte-identical, apart from
+the condition on the head of main. For
 [ADR-0040](../adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)
 it also checks the boolean `promote` input (default false) and the
 `source_tag` input, the refusal of a `source_tag` without `promote` in
@@ -395,12 +396,13 @@ the groups in which automatic runs, and promotions of 1 product, take turns,
 `queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
 limits of the build. The 2 steps that read the head of main must come directly
 before the push and before the move with their exact text, and every step from
-the push to the last signature check must have the condition that the first one
-passed; the self-test runs that script. It holds the
+the push to the last signature check must have the condition that the commit is
+the head; the self-test runs that script. It holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
 second page of runs, a run that failed for 1 product, runs in which main moved
-on, a move back today, a dispatch that moved nothing, a hold. The scripts that
+on, a move back today, a dispatch that moved nothing, a promotion from
+before ADR-0051, a hold. The scripts that
 write the run summaries run for each reason why `:forky` stays.
 Its self-test mutates the workflow and requires each mutation to fail; the
 mutations include a waiting run that can be replaced, a group without the

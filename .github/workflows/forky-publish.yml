@@ -1,7 +1,7 @@
 # Publish signed forky TEST images of Floe, Snow, Snowfield and Sundog
 # (ADR-0038, ADR-0039) automatically (ADR-0050) and move the `:forky` tag of
 # each product to the new image when it has passed the checks that move
-# trixie's latest (ADR-0051). Or, by dispatch, move `:forky` of 1 product back
+# trixie's latest, unless main has moved on or the tag is held (ADR-0051). Or, by dispatch, move `:forky` of 1 product back
 # to an already published forky test image (ADR-0040).
 #
 # The Debian release is a build input (ADR-0037): `mkosi --release forky`
@@ -216,8 +216,8 @@ jobs:
       !inputs.promote &&
       needs.select.outputs.matrix != '[]'
     # 1 writer of `:forky` at a time for each product: automatic runs,
-    # dispatches and forky-promote take turns (ADR-0051). A build that
-    # has started always finishes: GitHub cannot limit a cancel to the steps
+    # dispatches and forky-promote take turns (ADR-0051). No job
+    # here cancels a started one: GitHub cannot limit a cancel to the steps
     # before the push, and a cancel after it can leave an unsigned tag
     # (ADR-0050).
     concurrency:
@@ -704,8 +704,7 @@ jobs:
 
       - name: Promote validated digest to forky
         # In the place of secure-build's latest promotion, after the same
-        # checks (ADR-0051). Nothing else can move the tag of this product at
-        # the same time: see the concurrency group.
+        # checks (ADR-0051). forky-promote shares the concurrency group.
         if: steps.before_move.outputs.current == 'true'
         id: move
         env:
@@ -762,7 +761,7 @@ jobs:
     # an existing `forky-<14 digits>` tag (ADR-0040). It builds nothing and
     # signs nothing: no id-token, no attestations, no signing secret. Every
     # check runs before the move, and the move is the only registry write, so
-    # a failed check leaves `:forky` unchanged. It never names the trixie
+    # a failed check before it leaves `:forky` unchanged. It never names the trixie
     # moving tag.
     needs: select
     if: >-

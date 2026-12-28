@@ -502,19 +502,28 @@ jq -r --arg url "${url#actions/}" "if has(\$url) then .[\$url] else error(\"HTTP
 """
 
 
+# The log of a job from recorded answers; an unknown URL fails.
+CURL_STUB = r"""#!/bin/bash
+url=${*: -1}
+[[ $* == "-fsSL --retry 3 -H @- "* && $(cat) == "Authorization: Bearer token" ]] || { echo "curl stub: $*" >&2; exit 64; }
+jq -er --arg url "${url#https://api.github.com/repos/frostyard/snosi/actions/}" '.[$url] // error("HTTP 500 " + $url)' "$GH_ANSWERS"
+"""
+
+
 def run_with_gh(script: str, answers: dict, env: dict | None = None) -> tuple[int, str]:
     """Run a bash script with recorded GitHub answers: status and all output."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        (root / "gh").write_text(GH_STUB)
-        (root / "gh").chmod(0o755)
+        for name, stub in (("gh", GH_STUB), ("curl", CURL_STUB)):
+            (root / name).write_text(stub)
+            (root / name).chmod(0o755)
         (root / "answers").write_text(json.dumps(answers))
         for name in ("output", "summary"):
             (root / name).touch()
         result = subprocess.run(
             ["bash", "-c", script],
             env={
-                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GH_ANSWERS": str(root / "answers"),
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GH_ANSWERS": str(root / "answers"), "GH_TOKEN": "token",
                 "GITHUB_OUTPUT": str(root / "output"),
                 "GITHUB_STEP_SUMMARY": str(root / "summary"), "GITHUB_REPOSITORY": "frostyard/snosi", **(env or {}),
             },
@@ -562,11 +571,21 @@ def freshness_errors(script: str) -> list[str]:
         push = {"name": "Push immutable version tag", "conclusion": "success", "completed_at": done}
         hold = {"name": HELD_STEP, "conclusion": held, "completed_at": done}
         answers[f"runs/{ident}/jobs?filter=all&per_page=100"] = {"jobs": [
-            {"name": "select", "steps": [{"name": SELECT_STEP, "conclusion": "success", "completed_at": done}]},
+            {"name": "select", "id": ident, "steps": [{"name": SELECT_STEP, "conclusion": "success", "completed_at": done}]},
             {"name": JOB, "steps": []},
-            *({"name": f"{PROMOTE_JOB} ({p})" if back else f"{JOB} ({p}, Some Image)", "steps": [push, move, hold]} for p in products),
+            *({"name": f"{PROMOTE_JOB} ({p})" if back else f"{JOB} ({p}, Some Image)", "id": ident, "steps": [push, move, hold]} for p in products),
         ]}
         return {"id": ident, "head_branch": branch, "created_at": created or done, "updated_at": updated or done}
+
+    def old_promotion(ident: int, product: str, done: str, previous: str = "sha256:old", log: bool = True) -> dict:
+        """A run from before ADR-0051: the job name has no product, its log has."""
+        move = {"name": MOVE_STEP, "conclusion": "success", "completed_at": done}
+        answers[f"runs/{ident}/jobs?filter=all&per_page=100"] = {"jobs": [{"id": ident, "name": PROMOTE_JOB, "steps": [move]}]}
+        env = {"IMAGE": f"ghcr.io/frostyard/{product}", "PREVIOUS": previous, "DIGEST": "sha256:new"}
+        if log:
+            answers[f"jobs/{ident}/logs"] = "\n".join(
+                [f"{done} \x1b[36;1m  echo \"$IMAGE $PREVIOUS\"\x1b[0m", *(f"{done}   {key}: {value}" for key, value in env.items()), f"{done} ##[endgroup]"])
+        return {"id": ident, "head_branch": "main", "created_at": done, "updated_at": done}
 
     hour, old = ago(hours=1), ago(days=4)
     cases = [
@@ -582,6 +601,9 @@ def freshness_errors(script: str) -> list[str]:
         ("published, but main moved on before the move", [[run(9, PRODUCTS, hour, conclusion="skipped")], []], PRODUCTS),
         ("dispatches to the image that the tag already has", [
             [run(20, PRODUCTS, hour, back=True, conclusion="skipped")], []], PRODUCTS),
+        ("a promotion from before ADR-0051", [[old_promotion(40, "snow", hour)], []], ["floe", "snowfield", "sundog"]),
+        ("one of them to the image that the tag already had", [[old_promotion(41, "snow", hour, "sha256:new")], []], PRODUCTS),
+        ("one of them 4 days ago, whose log is not read", [[old_promotion(42, "snow", old, log=False) | {"updated_at": hour}], []], PRODUCTS),
         ("published, but the move failed", [[run(10, PRODUCTS, hour, conclusion="failure")], []], PRODUCTS),
         ("main moved on before each build", [[run(11, [], hour)], []], PRODUCTS),
         ("another branch", [[run(12, PRODUCTS, hour, branch="test")], []], PRODUCTS),
@@ -605,6 +627,10 @@ def freshness_errors(script: str) -> list[str]:
         status, text = run_with_gh(script, {**answers, page(1): {"workflow_runs": runs}, page(2): {"workflow_runs": []}})
         if status == 0 or text.count(f": {reason}\n") != 3 or "snow:forky has not" in text:
             errors.append(f"{FRESHNESS.name}: {name} must say {reason!r} of all but snow; status {status}: {text}")
+    unread = [old_promotion(43, "snow", hour, log=False)]
+    status, text = run_with_gh(script, {**answers, page(1): {"workflow_runs": unread}, page(2): {"workflow_runs": []}})
+    if status == 0 or "HTTP 500" not in text:
+        errors.append(f"{FRESHNESS.name}: an unreadable log must fail; status {status}: {text}")
     status, text = run_with_gh(script, {})
     if status == 0 or "HTTP 500" not in text:
         errors.append(f"{FRESHNESS.name}: an API error must fail; status {status}: {text}")
@@ -1451,6 +1477,8 @@ def self_test(forky_text: str, images_text: str) -> int:
         "counts a skipped or failed move": ('select(.conclusion == "success") | ', ""),
         "counts a publication without a move": (' && $step == "$FORWARD"', ""),
         "does not count a move back": ("forky-promote ($product)", "never"),
+        "does not know the old name of the job": ("$job != forky-promote ||", "$job != never ||"),
+        "counts an old promotion that moved nothing": (" && previous != digest", ""),
         "does not say that it is held": ('reason="held by FORKY_HOLD at ${held[$product]}"', "true"),
         "does not find the hold": ('$step == "$HELD"', "$step == never"),
         "counts another branch": ("$branch == main && ", ""),

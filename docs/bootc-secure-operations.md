@@ -120,51 +120,47 @@ and Sundog from main: all 4 on an automatic run, on a push that starts
 `build-images.yml` and on a daily schedule, and 1 product on a manual dispatch
 ([ADR-0038](adr/0038-publish-signed-forky-test-images.md),
 [ADR-0039](adr/0039-publish-forky-test-images-of-every-product.md),
-[ADR-0050](adr/0050-publish-forky-images-automatically.md)). A failed forky
-run does not touch trixie. When `:forky` of a product has not moved for 3 days,
-`forky-freshness` in `nightly-compliance.yml` fails and names it: open the
-latest `forky-publish.yml` runs to see at which step it stopped, or, when the
-message says `held by FORKY_HOLD`, see if the hold is still needed. A run
-publishes and moves `:forky` only while its commit is the head of main; its
-summary says when it did not. Do not run an old run again: dispatch a new one.
-Do not cancel
-a publish job that has started: a cancel between push and signature leaves an
-unsigned tag. The workflow runs
+[ADR-0050](adr/0050-publish-forky-images-automatically.md)). When, for a
+product, no `forky-publish.yml` run has passed the step that moves `:forky` for 3 days,
+`forky-freshness` in `nightly-compliance.yml` fails and names the product: open
+the latest runs to see at which step they stopped, or, when the message says
+`held by FORKY_HOLD`, see if the hold is still needed. The steps before the push
+and before the move read the head of main. When that is not the commit of the
+run, the push or the move is skipped. Do not run an old run again: dispatch a new
+one. Do not cancel a publish job that has started: a cancel between push and
+signature can leave an unsigned tag. The workflow runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the
 forky contract
 (`shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json`), and
-pushes an immutable `forky-<version>` tag. After the same checks that move
-`latest` on trixie, it moves `:forky` of that product to the new digest, unless
+pushes an immutable `forky-<version>` tag. After the checks that `latest`
+needs on trixie, it moves `:forky` of that product to the new digest, unless
 main has moved on or the tag is held
 ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). It never moves
 `latest`, and `promote-published-image.sh` refuses a forky promotion. Its
 assembly label equals `assembly.compatibility` in the forky contract, not the
 trixie one. `:forky` is a preview stream with no support claim, and a
-`forky-<version>` tag never updates.
+`forky-<version>` tag gets no updates.
 
 To move `:forky` back to an earlier image, do these 2 steps in this order:
 
 1. Set the hold: give the variable `FORKY_HOLD` of the environment
    `native-build` a value, for example `true` (Settings, Environments,
-   native-build, Environment variables). Publish runs still build and publish, but no longer move `:forky`.
-   Any value holds, `false` too.
+   native-build, Environment variables). Any value holds, `false` too. A publish
+   job that starts after this does not move `:forky`.
 2. Promote the earlier image: dispatch `forky-publish.yml` from main with
    `promote=true` and the known-good `forky-<version>` tag as `source_tag`,
    once for each affected product. It verifies the signature and the version of
    that digest, builds nothing and writes no other tag
    ([ADR-0040](adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)).
 
-The promotion waits until a build of its product that has started is finished,
-at most 2 hours, and for dispatches of that product that were queued before it,
-and then moves the tag. Let that build finish; do not cancel it. It can still
-move `:forky` forward, and the promotion then moves it back. Every job that
-starts after the hold keeps the tag where it is, also when its run was created
-before; the summary of its run then says `held by FORKY_HOLD`. Check that once.
-Wait until a promotion has ended before the next one of the same
-product: GitHub does not promise the order of 2 that wait.
+The promotion can wait behind publish jobs of its product; each has a limit of 2
+hours. Let them finish. A publish job that started before the hold can still move
+`:forky` forward, and the promotion then moves it back. After setting the hold,
+check once that the summary of the next publication says `held by FORKY_HOLD`.
+Wait until a promotion has ended before the next one of the same product: GitHub
+does not promise the order of 2 that wait.
 
-After the fix is on main, delete the variable. The next publish run moves
-`:forky` forward.
+After the fix is on main, delete the variable.
 
 Never delete the tag or a package version in the GHCR UI. A machine that
 already booted the bad image goes back with `sudo bootc rollback`.
