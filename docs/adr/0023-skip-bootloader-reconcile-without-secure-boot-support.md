@@ -53,7 +53,7 @@ every state.
 
 ## References
 
-- Shapes: [bootc secure install contract](https://github.com/frostyard/snosi/blob/98bfa212/docs/bootc-secure-install-contract.md)
+- Shapes: [bootc secure install contract](../bootc-secure-install-contract.md)
 - Code: `shared/bootc-secure/tree/usr/libexec/snosi-bootc-bootloader-reconcile`,
   `test/bootc-bootloader-reconcile-test.sh`
 - Builds on: #928, #1160

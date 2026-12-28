@@ -139,10 +139,8 @@ secure_runtime_subset() { # recovery MOK certificate
     vm_ssh 'bootctl --no-pager status | grep -q "Measured UKI: yes"'                || subset_fail "booted chain is not a measured UKI" || return 1
     vm_ssh 'grep -Eq "\[(integrity|confidentiality)\]" /sys/kernel/security/lockdown' || subset_fail "kernel lockdown is not integrity/confidentiality" || return 1
     # Print WHICH units, not just that some did. "system units have failed" is
-    # a fact nobody can act on, and this check runs after the recovery legs --
-    # the install harness asserts the same thing BEFORE them and passes, so
-    # anything failing here was left behind by TPM replacement or recovery
-    # re-enrolment, and the unit name is the entire finding.
+    # a fact nobody can act on. List the failed units and their status so a
+    # regression after an update or rollback can be diagnosed from the log.
     local failed
     failed=$(vm_ssh 'systemctl --failed --no-legend --plain' 2>/dev/null || true)
     [[ -z $failed ]] || {
@@ -275,6 +273,12 @@ run_fixtures() {
     chmod 600 "$state"
     assert_true 'mode-0600 install state accepts only non-secret handoff fields' install_state_is_safe "$state"
     assert_true 'handoff profile, tracking tag, and accepted digest agree' state_matches_profile "$state" floe
+    assert_true 'floe is a supported profile' valid_profile floe
+    assert_true 'snow is a supported profile' valid_profile snow
+    assert_true 'snowfield is a supported profile' valid_profile snowfield
+    assert_false 'unknown VM profile is rejected' valid_profile invalid
+    assert_false 'tag is rejected as an immutable deployment ref' valid_digest_ref ghcr.io/frostyard/floe:latest
+    assert_false 'digest from the wrong repository is rejected' valid_digest_ref "ghcr.io/other/floe@${digest}"
     assert_true 'immutable N+1 digest is accepted' valid_digest_ref "$n1"
     assert_true 'immutable N+2 digest is accepted' valid_digest_ref "$n2"
     assert_true 'tracking tag is accepted separately from immutable deployment refs' valid_tracking_ref ghcr.io/frostyard/floe:secure-test
@@ -304,8 +308,10 @@ run_fixtures() {
 
     assert_true 'one signed PCR-11 token is accepted' signed_pcr11_token \
         <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[],"tpm2_pubkey_pcrs":[11]}}}'
-    assert_false 'a TPM token bound only to a direct PCR is rejected' signed_pcr11_token \
-        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[11],"tpm2_pubkey_pcrs":[]}}}'
+    assert_false 'a signed PCR-11 token with a direct PCR binding is rejected' signed_pcr11_token \
+        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[11],"tpm2_pubkey_pcrs":[11]}}}'
+    assert_false 'a token with no direct PCR binding but without signed PCR-11 is rejected' signed_pcr11_token \
+        <<<'{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[],"tpm2_pubkey_pcrs":[]}}}'
 
     assert_true 'root status yields exactly one backing device' root_backing_device $'  device:  /dev/vda2\n'
     assert_false 'root status rejects no backing device' root_backing_device 'type: LUKS2'

@@ -47,7 +47,7 @@ that way." A missing allowlist file is itself a test failure.
   belongs in ADRs and design docs).
 - This is a governance *pattern*, but it currently has exactly one
   instance. The bootc install contract pair
-  ([bootc-secure-install-contract.md](https://github.com/frostyard/snosi/blob/98bfa212/docs/bootc-secure-install-contract.md)
+  ([bootc-secure-install-contract.md](../bootc-secure-install-contract.md)
   + `test/bootc-secure-install-contract-test.sh`) is a different mechanism:
   its authoritative artifact is the shipped
   `/usr/lib/snosi/bootc-secure.json`, asserted by a hardcoded exact-dict
