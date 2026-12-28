@@ -2,3 +2,8 @@ self-hosted-runner:
   labels:
     - bootc-secure
     - snowfield-hardware
+paths:
+  .github/workflows/forky-publish.yml:
+    ignore:
+      # GitHub has this key; actionlint 1.7.12 does not know it yet.
+      - 'unexpected key "queue" for "concurrency" section'

@@ -43,6 +43,26 @@ jobs:
       - name: Validate workflow action pins and permissions
         run: python3 ./test/workflow-pins-test.py
 
+  forky-freshness:
+    # Fails when an automatic forky-publish.yml run has not published each of
+    # the 4 products in the last 3 days (ADR-0050).
+    name: Forky images published in the last 3 days
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require a recent automatic publication of each product
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./shared/bootc-secure/ci/check-forky-freshness.sh
+
   action-pin-tags:
     name: Online action pin tag check
     permissions:
