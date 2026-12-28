@@ -148,10 +148,15 @@ Snow and Snowfield use the native Igloo package on Forky and keep Ptyxis
 on Trixie ([ADR-0054](../adr/0054-use-igloo-on-forky-snow.md)). On Forky,
 **Terminal** in app search and the dock, Logomenu's Terminal and Bold Brew
 items, the Bold Brew launcher and the factory Ctrl+Alt+T shortcut lead
-to native Igloo. Files uses the packaged Igloo provider for the current
-local directory or a single selected local directory, not remote folders.
+to native Igloo. Files offers the packaged Igloo action for the current
+folder or a single selected folder if it has a local filesystem path. This
+includes mounted network folders exposed through GVfs FUSE; the action
+is absent for locations without a local path.
 An existing custom shortcut list suppresses the factory list; shortcuts
 that already call `ptyxis` still work through the command alias.
+Replacing Ptyxis also drops its `xdg-terminal-exec` dependency from the
+Forky image; Igloo still provides the separate `x-terminal-emulator`
+alternative.
 
 The dock keeps the desktop ID `org.gnome.Ptyxis.desktop` on both suites,
 so it need not rewrite an explicit pin to that ID or re-pin an unpinned

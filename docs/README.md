@@ -19,8 +19,6 @@ states intent; the categories below hold the record.
 
 ### Decisions (ADRs)
 
-- [adr/0054-use-igloo-on-forky-snow.md](adr/0054-use-igloo-on-forky-snow.md) — **Proposed:** select native Igloo on Forky Snow and Snowfield; keep the Ptyxis desktop ID and command usable across update and rollback
-
 - [adr/0001-var-factory-state-outcome-maps.md](adr/0001-var-factory-state-outcome-maps.md) — every build-time `/var` path is classified in per-product outcome maps, audited fail-closed in both directions (unclassified paths and stale globs)
 - [adr/0002-ship-no-enablement-symlinks-in-etc.md](adr/0002-ship-no-enablement-symlinks-in-etc.md) — images ship zero unit-enablement symlinks in `/etc`; first-boot presets recreate them, with parity proven against a shipped manifest; upgrade reconciliation amended by [ADR-0046](adr/0046-preset-new-unit-names-on-upgrade.md)
 - [adr/0003-runtime-etc-mutation-ban.md](adr/0003-runtime-etc-mutation-ban.md) — shipped payload files may not mutate `/etc` at runtime; enforced by payload-directory scanning with a per-line `etc-guard-allow` escape hatch
@@ -74,6 +72,7 @@ states intent; the categories below hold the record.
 - [adr/0051-move-the-forky-tag-automatically.md](adr/0051-move-the-forky-tag-automatically.md) — **Accepted:** amends ADR-0038 to ADR-0041 and ADR-0050: a publish run moves `:forky` after the checks that move trixie's `latest`; the way back is `FORKY_HOLD` and then a `promote=true` dispatch
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available
+- [adr/0054-use-igloo-on-forky-snow.md](adr/0054-use-igloo-on-forky-snow.md) — **Proposed:** select native Igloo on Forky Snow and Snowfield; keep the Ptyxis desktop ID and command usable across update and rollback
 
 ### Design
 

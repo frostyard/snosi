@@ -15,8 +15,9 @@ terminal. Bootc rolls back the image, not the user's settings or favorites.
 
 Select `frostyard-igloo-terminal` and `python3-nautilus` only in the Forky
 Snow package fragment, and move `ptyxis` to the Trixie fragment. Igloo owns
-Files' local-folder menu provider; the image explicitly installs its
-recommended loader because it builds without Recommends.
+Files' menu provider for folders with a local filesystem path; the image
+explicitly installs its recommended loader because it builds without
+Recommends.
 
 Keep `org.gnome.Ptyxis.desktop` as the visible Terminal launcher on Forky.
 It runs Igloo, with Igloo's window class for dock grouping. The canonical
