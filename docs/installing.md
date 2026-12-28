@@ -387,6 +387,8 @@ localsearch reset --filesystem
 systemctl --user restart localsearch-3.service
 ```
 
+Your files are not touched. The index is built again in the background.
+
 `/etc` is per deployment: a switch carries your
 local `/etc` changes into the new deployment, but a rollback boots the older
 deployment's `/etc`, without the changes you made after the switch. Back up
