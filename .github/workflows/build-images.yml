@@ -111,11 +111,10 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
-  # Superseded runs of the same ref carry no information: cancel them for
-  # ordinary pushes AND for PR synchronize events (a new push to a PR branch
-  # otherwise leaves the previous three-profile mechanics matrix running to
-  # completion).
-  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+  # Cancel superseded PR mechanics builds, not active publishers: a cancel
+  # between the immutable push and signing can leave an unsigned version tag.
+  # GitHub keeps only the newest pending run per group by default.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   secure-build:
