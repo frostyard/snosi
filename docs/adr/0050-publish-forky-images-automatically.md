@@ -20,7 +20,8 @@ Trixie stays the default.
 main only:
 
 - on a push that starts `build-images.yml`. The push filter ignores no path that
-  starts `build-images.yml`;
+  starts `build-images.yml`; a change to `forky-publish.yml` alone also starts
+  it, though not `build-images.yml`;
 - on a daily schedule at 10:30 UTC, because Debian testing changes without us.
 
 An automatic run selects all 4 products, each in its own matrix job with
