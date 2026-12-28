@@ -1,7 +1,8 @@
 # Publish signed forky TEST images of Floe, Snow, Snowfield and Sundog
-# (ADR-0038, ADR-0039), automatically since ADR-0050, or move the moving
-# `:forky` tag of 1 product to an already published forky test image
-# (ADR-0040).
+# (ADR-0038, ADR-0039) automatically (ADR-0050) and move the `:forky` tag of
+# each product to the new image when it has passed the checks that move
+# trixie's latest (ADR-0051). Or, by dispatch, move `:forky` of 1 product back
+# to an already published forky test image (ADR-0040).
 #
 # The Debian release is a build input (ADR-0037): `mkosi --release forky`
 # builds each product composition on Debian testing.
@@ -18,9 +19,8 @@
 # forky failure is a red run of this workflow only.
 #
 # TEST IMAGES ONLY, with no support claim. Deliberately:
-#   - published only under immutable `forky-<14 digits>` tags in the product
-#     repository; `latest` and every trixie tag are never touched, and a
-#     publish run does not move `:forky`
+#   - published only under immutable `forky-<14 digits>` tags and `:forky` in
+#     the product repository; `latest` and every trixie tag are never touched
 #   - no R2 manifests, no release
 #   - SNOSI_BOOTC_SECURE_SUITE=forky selects the forky secure contract; the
 #     helper scripts refuse a forky promote to latest and a tag of the wrong
@@ -30,14 +30,15 @@
 # job alone runs. It resolves `source_tag` (an existing `forky-<14 digits>`
 # tag) to its digest, records the plan, verifies the Cosign signature and the
 # image version of that digest, and only then moves `:forky` to it with
-# promote-forky-image.sh. That move is its only registry write. The workflow
-# checks signature and identity only: the lab proof that ADR-0040 requires
-# before a promotion is the dispatcher's duty.
+# promote-forky-image.sh. That move is its only registry write. This is the way
+# back to an earlier image. The next publish run moves `:forky` forward again,
+# so first set the repository variable FORKY_HOLD to `true`: while it is set,
+# publish runs publish but do not move `:forky` (ADR-0051).
 #
 # The steps of forky-publish are those of build-images.yml secure-build, in
 # the same order, with the same signing key, signature policy, SBOM and
-# provenance, minus the latest promotion, the R2 manifests and the release tag
-# record. test/forky-publish-workflow-test.py holds the two step lists
+# provenance, with the move of `:forky` in the place of the latest promotion,
+# and minus the R2 manifests and the release tag record. test/forky-publish-workflow-test.py holds the two step lists
 # together and holds forky-promote to ADR-0040.
 name: Publish forky test images (no latest)
 
@@ -595,9 +596,8 @@ jobs:
         # every downstream verifier (the lab's bootc switch above all) actually
         # sees. This step re-runs the pinned-cosign key verification against the
         # attested digest so a future bump that reintroduces the breakage fails
-        # THIS job. The forky-<version> tag is already pushed by this point; a
-        # failure here is a loud after-the-fact alarm. This job moves no mutable
-        # tag; only the forky-promote job moves :forky.
+        # THIS job, before :forky moves. The forky-<version> tag is already
+        # pushed by this point.
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -606,12 +606,27 @@ jobs:
           # --new-bundle-format=false: else Cosign 3 refuses a digest that has a certificate-signed provenance referrer.
           cosign verify --new-bundle-format=false --key cosign.pub "$IMAGE@$DIGEST"
 
+      - name: Promote validated digest to forky
+        # In the place of secure-build's latest promotion, after the same
+        # checks (ADR-0051). FORKY_HOLD=true keeps :forky where it is, for a
+        # move back with promote=true. GitHub reads it when the job starts.
+        if: vars.FORKY_HOLD != 'true'
+        id: move
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          AUTH_FILE="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+          ./shared/bootc-secure/ci/promote-forky-image.sh \
+            "$IMAGE" "$DIGEST" "$AUTH_FILE"
+
       - name: cleanup build output
         run: |
           sudo -E mkosi clean
 
       - name: Record the forky test image
         env:
+          MOVED: ${{ steps.move.outcome }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           TAG: ${{ steps.version.outputs.tag }}
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -621,8 +636,12 @@ jobs:
             echo
             echo "- Tag: \`$IMAGE:$TAG\` (immutable; latest did not move)"
             echo "- Digest: \`$IMAGE@$DIGEST\`"
+            if [[ $MOVED == success ]]; then
+              echo "- Moved \`$IMAGE:forky\` to this digest (ADR-0051)"
+            else
+              echo "- \`$IMAGE:forky\` did not move: FORKY_HOLD is set (ADR-0051)"
+            fi
             echo "- Lab switch: \`bootc switch $IMAGE:$TAG\`"
-            echo '- An immutable tag never updates: this is no update stream (ADR-0038).'
           } >> "$GITHUB_STEP_SUMMARY"
 
   forky-promote:
@@ -637,8 +656,9 @@ jobs:
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       inputs.promote
-    # Its own group: a promote never waits for a build of its product, and
-    # both write different tags (ADR-0041).
+    # Its own group: a move back never waits for a build of its product. Both
+    # can write :forky, so set FORKY_HOLD and let the started publish run
+    # finish first (ADR-0051).
     concurrency:
       group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote
       cancel-in-progress: false

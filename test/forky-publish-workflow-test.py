@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gate for .github/workflows/forky-publish.yml (ADR-0038, ADR-0039, ADR-0040,
-ADR-0041, ADR-0050).
+ADR-0041, ADR-0050, ADR-0051).
 
 The forky publish workflow signs and publishes forky test images of Floe,
 Snow, Snowfield and Sundog, all 4 on an automatic run and 1 product per
@@ -29,7 +29,9 @@ published forky test image. It must:
      pass the suite through every sudo call of a suite-aware script;
   4. keep the steps of build-images.yml secure-build in the same order, with
      the same pinned actions, minus the steps of item 2, plus one summary step
-     at the end (drift guard);
+     at the end (drift guard). The move of :forky takes the place of the move
+     of latest, after the same checks and only when FORKY_HOLD is not true
+     (ADR-0051);
   5. skip forky-publish when promote is true, and run forky-promote only when
      it is true: main gate, native-build, only contents: read and
      packages: write (no id-token, no attestations), no expression inside a
@@ -162,6 +164,20 @@ OMITTED_STEPS = [
     "Upload snow tag artifact",
 ]
 SUMMARY_STEP = "Record the forky test image"
+# In forky-publish this step takes the place of LATEST_STEP (ADR-0051). Its
+# only condition is the hold, which keeps Actions' default success gate.
+FORKY_STEP = "Promote validated digest to forky"
+FORKY_STEP_CODE = [
+    "        if: vars.FORKY_HOLD != 'true'",
+    "        id: move",
+    "        env:",
+    "          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}",
+    "          DIGEST: ${{ steps.push.outputs.digest }}",
+    "        run: |",
+    '          AUTH_FILE="${DOCKER_CONFIG:-$HOME/.docker}/config.json"',
+    "          ./shared/bootc-secure/ci/promote-forky-image.sh \\",
+    '            "$IMAGE" "$DIGEST" "$AUTH_FILE"',
+]
 # Steps whose text differs from secure-build on purpose: the forky build, the
 # forky tag and 14-digit version, the suite under sudo, and comments that
 # named latest. Every other shared step must be byte-identical to secure-build,
@@ -601,7 +617,9 @@ def check_promote(lines: list[str], publish: list[str] | None) -> list[str]:
     return errors
 
 
-def latest_promotion_errors(images_steps: list[tuple[str, list[str]]]) -> list[str]:
+def latest_promotion_errors(
+    images_steps: list[tuple[str, list[str]]], move: str = LATEST_STEP, where: str = "build-images.yml secure-build"
+) -> list[str]:
     # ADR-0045: only promote after the immutable digest and its attachments
     # have passed every check. Keep Actions' default success() gate: a custom
     # `if` can skip a required check or run the promotion despite a failure.
@@ -616,16 +634,17 @@ def latest_promotion_errors(images_steps: list[tuple[str, list[str]]]) -> list[s
         "Sign SBOM",
         "Attest build provenance",
         "Re-verify key signature after attestation",
-        LATEST_STEP,
+        move,
     ]
     if [name for name, _ in images_steps if name in required] != required:
-        return ["build-images.yml secure-build must run push, signing, validation and attestation before promoting latest, in order"]
+        return [f"{where} must run push, signing, validation and attestation before {move!r}, in order"]
     names = [name for name, _ in images_steps]
     return [
-        f"build-images.yml {name!r} must use the default success gate, found {line.strip()!r}"
-        for name, step in images_steps[names.index(required[0]) : names.index(LATEST_STEP) + 1]
+        f"{where} {name!r} must use the default success gate, found {line.strip()!r}"
+        for name, step in images_steps[names.index(required[0]) : names.index(move) + 1]
         for line in step
         if re.match(r"^        ['\"]?(?:if|continue-on-error)['\"]?\s*:", line)
+        and not (move == FORKY_STEP == name and line == FORKY_STEP_CODE[0])
     ]
 
 
@@ -745,14 +764,25 @@ def check(forky_text: str, images_text: str) -> list[str]:
         return errors
     images_steps = steps(images_job)
     errors += latest_promotion_errors(images_steps)
+    # ADR-0051: the same checks, in the same order, gate the move of :forky.
+    errors += latest_promotion_errors(forky_steps, FORKY_STEP, JOB)
+    if (found := [line for line in code(by_name.get(FORKY_STEP, [])) if line.strip()][1:]) != FORKY_STEP_CODE:
+        errors.append(f"{FORKY_STEP!r} must be exactly:\n  expected {FORKY_STEP_CODE}\n  actual   {found}")
+    movers = [name for name, step in forky_steps if any("promote-forky-image.sh" in line for line in code(step))]
+    if movers != [FORKY_STEP]:
+        errors.append(f"only {FORKY_STEP!r} may move :forky in {JOB}; found {movers}")
     for omitted in OMITTED_STEPS:
         if omitted not in dict(images_steps):
             errors.append(f"build-images.yml secure-build no longer has the omitted step {omitted!r}; update this test")
-    expected = [name for name, _ in images_steps if name not in OMITTED_STEPS] + [SUMMARY_STEP]
+    expected = [
+        FORKY_STEP if name == LATEST_STEP else name
+        for name, _ in images_steps
+        if name == LATEST_STEP or name not in OMITTED_STEPS
+    ] + [SUMMARY_STEP]
     actual = [name for name, _ in forky_steps]
     if actual != expected:
         errors.append(
-            "step names differ from build-images.yml secure-build minus the omitted steps, plus the summary step:\n"
+            "step names differ from build-images.yml secure-build with the move of :forky for latest, minus the omitted steps, plus the summary step:\n"
             f"  expected {expected}\n  actual   {actual}"
         )
     images_by_name = dict(images_steps)
@@ -913,6 +943,21 @@ def self_test(forky_text: str, images_text: str) -> int:
         "push of version": sub(f'push-immutable-image.sh "$IMAGE" "{TAG}"', f'push-immutable-image.sh "$IMAGE" "{VERSION}"'),
         "verify of version": sub(f"          VERSION_TAG: {TAG}", f"          VERSION_TAG: {VERSION}"),
         "summary step removed": sub(f"      - name: {SUMMARY_STEP}\n", "      - name: Something else\n"),
+        # ADR-0051: the move of :forky.
+        "no automatic move": sub(f"      - name: {FORKY_STEP}\n", "      - name: Something else\n"),
+        "move before the last check": lambda t: _swap_steps(
+            t, "Re-verify key signature after attestation", FORKY_STEP
+        ),
+        "move despite a failed check": sub("if: vars.FORKY_HOLD != 'true'", "if: always() && vars.FORKY_HOLD != 'true'"),
+        "move without a hold": sub("        if: vars.FORKY_HOLD != 'true'\n", ""),
+        "move of another digest": sub(
+            "        id: move\n        env:\n          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}\n          DIGEST: ${{ steps.push.outputs.digest }}",
+            "        id: move\n        env:\n          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}\n          DIGEST: ${{ steps.version.outputs.tag }}",
+        ),
+        "a failed check that does not stop the job": sub(
+            "      - name: Re-verify key signature after attestation\n",
+            "      - name: Re-verify key signature after attestation\n        continue-on-error: true\n",
+        ),
         # ADR-0041, ADR-0050: 1 concurrency group per product and per mode.
         "1 concurrency group for the workflow": sub(
             "permissions: {}\n\nenv:", "permissions: {}\n\nconcurrency: forky\n\nenv:"

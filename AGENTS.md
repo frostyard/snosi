@@ -398,18 +398,20 @@ most 20 reportable problems and 1 weekly count, never a `crash` report, and
 (`needs: build`, so never beside the trixie publish) publishes the forky
 `_14_` sysexts to the same `ext/<name>/` and its manifests to
 `manifests/forky/`. `build-images.yml` publishes
-signed OCI images by immutable digest before promoting `latest`. `forky-publish.yml`
-(main only) publishes signed forky test images of Floe, Snow, Snowfield and
-Sundog: all 4 on each main change that `build-images.yml` builds and once a
-day, separate from trixie, and 1 product per dispatch (the required `profile`
-choice input) (ADR-0050). They go under immutable `forky-<ts>` tags, never `latest`;
-`SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky contract (ADR-0038,
-ADR-0039). With `promote=true` it builds nothing and moves only `:forky` to
-a `source_tag` digest after its signature and version checks; a lab N+1 PASS
-on that digest comes first, and a rollback is a re-point, never a GHCR
-delete (ADR-0040). Its job concurrency groups are per product and
-mode (ADR-0041), and a started build always finishes. `nightly-compliance.yml`
-fails after 3 days without a passed automatic run. The `notesd` sysext pins an attested `.deb` file;
+signed OCI images by immutable digest before promoting `latest`.
+`forky-publish.yml` (main only) publishes signed forky test images of Floe,
+Snow, Snowfield and Sundog: all 4 on each main change that `build-images.yml`
+builds and once a day, separate from trixie, and 1 product per dispatch (the
+required `profile` choice input) (ADR-0050). They go under immutable
+`forky-<ts>` tags, never `latest`, and `:forky` moves to each one that passed
+trixie's checks (ADR-0051); `SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky
+contract (ADR-0038, ADR-0039). With `promote=true` it builds nothing and moves
+only `:forky` back to a `source_tag` digest after its signature and version
+checks: set the repository variable `FORKY_HOLD=true` first, or the next run
+moves it forward, and never delete in GHCR (ADR-0040, ADR-0051). Its job
+concurrency groups are per product and mode (ADR-0041), and a started build
+always finishes. `nightly-compliance.yml` fails when `:forky` is older than 3
+days. The `notesd` sysext pins an attested `.deb` file;
 `shared/download/verify-attestations.sh` checks its GitHub build-provenance
 attestation at pin time and in both suite jobs of `build.yml`
 ([ADR-0024](docs/adr/0024-verify-attestations-of-first-party-sysext-debs.md)).

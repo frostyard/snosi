@@ -372,7 +372,10 @@ that ignores nothing `build-images.yml` builds on, main only in `native-build`, 
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
-`build-images.yml` `secure-build` minus the omitted steps; a shared step outside
+`build-images.yml` `secure-build` minus the omitted steps, with the move of
+`:forky` in the place of the move of `latest`, held to its exact text and to
+the default success gate of every check before it
+([ADR-0051](../adr/0051-move-the-forky-tag-automatically.md)); a shared step outside
 the test's short list of forky-specific steps must be byte-identical. For
 [ADR-0040](../adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)
 it also checks the boolean `promote` input (default false) and the

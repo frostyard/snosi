@@ -121,24 +121,36 @@ once a day, and 1 product on a manual dispatch
 ([ADR-0038](adr/0038-publish-signed-forky-test-images.md),
 [ADR-0039](adr/0039-publish-forky-test-images-of-every-product.md),
 [ADR-0050](adr/0050-publish-forky-images-automatically.md)). A failed forky
-run does not touch trixie. When no automatic run has passed for 3 days,
+run does not touch trixie. When `:forky` of a product is older than 3 days,
 `forky-freshness` in `nightly-compliance.yml` fails: open the latest
-`forky-publish.yml` runs to see which product stopped and at which step. It runs
+`forky-publish.yml` runs to see at which step that product stopped, and look
+for a forgotten `FORKY_HOLD` variable. It runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the
 forky contract
 (`shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json`), and
-pushes only an immutable `forky-<version>` tag. It never moves `latest`, and
-`promote-published-image.sh` refuses a forky promotion. A `forky-<version>` tag
-is a test artifact with no support claim and no update stream; its assembly
-label equals `assembly.compatibility` in the forky contract, not the trixie one.
-A dispatch with `promote=true` moves the moving `:forky` tag to an existing
-`forky-<version>` digest after it verifies the signature and the version of
-that digest; it builds nothing and writes no other tag
-([ADR-0040](adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)).
-`:forky` is a test stream with no support claim. Before a promotion, the
-dispatcher must have a passing lab bootc lifecycle run with that digest as
-N+1; a rollback is a re-point to a known-good `forky-<version>` tag, never a
-delete in the GHCR UI.
+pushes an immutable `forky-<version>` tag. After the same checks that move
+`latest` on trixie, it moves `:forky` of that product to the new digest
+([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). It never moves
+`latest`, and `promote-published-image.sh` refuses a forky promotion. Its
+assembly label equals `assembly.compatibility` in the forky contract, not the
+trixie one. `:forky` is a preview stream with no support claim, and a
+`forky-<version>` tag never updates.
+
+To move `:forky` back to an earlier image:
+
+1. Set the repository variable `FORKY_HOLD` to `true`, so that publish runs no
+   longer move `:forky`.
+2. Wait for the `forky-publish.yml` runs that have started, or cancel them.
+   They read the variable when their job starts.
+3. Dispatch `forky-publish.yml` from main with `promote=true` and the
+   known-good `forky-<version>` tag as `source_tag`, once for each affected
+   product. It verifies the signature and the version of that digest, builds
+   nothing and writes no other tag
+   ([ADR-0040](adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)).
+4. After the fix is on main, delete the variable.
+
+Never delete the tag or a package version in the GHCR UI. A machine that
+already booted the bad image goes back with `sudo bootc rollback`.
 
 GitHub's `native-build` environment must be restricted to protected/default
 branches and have no required reviewer. Root Skopeo receives the Docker login auth file explicitly through --src-authfile.

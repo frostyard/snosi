@@ -44,28 +44,34 @@ jobs:
         run: python3 ./test/workflow-pins-test.py
 
   forky-freshness:
-    # Fails when no automatic forky publish run has passed for all 4 products
-    # in the last 3 days (ADR-0050). A dispatch of 1 product does not count.
-    name: Forky images published in the last 3 days
+    # Fails when :forky of a product names an image older than 3 days
+    # (ADR-0051): its builds fail, or FORKY_HOLD is still set. Reads the
+    # public registry without a login.
+    name: The forky tag moved in the last 3 days
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      actions: read
+    permissions: {}
     steps:
-      - name: Require a recent automatic forky publish run
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Check the age of each forky image
         run: |
           set -euo pipefail
-          since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/forky-publish.yml/runs" \
-            -f branch=main -f status=success -f created=">=$since" -F per_page=100 \
-            --jq '[.workflow_runs[] | select(.event != "workflow_dispatch")] | length')
-          echo "Passed automatic forky publish runs since $since: $runs"
-          if [[ $runs -eq 0 ]]; then
-            echo "::error::no automatic forky publish run passed for all 4 products since $since: see the forky-publish.yml runs" >&2
-            exit 1
-          fi
+          oldest=$(date -u -d '3 days ago' +%Y%m%d%H%M%S)
+          rc=0
+          for product in floe snow snowfield sundog; do
+            image="ghcr.io/$GITHUB_REPOSITORY_OWNER/$product:forky"
+            version=$(skopeo inspect --retry-times 3 --no-tags \
+              --format '{{ index .Labels "org.opencontainers.image.version" }}' "docker://$image") || version=
+            if [[ ! $version =~ ^[0-9]{14}$ ]]; then
+              echo "::error::cannot read the version of $image: '$version'" >&2
+              rc=1
+            elif [[ $version < $oldest ]]; then
+              echo "::error::$image has not moved for 3 days (version $version): see the forky-publish.yml runs and the FORKY_HOLD variable" >&2
+              rc=1
+            else
+              echo "$image: $version"
+            fi
+          done
+          exit "$rc"
 
   action-pin-tags:
     name: Online action pin tag check

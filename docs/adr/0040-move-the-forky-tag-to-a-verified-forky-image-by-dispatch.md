@@ -1,6 +1,6 @@
 # 0040 — Move the :forky tag to a verified forky image by dispatch
 
-- **Status:** Accepted; amended by [ADR-0041](0041-queue-forky-publish-dispatches-per-product-and-mode.md) (the concurrency group)
+- **Status:** Accepted; amended by [ADR-0041](0041-queue-forky-publish-dispatches-per-product-and-mode.md) (the concurrency group) and by [ADR-0051](0051-move-the-forky-tag-automatically.md) (a publish run moves `:forky`; the dispatch is the way back, and the lab proof before each move is no longer required)
 - **Date:** 2026-11-14
 
 ## Context
