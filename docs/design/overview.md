@@ -58,6 +58,9 @@ bus (at-spi2-core), Orca and speech-dispatcher, since Recommends are disabled.
 Validate activation and a consumer with `python3 test/live/snow-accessibility.py`
 in each fresh session, then exercise Orca with the screen-reader switch.
 
+Snow and Snowfield mount a separate writable tmpfs at `/media` for Trixie
+UDisks, so Files sees each drive once; Forky UDisks uses `/run/media` instead.
+
 Sundog explicitly selects Plasma's executable helpers, settings and editors,
 System Monitor, Hunspell English spelling, Dolphin preview plugins, wallet
 management, GTK appearance/Preview integration, Thunderbolt controls, Info
