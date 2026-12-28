@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const src = fileURLToPath(new URL("../", import.meta.url));
+const logoSchema = "org.gnome.shell.extensions.logo-menu.gschema.xml";
+
+for (const [key, archiveName, uuid] of [
+  ["hotedge", "hotedge", "hotedge@jonathan.jdoda.ca"],
+  ["logomenu", "Logomenu", "logomenu@aryan_k"],
+]) {
+  test(`Snow installs ${key} without its .github tree`, (t) => {
+    const tmp = mkdtempSync(join(tmpdir(), "snow-extension-test-"));
+    t.after(() => rmSync(tmp, { recursive: true, force: true }));
+    const archiveRoot = `${archiveName}-fixture`;
+    const fixture = join(tmp, archiveRoot);
+    mkdirSync(join(fixture, ".github/workflows"), { recursive: true });
+    writeFileSync(join(fixture, ".github/workflows/ci.yml"), "# build only\n");
+    writeFileSync(join(fixture, "extension.js"), "// runtime code\n");
+    if (key === "logomenu") {
+      mkdirSync(join(fixture, "schemas"));
+      writeFileSync(join(fixture, "schemas", logoSchema), "<schemalist/>\n");
+    }
+    const archive = join(tmp, "fixture.tar.gz");
+    execFileSync("tar", ["-czf", archive, "-C", tmp, archiveRoot]);
+    const checksums = join(tmp, "checksums.json");
+    writeFileSync(checksums, JSON.stringify({
+      [key]: {
+        url: pathToFileURL(archive).href,
+        sha256: createHash("sha256").update(readFileSync(archive)).digest("hex"),
+      },
+    }));
+
+    const dest = join(tmp, "dest");
+    execFileSync("bash", [join(src, `shared/snow/scripts/build/${key}.chroot`)], {
+      env: { ...process.env, SRCDIR: src, DESTDIR: dest, CHECKSUMS_FILE: checksums },
+    });
+    const installed = join(dest, "usr/share/gnome-shell/extensions", uuid);
+    assert.equal(readFileSync(join(installed, "extension.js"), "utf8"), "// runtime code\n");
+    assert.ok(!existsSync(join(installed, ".github")), `${uuid} ships .github`);
+    if (key === "logomenu") {
+      assert.equal(readFileSync(join(dest, "usr/share/glib-2.0/schemas", logoSchema), "utf8"),
+        "<schemalist/>\n");
+    }
+  });
+}

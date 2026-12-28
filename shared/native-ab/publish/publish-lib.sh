@@ -1,32 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
 #
-# Shared helpers for the Phase 7 publication/signing pipeline scripts
-# (publish-candidate.sh, verify-remote.sh, promote.sh, withdraw.sh). Sourced,
-# never executed directly.
+# Shared helpers for installer ISO publication. Source this library; do not
+# execute it directly.
 #
-# DEST addressing (docs/native-ab-contracts.md §5, plan "R2 Publication
-# Contract"): every pipeline script takes a DEST argument identifying the
-# publication origin's root (i.e. what R2 bucket root/custom domain root
-# would be), in one of two forms, detected by literal pattern -- no probing,
-# no guessing:
-#
-#   /absolute/or/relative/path        -- a local directory, used for the
-#                                         rehearsal origin. Created if
-#                                         missing. All writes are atomic
-#                                         (temp file + rename) exactly like
-#                                         prepare-native-publication.sh.
-#   rclone:<remote>:<bucket>[/prefix] -- a real remote. Everything after the
-#                                         literal "rclone:" prefix is passed
-#                                         to rclone verbatim as its own
-#                                         "<remote>:<path>" destination
-#                                         argument. Never invoked for local
-#                                         rehearsal DESTs.
-#
-# Every script appends the frozen path
-# "os/native/v1/<product>/x86-64/" (docs/native-ab-contracts.md §5) itself,
-# so DEST is always the bucket/origin root, matching the real
-# repository.frostyard.org layout 1:1.
+# DEST is the publication origin root. A local path is used for rehearsal
+# (created if missing); rclone:<remote>:<bucket>[/prefix] selects a remote.
+# Only the literal rclone: prefix selects the remote backend.
+# prepare-iso-publication.sh records the path below DEST (isos/native/v1).
 #
 # Local-rehearsal Cache-Control intent: a plain `python3 -m http.server`
 # origin cannot be told to emit custom response headers, so local writes
@@ -37,9 +18,8 @@
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
-# Atomic local-write bookkeeping (same pattern as prepare-native-
-# publication.sh: temp file next to the destination, renamed into place only
-# once fully written; anything still pending on exit is removed).
+# Atomic local writes: write a temp file next to the destination and rename it
+# into place only once fully written. Remove pending temp files on exit.
 # ---------------------------------------------------------------------------
 
 declare -a _PUBLISH_LIB_PENDING_TMPFILES=()
@@ -66,9 +46,8 @@ register_cleanup() { # cmd
 }
 
 # new_tmpfile dst -- creates+registers a temp file next to dst, result in
-# $NEW_TMPFILE. Not invoked via command substitution: see
-# prepare-native-publication.sh's identical note (a subshell would swallow
-# the array append).
+# $NEW_TMPFILE. Do not invoke via command substitution: the subshell would
+# swallow the array append.
 new_tmpfile() { # dst
     local dst="$1"
     mkdir -p "$(dirname "$dst")"
@@ -106,22 +85,15 @@ dest_parse() { # dest
     fi
 }
 
-# product_path product -- the frozen "os/native/v1/<product>/x86-64"
-# sub-path (docs/native-ab-contracts.md §5), relative to DEST root.
-product_path() { # product
-    echo "os/native/v1/$1/x86-64"
-}
-
-# candidate_subpath version -- relative to the product path, where
+# candidate_subpath version -- relative to the ISO publication path, where
 # publish-candidate.sh stages objects (this repo's own convention; not part
 # of the frozen public names, never a final name).
 candidate_subpath() { # version
     echo ".candidate/$1"
 }
 
-# history_subpath version -- relative to the product path, where promote.sh
-# archives an outgoing signed index pair before overwriting it, and where
-# withdraw.sh restores one from.
+# history_subpath version -- where promote.sh archives the outgoing signed
+# index pair, relative to the ISO publication path.
 history_subpath() { # version
     echo ".history/$1"
 }
@@ -193,8 +165,7 @@ dest_copy_object() { # src-relpath dst-relpath [cache-control]
 }
 
 # dest_read_object relpath outfile -- fetch DEST/relpath's bytes into
-# outfile, without going through HTTP (used by withdraw.sh to gpgv-verify an
-# archived pair directly against the storage backend, not the public edge).
+# outfile, directly from the storage backend without going through HTTP.
 # Fails (and leaves no outfile) when the object is missing, on every
 # backend: `rclone cat`/`copyto` of a nonexistent object exit 0 on bucket
 # backends (see dest_object_exists below), so success is judged by the
@@ -417,16 +388,11 @@ local_range_sha256() { # file start end
 # by the sourcing script (not read within this library itself, hence the
 # disable directive immediately below).
 #
-# PUB_DEST_PATH is the DEST-relative directory this publication run belongs
-# under (e.g. "os/native/v1/floe/x86-64" or "isos/native/v1", docs/native-ab-
-# contracts.md §5) -- both prepare-native-publication.sh (OS artifacts) and
-# prepare-iso-publication.sh (installer ISO) write it explicitly, so
-# publish-candidate.sh/promote.sh never have to special-case which kind of
-# artifact they are handling: they just publish under PUB_DEST_PATH.
+# PUB_DEST_PATH is the path below DEST, set by prepare-iso-publication.sh.
 # shellcheck disable=SC2034
 read_publication_info() { # prepared-dir
     local info="$1/publication-info.json"
-    [[ -f "$info" ]] || { echo "Error: publication-info.json not found in $1 (run prepare-native-publication.sh or prepare-iso-publication.sh first)" >&2; exit 1; }
+    [[ -f "$info" ]] || { echo "Error: publication-info.json not found in $1 (run prepare-iso-publication.sh first)" >&2; exit 1; }
     PUB_PRODUCT="$(jq -er '.product' "$info")"
     PUB_CHANNEL="$(jq -er '.channel' "$info")"
     PUB_VERSION="$(jq -er '.version' "$info")"
@@ -434,8 +400,7 @@ read_publication_info() { # prepared-dir
 }
 
 # candidate_object_names prepared-dir -- one filename per line, read from
-# prepared-dir/SHA256SUMS (the exact set of immutable versioned objects a
-# publication run produced -- root/verity/disk/efi/manifest/sbom).
+# prepared-dir/SHA256SUMS (the versioned ISO payload).
 candidate_object_names() { # prepared-dir
     local sums="$1/SHA256SUMS"
     [[ -f "$sums" ]] || { echo "Error: SHA256SUMS not found in $1" >&2; exit 1; }

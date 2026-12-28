@@ -28,7 +28,7 @@
 #
 # Usage: verify-remote.sh <prepared-dir> <base-url>
 #
-#   prepared-dir  same prepare-native-publication.sh output dir passed to
+#   prepared-dir  output of prepare-iso-publication.sh, also passed to
 #                 publish-candidate.sh (source of expected names/sizes/
 #                 hashes and of product/version). The full blobs are OPTIONAL:
 #                 when an object listed in SHA256SUMS is not present locally
@@ -39,11 +39,8 @@
 #                 downloaded copy becomes the byte-level reference for the
 #                 size and range checks. Every check stays fail-closed; only
 #                 the source of the reference bytes changes.
-#   base-url      HTTP(S) URL of the product's "os/native/v1/<product>/
-#                 x86-64" directory (e.g. the local rehearsal origin, or
-#                 https://repository.frostyard.org/os/native/v1/floe/x86-64
-#                 in production) -- NOT the bucket root. The candidate
-#                 sub-path is appended automatically.
+#   base-url      HTTP(S) URL of the isos/native/v1 directory, not the origin
+#                 root. The candidate sub-path is appended automatically.
 set -euo pipefail
 
 usage() {

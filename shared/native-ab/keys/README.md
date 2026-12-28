@@ -1,61 +1,33 @@
-# Native A/B update signing pubring
+# Public keys for the Firn ISO and secure bootc images
 
-`import-pubring.gpg` is the binary (`gpg --export`) OpenPGP public keyring that
-every native A/B image ships at `/usr/lib/systemd/import-pubring.gpg`, so
-systemd-sysupdate can verify the detached `SHA256SUMS.gpg` on each downloaded
-index. It carries the **production** update-signing public key and satisfies
-`check-native-publication-guard.sh` / `docs/native-ab-contracts.md` §7/§15.
+This directory keeps its historical name. Native A/B images and
+`snosi-install` were retired in [ADR-0018](../../../docs/adr/0018-remove-native-ab-and-nbc-lanes.md).
 
-- **uid:** `snosi native OS updates <os-updates@frostyard.org>`
-- **Fingerprint:** `F37282A35CB6BDFEBFC8FE775A2EAC5C8216FD68`
-- **Generated:** 2026-07 (production key ceremony,
-  `docs/native-ab-publication.md` §"Production key ceremony").
-- **Private half:** offline only. It lives in the offline key-ceremony
-  environment and, for CI, in the `native-promotion` GitHub environment as
-  `NATIVE_UPDATE_SIGNING_KEY`. It is **never** committed, never an Actions
-  artifact, and never placed in `.snosi-private/`; it is consumed only by
-  `promote.sh --signing-key` inside the protected promotion environment.
-- **Ships at:** `/usr/lib/systemd/import-pubring.gpg` on every native A/B
-  image via a `file:target` `ExtraTrees=` pair in the generic
-  `shared/outformat/ab-root/mkosi.conf` fragment (consumed by all native
-  profiles, including the never-published `floe-ab-raw` dev fixture).
-- **QEMU tests never need the private half:** every harness generates its
-  own ephemeral signing key. The `floe-ab-raw`-based harnesses
-  (`test/native-ab-update-test.sh` etc.) inject the ephemeral public ring
-  at `/etc/systemd/import-pubring.gpg` (systemd's documented user
-  override); `test/native-ab-secure-boot-test.sh` instead bakes its
-  ephemeral ring OVER this committed file's in-image copies at both
-  `/usr/lib/systemd` names via mkosi CLI `--extra-tree` flags — the
-  committed file itself is never modified — so its update hop verifies
-  through systemd 261's real vendor path
-  (`/usr/lib/systemd/import-pubring.pgp`) with no `/etc` override at all.
+## ISO index key
 
-**Rotation** follows `docs/native-ab-contracts.md` §7 / the runbook's overlap
-window: export both the outgoing and incoming public keys into this same
-keyring (`gpg --export old new > import-pubring.gpg`) and rebuild every native
-profile, keeping both until every supported client has booted an image carrying
-the new pubring AND fetched at least one index signed by the new key; only then
-drop the old key.
+`import-pubring.gpg` contains the public OpenPGP key for verifying the
+detached signature on the Firn ISO index at `isos/native/v1/`. Its fingerprint
+is `F37282A35CB6BDFEBFC8FE775A2EAC5C8216FD68`. The promotion scripts, ISO
+download instructions and lab checks use this keyring. The ISO also carries
+a copy at `/usr/lib/snosi/os-update-pubring.gpg`. It is separate from the
+[systemd sysext trust store](../../sysext/keys/README.md) on bootc hosts.
 
-## MOK certificate
+The private key stays offline except for use by the protected
+`native-promotion` job as `NATIVE_UPDATE_SIGNING_KEY`. Do not commit it or
+upload it as an artifact. Plan any rotation around ISO index verifiers:
+distribute a keyring with both public keys to those verifiers before signing
+with the incoming key, and check the served signed index before retiring the
+outgoing key. Do not rebuild native A/B profiles.
 
-`mok-2026.crt` is a plain copy of the repository root's gitignored `mkosi.crt`
-(the Secure Boot/MOK **public certificate** -- `openssl x509`, DER/PEM, no
-private key material; the matching private key, `mkosi.key`, stays gitignored
-and never enters this directory). Committing the certificate is safe by design:
-a certificate is exactly the thing you hand out for verification, the same
-reasoning that already applies to `import-pubring.gpg` above.
+## Secure Boot and TPM identities
 
-- **Subject:** `CN=snosi Secure Boot 2026, O=frostyard` (valid to 2036).
-- **Ships at:** the version-neutral path `/usr/lib/snosi/mok.crt` on the
-  network-installer ISO (`shared/native-installer/mkosi.conf` `ExtraTrees=`).
-  The in-image path is deliberately version-neutral so a key rotation only
-  changes the committed source filename and the one `ExtraTrees=` line, not
-  `snosi-install`'s default or the ISO test.
-- **Used by:** `snosi-install`'s MOK enrollment step (plan step 16-17) and
-  `--restage-mok` recovery mode, both overridable with `--mok-cert <path>`
-  for testing against a different signing key.
-- **Private key custody:** the MOK private key (`mkosi.key`) signs
-  systemd-boot, UKIs, and any Snosi-signed modules; it never leaves the
-  protected signer. MOK rotation is a fleet-wide re-enrollment event -- see
-  `docs/native-ab-contracts.md` §7 "MOK Rotation".
+`mok-2026.crt` is the public Secure Boot certificate for the Snosi MOK
+(`CN=snosi Secure Boot 2026, O=frostyard`). Secure bootc images and the Firn
+ISO carry it at `/usr/lib/snosi/mok.crt`; Firn reads the certificate from
+the verified target image to set up enrollment. A MOK change affects
+enrollment on installed hosts and is not an ISO-index key change.
+
+`pcr-signing-2026.pub` is the public PCR signing key installed in secure
+bootc images as `/usr/lib/snosi/pcr-signing.pub`. The corresponding private
+keys belong only in the protected signer; never commit them.
+See [Secure Boot operations](../../../docs/bootc-secure-operations.md).

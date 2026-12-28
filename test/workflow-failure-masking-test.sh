@@ -5,7 +5,6 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VALIDATE="$ROOT_DIR/.github/workflows/validate.yml"
 BUILD_IMAGES="$ROOT_DIR/.github/workflows/build-images.yml"
-BUILD_MECHANICS="$ROOT_DIR/.github/workflows/build-mechanics.yml"
 CHECK_DEPS="$ROOT_DIR/.github/workflows/check-dependencies.yml"
 
 PASS=0
@@ -223,17 +222,14 @@ else
     fail 'lint still finds an extensionless script after a dangling symlink'
 fi
 
-{
-    extract_flatpak_bodies "$BUILD_IMAGES"
-    extract_flatpak_bodies "$BUILD_MECHANICS"
-} >"$work/flatpak-bodies.raw"
+extract_flatpak_bodies "$BUILD_IMAGES" >"$work/flatpak-bodies.raw"
 
 flatpak_count=$(grep -c '^---FLATPAK-BODY---$' "$work/flatpak-bodies.raw")
 case_done
-if [[ $flatpak_count -eq 4 ]]; then
-    pass 'four Flatpak label run bodies are found'
+if [[ $flatpak_count -eq 3 ]]; then
+    pass 'three Flatpak label run bodies are found'
 else
-    fail 'four Flatpak label run bodies are found'
+    fail 'three Flatpak label run bodies are found'
 fi
 
 mkdir -p "$work/flatpak-stub"

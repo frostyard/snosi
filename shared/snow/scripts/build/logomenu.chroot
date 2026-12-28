@@ -16,7 +16,8 @@ ARCHIVE="$TMP/logomenu.tar.gz"
 rm -rf "$DESTINATION"
 verified_download "logomenu" "$ARCHIVE"
 mkdir -p "$DESTINATION"
-tar -xzf "$ARCHIVE" -C "$DESTINATION" --strip-components=1
+# Keep repository-only GitHub metadata out of the installed extension.
+tar --exclude='*/.github' -xzf "$ARCHIVE" -C "$DESTINATION" --strip-components=1
 # set the permissions: 755 for directories and 644 for files in the logomenu directory
 find "$DESTINATION" -type d -exec chmod 755 {} +
 find "$DESTINATION" -type f -exec chmod 644 {} +

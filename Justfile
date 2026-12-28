@@ -48,7 +48,7 @@ firn-installer-iso: ensure-mkosi _firn-binary _firn-gui-binary
 # ADR-0006 media obligation: seed the core desktop apps + runtime so the
 # install-time offline path is the common path, not the degraded one). This
 # is SLOW and needs network + several GiB of disk: it downloads every app in
-# flatpaks/legacy/firn-core-flatpaks.json plus their GNOME/freedesktop runtimes from
+# flatpaks/snow.json plus their GNOME/freedesktop runtimes from
 # Flathub. Run it BEFORE `just firn-installer-iso` -- that recipe picks the
 # tree up automatically if it exists (output/firn-flatpak-seed) and builds a
 # seeded ISO; skip it and the ISO is built without a seed and firn falls back
@@ -62,9 +62,11 @@ firn-installer-iso: ensure-mkosi _firn-binary _firn-gui-binary
 firn-flatpak-seed:
     #!/usr/bin/env bash
     set -euo pipefail
-    core="{{justfile_directory()}}/flatpaks/legacy/firn-core-flatpaks.json"
     seed="{{justfile_directory()}}/output/firn-flatpak-seed"
-    [[ -f "$core" ]] || { echo "Error: missing $core" >&2; exit 1; }
+    # Validate Snow's list before touching the seed tree or Flathub. Firn
+    # copies the whole seeded installation, so seed Snow's apps only.
+    snow_ids=$("{{justfile_directory()}}/flatpaks/core-flatpaks.py" ids snow | sort -u)
+    mapfile -t ids <<<"$snow_ids"
     command -v flatpak >/dev/null || { echo "Error: flatpak not found on build host" >&2; exit 1; }
     # x86-64 is the only installer arch today (build-iso.sh emits
     # snosi-installer_<version>_x86-64.iso); pin it so a non-x86 build host
@@ -93,12 +95,6 @@ firn-flatpak-seed:
     # for the network-download leg, internal/flatpak/flatpak.go).
     flatpak remote-add --user --if-not-exists \
         flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    # Read the app IDs from Snow's set in the legacy {"core": [...]} shape,
-    # generated from flatpaks/snow.json (flatpaks/core-flatpaks.py). The seed
-    # is Snow's GNOME set only; seeding other products' sets needs Firn to
-    # install only requested apps from the medium (out of scope for firn
-    # ADR-0018). sort -u is defensive; validation rejects duplicates.
-    mapfile -t ids < <(python3 -c 'import json,sys; print("\n".join(e["id"] for e in json.load(open(sys.argv[1]))["core"] if e.get("id")))' "$core" | sort -u)
     echo "Seeding ${#ids[@]} core flatpaks (+ runtimes) for $arch into $seed"
     for id in "${ids[@]}"; do
         echo "--- $id"

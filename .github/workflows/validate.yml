@@ -674,14 +674,12 @@ jobs:
         run: ./test/bootc-update-held-rollback-test.sh
       - name: Validate bootloader reconciliation
         run: ./test/bootc-bootloader-reconcile-test.sh
-      - name: Validate secure installer contract
-        run: ./test/bootc-secure-install-contract-test.sh
+      - name: Validate bootc secure image contract
+        run: ./test/bootc-secure-image-contract-test.sh
       - name: Validate bootc secure operations documentation
         run: ./test/bootc-secure-docs-test.sh
       - name: Validate documented bootc switch commands
         run: python3 ./test/docs-bootc-switch-test.py
-      - name: Validate secure install harness fixtures
-        run: ./test/bootc-secure-install-test.sh --fixtures
       - name: Validate secure update harness fixtures
         run: ./test/bootc-secure-update-test.sh --fixtures
       - name: Validate Secure Boot VM helper fixtures

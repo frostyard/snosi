@@ -1,0 +1,7 @@
+user-db:user
+system-db:local
+system-db:site
+system-db:distro
+# Snow's GTK theme for the light style, set by snow-gtk-style.service. It is
+# last, so every database above wins, and lives only in XDG_RUNTIME_DIR.
+service-db:shm/snow_gtk_style

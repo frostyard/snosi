@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "shared/suite/trixie/snow-tree/usr/libexec/snow-gtk-style",
+  "correction": "A copy of the shipped database list is not what a session reads: its active dconf profile can hold color-scheme elsewhere. Read settings through the session's own profile and do not set DCONF_PROFILE.",
+  "evidence": "Cross-review of 2bfd2d52: a style stored in a database outside the fixed list was missed. The test fails when the program reads with another profile than the session's.",
+  "promoted_to": "test/snow-gtk-theme-test.py"
+}

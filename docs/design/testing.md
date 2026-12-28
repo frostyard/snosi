@@ -174,8 +174,8 @@ every pull, no `--policy` and no `POLICY:-`.
 `test/firn-catalog-test.sh` checks the
 bootc-only four-product catalog. `test/core-flatpaks-test.sh` pins the
 `flatpaks/` core Flatpak sets and their `org.frostyard.core-flatpaks` label:
-file shapes, the product mapping, label encoding, the image check, the
-generated legacy list, that every packaging lane passes and checks the
+file shapes, the product mapping, label encoding, the image check, that
+every packaging lane passes and checks the
 label, and the on-disk copy each product composition installs and checks.
 `test/retirement-plan-test.py` pins ADR-0018's documentation, Snowfield's
 untested/waived status, historical status markers and the no-R2-deletion
@@ -264,6 +264,16 @@ must be one of those tokens; only the alpha may differ. The legacy libadwaita im
 must exist without applying any CSS, and `/etc/skel` must not ship a GTK 4
 user stylesheet. The gschema override must name `Snow` and the dark scheme,
 and its font must have its package in the Snow package list.
+On trixie, `Snow-light` must import GTK's light stylesheet and Snow's GTK 3 one.
+The test runs the `snow-gtk-style` program from start to stop signal against a
+stand-in for GSettings and dconf's service: the theme at the start, after each
+style change or administrator's lock and after the stop. The program must keep
+the session's dconf profile and write only its own database. The test also checks
+the database order of the `user` profile, the unit's ordering, the mode and
+`python3-gi`. Forky must import GTK's own stylesheet and
+ship no part of the service
+([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)). Real
+dconf, systemd and GTK were checked in a VM, not in CI.
 It checks GTK 3 flat-button backdrop transparency. The day/night wallpaper
 must be the current output of
 `artwork/wallpaper/generate_snow_wallpaper.py --check`, paint only tokens
@@ -469,9 +479,9 @@ require additional deployment, rollback, or signing validation.
 publication validates the immutable OCI digest, secure artifact and
 signature before promoting `latest`. The bootc-secure spike QEMU/OVMF/swtpm
 path is feasibility evidence, not Firn installation evidence. The
-`test/bootc-secure-install-test.sh --fixtures`,
-`test/bootc-secure-update-test.sh --fixtures` and rotation fixtures validate
-protocol shapes and failure handling, not installed update or rollback.
+`test/bootc-secure-image-contract-test.sh` checks the shipped JSON.
+Update and rotation fixtures validate [harness protocols](../bootc-secure-operations.md#retained-update-and-rotation-harnesses)
+and failure handling, not installed update or rollback.
 
 Fresh-install evidence exists for **Snow, Floe and Sundog** as VM evidence only.
 Argo workflow `bootc-only-iso-install-54wr4` (frostyard/lab
