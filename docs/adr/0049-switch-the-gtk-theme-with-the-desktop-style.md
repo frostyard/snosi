@@ -52,8 +52,9 @@ high-contrast themes. No service, second theme or extra database ships.
 - GTK 4 applications without libadwaita follow the style, also while open.
   One that asks for the dark theme itself (`gtk-application-prefer-dark-theme`)
   stays dark.
-- If dconf refuses a later write, the value set before stays until the next
-  style change or the logout.
+- If dconf refuses a later write, the value set before stays until a later
+  write succeeds or the session ends. After a refused switch to dark that value
+  is `Snow-light`.
   Libadwaita and GTK 3 applications look as before; GTK 3 stays dark in both.
 - Nothing persistent is written. The setting is gone after a logout, a power
   loss or a rollback, and an older image or forky never reads it. A killed
@@ -71,8 +72,8 @@ high-contrast themes. No service, second theme or extra database ships.
   own `gtk-theme`.
 - When trixie goes, `shared/suite/trixie/snow.conf` and its tree go with it.
 - The bus call is dconf's own protocol, not a public API. Trixie keeps dconf
-  0.40. If the call is refused, the service fails at its start and the theme
-  stays `Snow`.
+  0.40. If dconf does not accept the call at all, the service fails at
+  its start and the theme stays `Snow`.
 
 ## Alternatives considered
 
