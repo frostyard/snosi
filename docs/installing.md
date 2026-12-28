@@ -204,13 +204,46 @@ the screen can then stay blank for a short time. Wait; the boot did not fail.
 If Secure Boot was enabled and MOK enrollment was selected, MokManager displays
 a blue screen during the first boot:
 
-1. Press a key before the countdown expires.
+1. If it shows a countdown, press a key before it expires. If it shows the
+   menu at once, answer it within 5 minutes.
 2. Select **Enroll MOK**.
 3. Select **Continue**, then **Yes**.
 4. Enter the one-time MOK password chosen in Firn.
 
 The machine reboots again and starts Snosi. Missing or rejecting enrollment
-leaves the MOK-signed stage untrusted while Secure Boot is enforced.
+leaves the MOK-signed stage untrusted while Secure Boot is enforced: the
+machine stops at "Verification failed: (0x1A) Security Violation".
+
+### Recover from a missed MOK enrollment
+
+You do not need to install again, and Secure Boot can stay on.
+
+If the installer left the key on the EFI partition, enroll it from there:
+
+1. At "Security Violation", select **OK**, then press a key before the
+   countdown expires.
+2. Select **Enroll key from disk**, then the EFI partition (`EFI-SYSTEM`), then
+   `snosi-secure-boot-key.cer`.
+3. Select **Continue**, then **Yes**, then **Reboot**.
+
+If that file is not there, request the enrollment again from the installer USB
+drive:
+
+1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no
+   password.
+2. Run these commands. `mokutil --import` asks for a new one-time password;
+   `--timeout -1` removes the 10-second countdown from the blue screen; the
+   firmware still restarts the machine after about 5 minutes.
+
+   ```bash
+   openssl x509 -in /usr/lib/snosi/mok.crt -outform DER -out /tmp/snosi.cer
+   mokutil --import /tmp/snosi.cer
+   mokutil --timeout -1
+   poweroff
+   ```
+
+3. Remove the USB drive, start the machine and
+   [complete the enrollment](#complete-mok-enrollment) with the new password.
 
 ## After installation
 
