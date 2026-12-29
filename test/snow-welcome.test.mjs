@@ -64,6 +64,16 @@ test('Snow enables Welcome integration for the two GNOME Shell majors', () => {
     assert.match(postinst, /desktop_defaults=\/usr\/share\/glib-2\.0\/schemas\/zz0-01-snowlinux-desktop\.gschema\.override/);
 });
 
+test('first-login surfaces say Snow Manager without changing the launcher identity', () => {
+    const metadata = JSON.parse(readFileSync(new URL('metadata.json', extension), 'utf8'));
+    assert.match(metadata.description, /\bSnow Manager\b/);
+    assert.doesNotMatch(metadata.description, /\bChairLift\b/i);
+    const entry = readFileSync(new URL(`../../etc/xdg/autostart/${appID}.desktop`, dir), 'utf8');
+    assert.match(entry, /^Name=Snow Manager First Run$/m);
+    assert.match(entry, /^Exec=\/usr\/bin\/chairlift-first-run$/m);
+    assert.match(entry, /^Icon=org\.frostyard\.ChairLift$/m);
+});
+
 test('an early Welcome with an unmapped actor is presented after startup', () => {
     const s = shell(true);
     const welcome = {...actor(appID), mapped: false};

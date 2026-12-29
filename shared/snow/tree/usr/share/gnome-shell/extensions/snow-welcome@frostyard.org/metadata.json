@@ -1,6 +1,6 @@
 {
   "uuid": "snow-welcome@frostyard.org",
   "name": "Snow Welcome",
-  "description": "Show the ChairLift welcome window on the desktop instead of in the overview.",
+  "description": "Show the Snow Manager welcome window on the desktop instead of in the overview.",
   "shell-version": ["48", "51"]
 }
