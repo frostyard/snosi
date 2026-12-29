@@ -548,7 +548,10 @@ cp)
     fi
     dest=$3
     mkdir -p "$dest"
-    printf 'Listing... Done\nbash/now 5.2.37-2 amd64 [installed,local]\n' >"$dest/snow.packages.txt"
+    cp "$PACKAGE_FIXTURES/staged.packages.txt" "$dest/snow.packages.txt"
+    if [[ ${WITH_NOTES:-} == 1 ]]; then
+        cp "$PACKAGE_FIXTURES/staged.whats-new.json" "$dest/snow.whats-new.json"
+    fi
     ;;
 *) exit 1 ;;
 esac
@@ -584,6 +587,7 @@ run_stager() { # work before locked unlocked [env...]
         BOOTC_STATUS_BEFORE="$before" BOOTC_STATUS_LOCKED="$locked" \
         BOOTC_STATUS_UNLOCKED="$unlocked" FIXTURE_STATE="$work/state" \
         PULLED_MANIFEST="$manifest" PULLED_CONFIG_ID="$config_id" \
+        PACKAGE_FIXTURES="$PROJECT_ROOT/test/fixtures/pkg-diff" \
         SNOSI_STAGED_PACKAGES_LIB="$PROJECT_ROOT/mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh" \
         SNOSI_RUN_DIR="$work/run" \
         bash -c 'export STAGER_PID=$$; exec "$@"' bash "$UPDATER" >"$work/output" 2>&1
@@ -701,6 +705,66 @@ run_updater_digest_fixture "updater recognizes the pulled manifest as already st
     "$old" "$manifest" "$manifest" staged '' nothing-new
 run_updater_digest_fixture "updater reports having downloaded and unlocked a new deployment separately" \
     "$old" '' "$manifest" staged upgrade new unlocked
+
+run_stager_notes_fixture() { # notes|capture-fails|publish-fails|absent|already-staged
+    local mode=$1 work before locked unlocked saved_umask sidecar expected_results=(new unlocked)
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" '' containers-storage false)
+    locked=$(staged_status "$old" "$manifest" containers-storage true)
+    unlocked=$(staged_status "$old" "$manifest" containers-storage false)
+    local with_notes=1
+    case $mode in
+        absent) with_notes=0 ;;
+        already-staged) before=$unlocked; expected_results=(nothing-new) ;;
+        capture-fails)
+            cat >"$work/bin/mv" <<'EOF'
+#!/bin/bash
+if [[ "${*: -2:1}" == */snow.whats-new.json ]]; then exit 1; fi
+exec /usr/bin/mv "$@"
+EOF
+            chmod +x "$work/bin/mv"
+            ;;
+        publish-fails)
+            cat >"$work/bin/install" <<'EOF'
+#!/bin/bash
+if [[ ${*: -1} == */.whats-new.json ]]; then
+    printf 'partial' >"${*: -1}"
+    exit 1
+fi
+exec /usr/bin/install "$@"
+EOF
+            chmod +x "$work/bin/install"
+            ;;
+    esac
+    saved_umask=$(umask)
+    umask 077
+    run_stager "$work" "$before" "$locked" "$unlocked" WITH_NOTES="$with_notes"
+    umask "$saved_umask"
+    sidecar="$work/run/staged-packages"
+    if [[ $CASE_RC != 0 ]] || ! has_result "$work/output" "${expected_results[@]}" ||
+        ! grep -Fxq "digest=$manifest" "$sidecar/identity" ||
+        ! cmp -s "$PROJECT_ROOT/test/fixtures/pkg-diff/staged.packages.txt" "$sidecar/packages.txt" ||
+        [[ $(stat -Lc '%a' "$work/run" "$sidecar" "$sidecar/identity" "$sidecar/packages.txt" 2>/dev/null) != $'755\n755\n644\n644' ]]; then
+        fail "$mode: update and readable package sidecar (output: $(<"$work/output"))"
+        return
+    fi
+    if [[ $mode == notes || $mode == already-staged ]]; then
+        if ! cmp -s "$PROJECT_ROOT/test/fixtures/pkg-diff/staged.whats-new.json" "$sidecar/whats-new.json" ||
+            [[ $(stat -c '%a' "$sidecar/whats-new.json" 2>/dev/null) != 644 ]]; then
+            fail "$mode: sidecar must include readable, exact notes bytes"
+            return
+        fi
+    elif [[ -e $sidecar/whats-new.json || -e $sidecar/.whats-new.json ]]; then
+        fail "$mode: sidecar must not contain missing or partial notes"
+        return
+    fi
+    pass "$mode: staging succeeds and publishes only complete, readable files"
+}
+for notes_mode in notes already-staged absent capture-fails publish-fails; do
+    run_stager_notes_fixture "$notes_mode"
+done
 
 run_stager_no_image_fixture() {
     local work

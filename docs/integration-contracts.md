@@ -138,6 +138,7 @@ write-once package sidecar through
 /run/snosi/staged-packages -> staged-packages.sha256-<64hex>
 /run/snosi/staged-packages.sha256-<64hex>/identity     # digest=sha256:<hex>
 /run/snosi/staged-packages.sha256-<64hex>/packages.txt # staged image bytes
+/run/snosi/staged-packages.sha256-<64hex>/whats-new.json # optional staged notes
 ```
 
 The library still parses `version=<14-digit>` identities as a retained API,
@@ -145,6 +146,42 @@ even though no shipped stager publishes one; do not remove the parser as an
 incidental native-lane cleanup. A mismatched sidecar is treated as missing
 and the CLI warns/skips the diff without masking ordinary update status.
 `test/pkg-diff-test.sh` pins parse, identity and atomic symlink publication.
+
+## Snow What's new files
+
+[ADR-0058](adr/0058-keep-local-package-history-and-staged-notes.md) defines
+this read-only contract for ChairLift on Snow and Snowfield. It needs no
+network access. The root-owned data files are mode `0644`, with the runtime
+sidecar and history directories mode `0755`.
+
+| Data | Path | Format |
+| --- | --- | --- |
+| Running notes | `/usr/share/frostyard/<IMAGE_ID>.whats-new.json` | UTF-8 JSON with `schema_version: 1`, `image_id`, `suite`, `key_packages` (name globs) and `notes`. Each note has `id`, UTC `merged_at`, `suite`, `category` and `text`. See [build and release format](design/ci-cd.md#snow-whats-new). |
+| Running packages | `/usr/share/frostyard/<IMAGE_ID>.packages.txt` | Frozen `apt list --installed` text. Skip the `Listing...` header and blank lines. Take the name before the first `/` (keep architecture qualifiers) and the version from the second whitespace field. |
+| Waiting packages | `packages.txt` in the directory resolved from `/run/snosi/staged-packages` | Exact bytes of the waiting image's package file, same format as the running packages. |
+| Waiting notes | `whats-new.json` in that same resolved directory | Optional, exact bytes of the waiting image's notes JSON. Compare note IDs to the running notes to find notes that come with a restart. |
+| Package history | `/var/lib/snosi-package-history/<seq>.<captured_at>.<IMAGE_ID>.<suite>.<IMAGE_VERSION>.packages.txt` | Exact bytes of the package file as of that boot. `seq` is a ten-digit decimal sequence, `captured_at` is UTC `YYYYMMDDTHHMMSSZ`, and `IMAGE_VERSION` is the 14-digit build version. `IMAGE_ID` is `snow` or `snowfield`; `suite` is `trixie` or `forky`. |
+
+For waiting data, resolve the symlink once and read its `identity` and data
+files from the same backing directory. Only use a single `digest=sha256:<64hex>`
+line that matches the staged image that will apply. Use live bootc status
+when available. When it is root-only, the matching digest in
+`/run/snosi/update-staged` and flags in `/run/snosi/update-check` are the
+stager's last observation, not proof that a manual operation hasn't changed
+bootc state. Skip known locked stages, queued rollbacks without an applicable
+stage, missing or mismatched identities and absent data. Do not show a stale
+sidecar merely because its symlink exists. A stream switch via `snosi-stream`
+can acquire waiting data on a subsequent stager run before reboot, not from
+the switch command itself. The sidecar disappears at reboot.
+
+The boot service publishes each snapshot by atomic rename. Enumerate only
+the named history files and sort by sequence, not by image version or
+capture time; the clock may move backwards and a rollback can boot a lower
+version. Files may disappear during enumeration as the oldest are pruned.
+Use adjacent snapshots for history comparisons and the later capture time
+for the day the machine changed. Use the actual running files for the current
+image even if history has a gap. Missing files, older images and unknown
+JSON schemas all mean data is unavailable, not that there were no changes.
 
 ## Core Flatpak sets
 

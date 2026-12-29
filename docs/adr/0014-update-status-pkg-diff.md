@@ -1,6 +1,6 @@
 # 0014 — `snosi-update-status --pkg-diff` diffs local deployments from packages.txt
 
-- **Status:** Accepted
+- **Status:** Accepted; its consumer, readability and post-reboot history are amended by [ADR-0058](0058-keep-local-package-history-and-staged-notes.md)
 - **Date:** 2026-09-07 (accepted 2026-09-09)
 
 ## Context

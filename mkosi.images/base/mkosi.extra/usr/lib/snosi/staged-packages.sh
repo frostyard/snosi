@@ -13,6 +13,7 @@
 #   $RUN_DIR/staged-packages -> staged-packages.<14-digit>       # native
 #   $RUN_DIR/staged-packages.<id>/identity      # exactly one of digest=/version=
 #   $RUN_DIR/staged-packages.<id>/packages.txt  # exact bytes from the staged image
+#   $RUN_DIR/staged-packages.<id>/whats-new.json # optional Snow notes (ADR-0058)
 #
 # The backing name never contains a colon (bootc uses "sha256-" + 64 hex, not
 # "sha256:"). identity uses the SAME exclusive invariant as update-staged:
@@ -43,15 +44,15 @@ staged_packages_backing_name() { # kind value
     esac
 }
 
-# staged_packages_publish KIND VALUE SRC_PACKAGES_FILE -- publish the sidecar
-# for an identity from an already-captured packages.txt file. Idempotent: an
+# staged_packages_publish KIND VALUE SRC_PACKAGES_FILE [SRC_NOTES_FILE] --
+# publish an identity with its already-captured packages and optional notes. An
 # existing backing directory of the same identity is left untouched; only the
 # symlink is (re-)swapped. Never `rm`s the live symlink or a previous backing
 # directory first, and never `mv -T`s a directory onto the published name (that
 # would fail with "Directory not empty" on every publish after the first).
 # Returns non-zero without mutating the published symlink on any error.
-staged_packages_publish() { # kind value src_packages_file
-    local kind=$1 value=$2 src=$3
+staged_packages_publish() { # kind value src_packages_file [src_notes_file]
+    local kind=$1 value=$2 src=$3 notes=${4:-}
     local run_dir="$SNOSI_STAGED_PACKAGES_RUN_DIR"
     local name backing tmpdir identity_line linktmp
 
@@ -69,7 +70,7 @@ staged_packages_publish() { # kind value src_packages_file
         return 1
     }
 
-    mkdir -p "$run_dir" || return 1
+    mkdir -p "$run_dir" && chmod 0755 "$run_dir" || return 1
     backing="$run_dir/$name"
 
     # Step 1: create the backing directory complete, then rename it into place
@@ -78,11 +79,21 @@ staged_packages_publish() { # kind value src_packages_file
         tmpdir="$(mktemp -d "$run_dir/.staged-packages.XXXXXX")" || return 1
         {
             printf '%s\n' "$identity_line" >"$tmpdir/identity" &&
-                cp -- "$src" "$tmpdir/packages.txt"
+                chmod 0644 "$tmpdir/identity" &&
+                install -m 0644 -- "$src" "$tmpdir/packages.txt" &&
+                chmod 0755 "$tmpdir"
         } || {
             rm -rf "$tmpdir"
             return 1
         }
+        # Do not publish incomplete notes or make them a prerequisite for
+        # publishing the package list. Older images may have no notes at all.
+        if [[ -n $notes && -f $notes && ! -L $notes ]]; then
+            if ! { install -m 0644 -- "$notes" "$tmpdir/.whats-new.json" &&
+                   mv -T -- "$tmpdir/.whats-new.json" "$tmpdir/whats-new.json"; }; then
+                rm -f -- "$tmpdir/.whats-new.json" || true
+            fi
+        fi
         # `mv -T` onto a NEW name; if a racing publisher created it first, keep
         # the winner and discard ours (never overwrite an existing backing dir).
         if ! mv -T "$tmpdir" "$backing" 2>/dev/null; then

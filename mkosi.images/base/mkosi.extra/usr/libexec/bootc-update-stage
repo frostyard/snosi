@@ -82,11 +82,12 @@ STAGED_PACKAGES_LIB="${SNOSI_STAGED_PACKAGES_LIB:-/usr/lib/snosi/staged-packages
 # temp file and print its path. MUST run before `bootc switch`/`upgrade`: once
 # a deployment is staged, a copy failure can no longer unstage it, so this
 # capture is a hard prerequisite of staging, not a post-step (ADR-0014).
+# If present, keep the sibling notes beside that temp file, best-effort.
 # Copies the whole frostyard dir and globs the single *.packages.txt rather
 # than parsing the image's os-release ID -- more robust, and correct even if a
 # product were renamed between versions (the diff is over bytes, not names).
 capture_pulled_packages() { # image
-    local image=$1 cid extract tmp
+    local image=$1 cid extract tmp notes
     extract="$(mktemp -d)" || return 1
     # --pull=never: the image is already in local storage from the verified
     # pull; never let this step pull again under the relaxed system policy.
@@ -111,6 +112,10 @@ capture_pulled_packages() { # image
     fi
     tmp="$(mktemp)" || { rm -rf "$extract"; return 1; }
     cp -- "${matches[0]}" "$tmp" || { rm -rf "$extract" "$tmp"; return 1; }
+    notes="${matches[0]%.packages.txt}.whats-new.json"
+    if [[ -f $notes && ! -L $notes ]]; then
+        mv -T -- "$notes" "$tmp.whats-new.json" || true
+    fi
     rm -rf "$extract"
     printf '%s\n' "$tmp"
 }
@@ -122,7 +127,7 @@ publish_pkg_sidecar() { # digest src
     local digest=$1 src=$2
     [[ -n $src && -r $src ]] || return 0
     command -v staged_packages_publish >/dev/null 2>&1 || return 0
-    staged_packages_publish digest "$digest" "$src" \
+    staged_packages_publish digest "$digest" "$src" "$src.whats-new.json" \
         || echo "WARNING: could not publish the staged-package sidecar for $digest" >&2
 }
 
@@ -244,7 +249,10 @@ finish() {
         error_class=$(classify_error)
     fi
     [[ -z $err_log ]] || rm -f "$err_log"
-    [[ -z $pkg_temp ]] || rm -f "$pkg_temp"
+    if [[ -n $pkg_temp ]]; then
+        rm -f "$pkg_temp.whats-new.json" || true
+        rm -f "$pkg_temp"
+    fi
     if [[ $interrupted == true ]]; then
         return
     fi
