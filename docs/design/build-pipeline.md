@@ -213,6 +213,7 @@ when the forky fragments are cut out. The suite-specific content today:
 | Content | Trixie | Forky |
 | --- | --- | --- |
 | bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.5 / 2026.7 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.5 / 2026.7 `~deb14`, `libgpgme45` |
+| Host group switching (`sg`, `newgrp`) | `login` supplies both commands | `shared/suite/forky/group-tools.conf` adds `util-linux-extra` to all four bootc products; `group-tools.finalize.chroot` checks both executables in the image |
 | Secure assembly contract (`/usr/lib/snosi/bootc-secure.json`) | `shared/bootc-secure/tree` | `shared/bootc-secure/suite/forky/tree`, added after the shared tree by `shared/bootc-secure/forky.conf` |
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
 | dracut TPM module list (`20-tpm-luks.conf`) | `systemd-pcrphase` (dracut 106) | `systemd-pcrextend` (dracut 112), in `shared/suite/forky/{base,floe,snow}-tree` |
