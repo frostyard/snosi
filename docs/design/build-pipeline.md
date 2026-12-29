@@ -434,6 +434,13 @@ initramfs of every product that ships it, and the sealed
 `splash` argument selects the graphical theme
 ([ADR-0033](../adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md)).
 
+## Snow vhost-vsock access
+
+Snow and Snowfield ship `72-snow-vhost-vsock.rules` in their common image tree
+on Trixie and Forky ([ADR-0058](../adr/0058-grant-vhost-vsock-access-at-the-snow-seat.md)).
+It adds a seat ACL for `/dev/vhost-vsock`, including the static node before
+module autoload. Debian's `0660 root:kvm` still applies alongside the ACL.
+
 ## Publication input metadata
 
 `shared/download/sysext-checksums.json` pins direct sysext downloads and
