@@ -124,8 +124,13 @@ Image builds have four phases, in order:
    ([compatibility contract](../bootc-secure-assembly-compatibility.md)).
 2. **PostInstallationScripts:** kernel dracut postinstall, shared
    `shared/scripts/common-postinst.sh`, and the product's setup prepare
-   os-release, package inventory and service state. The kernel postinstall
-   builds the initramfs through `shared/kernel/scripts/build-initramfs.sh`:
+   os-release, package inventory and service state. Before dracut, the shared
+   `shared/scripts/os-release-links.sh` sets and checks the four public links
+   on the rootfs. Forky's dracut copies them into `initrd-release`; Trixie's
+   dracut leaves URLs out of that file. UKI assembly embeds the corrected
+   rootfs os-release on both suites. The base and installer run the same hook
+   in the finalize phase. The kernel postinstall builds the initramfs through
+   `shared/kernel/scripts/build-initramfs.sh`:
    dracut 106 can exit 0 with no libc and no dynamic loader in the
    initramfs when its temporary directory is named `dracut.ko*`
    ([dracut-ng 5c53a810](https://github.com/dracut-ng/dracut-ng/commit/5c53a810bbc983efeaec17d88ac06a697059a201),
@@ -138,6 +143,7 @@ Image builds have four phases, in order:
    symlinks, records
    `/usr/share/snosi/enablement-manifest.txt` and sets `user.component`
    xattrs for OCI chunking. Presets recreate links on true first boot.
+   It also checks the finished os-release links before OCI and UKI packaging.
    `shared/security/no-private-keys.finalize` then fails the build if any
    build-time private key remains ([ADR-0019](../adr/0019-no-build-time-private-keys-in-images.md));
    sysexts run it on `/usr` and `/opt` through
@@ -457,6 +463,13 @@ The Snow Plymouth theme and bounded DRM/fbcon barrier ship from
 initramfs of every product that ships it, and the sealed
 `splash` argument selects the graphical theme
 ([ADR-0033](../adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md)).
+
+## Snow vhost-vsock access
+
+Snow and Snowfield ship `72-snow-vhost-vsock.rules` in their common image tree
+on Trixie and Forky ([ADR-0060](../adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md)).
+It adds a seat ACL for `/dev/vhost-vsock`, including the static node before
+module autoload. Debian's `0660 root:kvm` still applies alongside the ACL.
 
 ## Publication input metadata
 

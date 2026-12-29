@@ -364,7 +364,13 @@ Frostyard scopes signed: floe, snow, snowfield and sundog.
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` sidecar.
 That shared library retains `version=` support as an API even though the
 only shipped stager publishes a bootc `digest=` identity; do not remove
-its version parser without a separate interface decision.
+its version parser without a separate interface decision. The stager keeps
+optional Snow notes in the same readable sidecar; their absence or a copy
+failure never blocks staging. Snow and Snowfield also start
+`snosi-package-history.service` from a vendor wants link on the first boot
+of an update. It keeps ten frozen package lists under
+`/var/lib/snosi-package-history` ([ADR-0059](docs/adr/0059-keep-local-package-history-and-staged-notes.md),
+[reader contract](docs/integration-contracts.md#snow-whats-new-files)).
 Base also ships `org.frostyard.SystemImage`, the Varlink interface that lets a
 program without root start the stager
 ([contract](docs/specs/system-image-varlink.md), ADR-0054):
