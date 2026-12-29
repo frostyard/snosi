@@ -96,7 +96,7 @@ their meaning.
 - There is no time limit for a run. `varlinkctl` stops after 45 seconds without
   `--timeout=infinity`.
 - Replies never hold the output of the stager, podman or bootc. The journal of
-  `snosi-system-image@*.service` has it, without URLs.
+  `snosi-system-image@*.service` has it.
 - The interface has no introspection: a call to `org.varlink.service` gets
   `InterfaceNotFound`, so the socket is not in `/run/varlink/registry`.
 - The socket exists only on a composefs deployment (kernel argument
