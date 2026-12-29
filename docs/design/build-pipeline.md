@@ -214,6 +214,16 @@ Snowfield) and sundog maps each have a trixie and a forky suite map: trixie
 ships `lib/python/python3.13_installed`, `log/README` and the `wtmp`, `btmp`
 and `lastlog` files; forky ships `lib/python/python3.14_installed`.
 
+Forky's `adduser` keeps account history and ID counters under
+`/var/lib/adduser`; Trixy's `adduser` has no such state. A switch preserves
+Trixy's `/var`, so the state directory from the Forky image build is not
+necessarily present on the host. The Forky base tmpfiles rule creates only
+that directory, without seeding or replacing its contents. Root's CLI can
+create it on demand, but AccountsService runs `adduser` and `deluser` with
+`ProtectSystem=strict`. Its Forky drop-in makes only `/var/lib/adduser`
+additionally writable; the vendor unit already orders startup after
+`systemd-tmpfiles-setup.service`.
+
 A sysext package list names the real package where a trixie name is a virtual
 package: `libasound2t64` and `libcurl3t64-gnutls` (1password, edge). On
 trixie each virtual name has only that provider, so the solve is the same; on
