@@ -69,6 +69,28 @@ and rejects a tools-tree selection that restores `dnf5` or drops
 pipelining (also used by HTTPS) so connection drops can be retried. These
 APT settings are build-only and are not copied into images.
 
+For trixie Snow, Floe and Sundog, the kernel sandbox gives Debian's signed
+amd64 image and its exact-version base, binary and module dependencies equal
+APT priority in trixie-backports and Forky. APT chooses the newer version
+after excluding 7.2.11–7.2.15 and 7.3.3–7.3.7 for the btrfs fs-verity defect
+([#1130](https://github.com/frostyard/snosi/issues/1130)); Debian lists the
+fix in 7.3.8-1. Unversioned `linux-base` can use backports, not Forky.
+Firmware and Mesa retain their backports pins. Forky-only versions are blocked outside
+the kernel chain and the existing systemd-family and `wsdd` exceptions. The
+Forky stream and Snowfield's linux-surface kernel are unchanged.
+
+An incomplete selected chain fails the build.
+For a reviewed fallback to the pre-#1544 selector, remove the backports
+kernel-chain preference but keep the other pins. In `shared/kernel/backports/`,
+remove `linux-image-amd64` from the shared `mkosi.conf`, add
+`linux-image-amd64/forky` to `trixie.conf`, and restore the plain
+`linux-image-amd64` in `forky.conf`.
+Before packaging for publication, `build-images.yml` compares the
+built Debian kernel package version with that product's current `:latest`
+snapshot. A lower version fails unless the exact product and version pair
+are approved in `shared/kernel/backports/allowed-downgrades`. An unreadable
+baseline fails even with an exception.
+
 Snow, Snowfield and Sundog install `fprintd` and `libpam-fprintd` for desktop
 fingerprint authentication. The shared desktop tmpfiles rule creates
 `/var/lib/fprint` with mode 0700; fprintd also declares it as a systemd state
@@ -198,7 +220,8 @@ when the forky fragments are cut out. The suite-specific content today:
 | GTK 4 light style (Snow, Snowfield; [ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)) | `shared/suite/trixie/snow.conf`: `python3-gi`, and `shared/suite/trixie/snow-tree` with the `Snow-light` theme, `snow-gtk-style.service` and the dconf `user` profile | `Snow/gtk-4.0/gtk.css` in `shared/suite/forky/snow-tree`: GTK follows the style itself |
 | First-login keyring (Snow, Snowfield; [Debian #1035061](https://bugs.debian.org/1035061)) | `shared/suite/trixie/snow.conf` masks the packaged `gnome-keyring-daemon` user socket and service in `/usr` after dpkg; its user preset disables both names. PAM can start the daemon on password login without a race against these units. Existing `/etc` wants links cannot start the masked units. The GCR, OpenSSH and GnuPG agent units are unchanged. Remove the masks and preset when trixie retires or Debian ships the fix there. | The package includes the upstream fix; no mask or preset override. |
 | `/var` outcome map | `var-outcomes.txt` plus `var-outcomes.trixie.txt` | `var-outcomes.txt` plus `var-outcomes.forky.txt` |
-| Kernel and backports | `shared/kernel/backports/trixie.conf` | `shared/kernel/backports/forky.conf` |
+| Debian kernel (`linux-image-amd64`, requested by `shared/kernel/backports/mkosi.conf` on both suites) | `shared/kernel/backports/trixie.conf` adds the APT policy that picks the newer eligible kernel from trixie-backports or Forky | APT uses the native Forky candidate |
+| Firmware and Mesa for the Debian kernel profiles | `shared/kernel/backports/trixie.conf` pins selected packages to trixie-backports | `shared/kernel/backports/forky.conf` requests the native packages |
 | Surface firmware and mesa (Snowfield; the linux-surface packages stay shared) | `shared/kernel/surface/trixie.conf`: `trixie-backports` pins | `shared/kernel/surface/forky.conf`: the same packages from forky, with no suffix |
 | Snow and Snowfield packages | `shared/packages/snow/trixie.conf`: `ptyxis`, `libpeas-1.0-0`, `libraw23t64`, and 6 packages that forky does not ship (`libvdpau-va-gl1`, `libxatracker2`, `packagekit-tools`, `vdpau-driver-all`, `xserver-xorg-video-qxl`, `xserver-xorg-video-vmware`) | `shared/packages/snow/forky.conf`: `frostyard-igloo-terminal`, `python3-nautilus`, `libpeas-1.0-1`, `libraw25`; forky's `packagekit` ships `pkgcli` in place of `pkcon`, and no image calls `pkcon` |
 | Polkit authentication helper | Polkit 126 has no helper socket unit | Polkit 128's `polkit-agent-helper.socket` is pulled in by a vendor link in `shared/suite/forky/base-tree/usr/lib/systemd/system/sockets.target.wants/` |
@@ -437,7 +460,7 @@ initramfs of every product that ships it, and the sealed
 ## Snow vhost-vsock access
 
 Snow and Snowfield ship `72-snow-vhost-vsock.rules` in their common image tree
-on Trixie and Forky ([ADR-0058](../adr/0058-grant-vhost-vsock-access-at-the-snow-seat.md)).
+on Trixie and Forky ([ADR-0059](../adr/0059-grant-vhost-vsock-access-at-the-snow-seat.md)).
 It adds a seat ACL for `/dev/vhost-vsock`, including the static node before
 module autoload. Debian's `0660 root:kvm` still applies alongside the ACL.
 

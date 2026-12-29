@@ -13,10 +13,10 @@ Snosi builds four Debian Trixie bootc OCI products with mkosi:
 
 | Profile | Purpose | Kernel |
 | --- | --- | --- |
-| `snow` | GNOME workstation | Trixie backports |
+| `snow` | GNOME workstation | newer Debian kernel (trixie-backports or Forky) |
 | `snowfield` | GNOME workstation for Surface devices | linux-surface |
-| `floe` | Headless server with Podman | Trixie backports |
-| `sundog` | KDE Plasma Wayland workstation | Trixie backports |
+| `floe` | Headless server with Podman | newer Debian kernel (trixie-backports or Forky) |
+| `sundog` | KDE Plasma Wayland workstation | newer Debian kernel (trixie-backports or Forky) |
 
 Firn's `shared/firn-installer/catalog.json` offers exactly these four bootc
 choices. **Snowfield is untested on representative Surface hardware.** Its

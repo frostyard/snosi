@@ -29,8 +29,8 @@ published forky test image. It must:
      forky-<timestamp> tag, keep IMAGE_VERSION at the 14-digit version, and
      pass the suite through every sudo call of a suite-aware script;
   4. keep the steps of build-images.yml secure-build in the same order, with
-     the same pinned actions, minus the steps of item 2, plus one summary step
-     at the end (drift guard). 1 step is added before the push: it reads the
+     the same pinned actions, minus the trixie-only kernel guard and the steps
+     of item 2, plus one summary step at the end (drift guard). 1 step is added before the push: it reads the
      head of main, and when that is not the commit of the run, the push and
      every step that needs it are skipped (ADR-0050). The move of :forky takes
      the place of the move of latest, after the same checks, and only when
@@ -230,6 +230,7 @@ MATRIX_INCLUDE = "        include: ${{ fromJSON(needs.select.outputs.matrix) }}"
 LATEST_STEP = "Promote validated digest to latest"
 OMITTED_STEPS = [
     LATEST_STEP,
+    "Refuse a kernel downgrade from latest",  # trixie :latest only
     "Move manifests",
     "Upload manifests to R2",
     "Record snow tag for release job",

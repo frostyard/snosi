@@ -644,6 +644,8 @@ jobs:
         run: ./test/coredump-guard-test.sh
       - name: Validate bootc publication guard
         run: ./check-bootc-publication-guard.sh
+      - name: Test Debian kernel selection and downgrade guard
+        run: python3 ./test/debian-kernel-test.py
       - name: Validate bootc publication guard fixtures
         run: ./test/bootc-publication-guard-test.sh
       - name: Validate bootc release predecessor fixtures

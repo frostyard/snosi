@@ -1,4 +1,4 @@
-# 0058 — Grant vhost-vsock access at the Snow seat
+# 0059 — Grant vhost-vsock access at the Snow seat
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
