@@ -1,0 +1,20 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+: "${BUILDROOT:?BUILDROOT must name the assembled image}"
+
+# Debian compiles this exact filename into Settings for both colour schemes;
+# it does not consult os-release LOGO. Override just this consumer path, not
+# the rest of desktop-base's vendor-logos group or its /etc alternatives.
+icon="$BUILDROOT/usr/share/icons/vendor/scalable/emblems/emblem-vendor.svg"
+art="$BUILDROOT/usr/share/snow/branding"
+if [[ ! -L $icon ]] || [[ $(readlink "$icon") != /etc/alternatives/emblem-vendor-scalable ]] ||
+    ! grep -Fq 'fill="#edf8ff"' "$art/login-logo.svg"; then
+    echo 'Snow About: expected the Debian vendor emblem link and the Snow wordmark' >&2
+    exit 1
+fi
+
+# Reuse the existing wordmark outlines. Frostyard blue keeps the wordmark
+# visible in both light and dark Settings; leave the GDM artwork untouched.
+sed 's/fill="#edf8ff"/fill="#168bd0"/g' "$art/login-logo.svg" > "$art/about-logo.svg"
+ln -sfn ../../../../snow/branding/about-logo.svg "$icon"

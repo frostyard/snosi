@@ -23,8 +23,10 @@
 #                  sandbox and extra trees (the product tree and the secure
 #                  contract copy too) after the trees they replace. The
 #                  forky default (sysext) summary has Release=forky in every
-#                  image and builds no image that the root trixie fragment
-#                  (mkosi.conf.d/trixie.conf) adds to Dependencies=.
+#                  image, builds no image that the root trixie fragment
+#                  (mkosi.conf.d/trixie.conf) adds to Dependencies=, and its
+#                  base defines a feature only for a sysext that it builds.
+#                  Both default summaries check the suite-switch fixes.
 #
 # MKOSI selects the binary (validate.yml sets MKOSI=mkosi).
 set -euo pipefail
@@ -196,7 +198,8 @@ normalise() { # file real-root copy-root
 summary() { # directory [extra mkosi argument...]
     local dir=$1
     shift
-    ( cd "$dir" && "$mkosi" --image-version 0 "$@" --json summary )
+    # Inspect today's inputs, not mkosi's saved flags from a previous build.
+    ( cd "$dir" && "$mkosi" --force --image-version 0 "$@" --json summary )
 }
 
 check_isolation() {
@@ -250,7 +253,7 @@ check_isolation() {
 # Trixie or Forky. snosi uses apt for every supported target, so its optional
 # package-manager profile must not make either suite depend on dnf5. Keep the
 # explicitly required systemd-tpm signer package in that reduced tool set.
-check_tools_tree() { # target-suite
+check_default_suite() { # target-suite
     local suite=$1 tmp json
     tmp=$(mktemp -d)
     # shellcheck disable=SC2064
@@ -260,7 +263,8 @@ check_tools_tree() { # target-suite
         fail "the $suite tools-tree summary failed: $(tail -n 3 "$tmp/err" | paste -sd' ' -)"
         return 1
     fi
-    run_verdicts "$suite tools tree" 3 - "$json" "$suite" <<<"$TOOLS_TREE_VERDICTS_PY"
+    run_verdicts "$suite tools tree" 3 - "$json" "$suite" <<<"$TOOLS_TREE_VERDICTS_PY" || true
+    run_verdicts "$suite switch fixes" 7 - "$root" "$json" "$suite" <<<"$SWITCH_VERDICTS_PY"
 }
 
 read -r -d '' TOOLS_TREE_VERDICTS_PY <<'PY' || true
@@ -306,6 +310,49 @@ else:
 
 print(f"# verdicts {verdicts}")
 sys.exit(1 if bad else 0)
+PY
+
+read -r -d '' SWITCH_VERDICTS_PY <<'PY' || true
+import json
+from pathlib import Path
+import sys
+
+root, path, suite = sys.argv[1:]
+images = {image["Image"]: image for image in json.load(open(path, encoding="utf-8"))["Images"]}
+forky = suite == "forky"
+checks = []
+
+# The symlink is deliberately dangling in the source tree: polkitd supplies
+# the target unit during package installation. Check the vendor link itself.
+rel = "usr/lib/systemd/system/sockets.target.wants/polkit-agent-helper.socket"
+links = [
+    Path(tree["Source"]) / rel
+    for tree in images["base"]["ExtraTrees"]
+    if not tree.get("Target") and Path(tree["Source"]).is_dir()
+]
+links = [link for link in links if link.is_symlink() or link.exists()]
+checks.append((
+    "polkit helper has a sockets.target vendor link only on forky",
+    (len(links) == 1 and links[0].is_symlink()
+     and str(links[0].readlink()) == "../polkit-agent-helper.socket") if forky else not links,
+))
+
+hook = str(Path(root) / "shared/sysext/postinst/repoint-alternatives.chroot")
+for name in ("dev", "debdev", "docker", "tailscale"):
+    image = images[name]
+    expected = forky or name in ("dev", "debdev")
+    checks.append((f"{name}: shared alternatives hook {'present' if expected else 'absent'}",
+                   image["PostInstallationScripts"].count(hook) == int(expected)))
+    if name in ("docker", "tailscale"):
+        revision = int(image["Environment"].get("SYSEXT_REVISION", 0))
+        checks.append((f"{name}: revision bumped only on forky",
+                       revision >= 2 if forky else revision == 1))
+
+for message, passed in checks:
+    print(f"{'ok' if passed else 'not ok'} - {suite}: {message}")
+
+print(f"# verdicts {len(checks)}")
+sys.exit(0 if all(passed for _, passed in checks) else 1)
 PY
 
 # Run one Python verdict helper (its arguments follow the label and the minimum
@@ -364,7 +411,7 @@ self_check_verdicts() {
             pass "self-check: $description is detected"
         fi
     }
-    verdict_fails "a helper exception (malformed summary JSON) in the sysext check" 2 \
+    verdict_fails "a helper exception (malformed summary JSON) in the sysext check" 3 \
         - "$root" "$tmp/malformed.json" <<<"$SYSEXT_VERDICTS_PY"
     verdict_fails "a helper exception (malformed summary JSON) in the product smoke" 12 \
         - "$root" "$tmp/malformed.json" floe shared/floe/tree floe-tree \
@@ -597,11 +644,12 @@ check_forky_sysexts() {
         fail "the forky default summary failed: $(tail -n 3 "$tmp/err" | paste -sd' ' -)"
         return 1
     fi
-    run_verdicts "forky default sysext set" 2 - "$root" "$json" <<<"$SYSEXT_VERDICTS_PY"
+    run_verdicts "forky default sysext set" 3 - "$root" "$json" <<<"$SYSEXT_VERDICTS_PY"
 }
 
 read -r -d '' SYSEXT_VERDICTS_PY <<'PY' || true
 import json
+import os
 import re
 import sys
 
@@ -653,6 +701,30 @@ elif leaks:
 else:
     ok(f"no trixie-only sysext is built on forky ({', '.join(sorted(trixie_only))})")
 
+# updex and ChairLift offer each feature that base defines, so a forky base
+# must define exactly the sysexts that the forky build makes.
+prefix, suffix = "sysupdate.", ".d"
+lib = f"{root}/mkosi.images/base/mkosi.extra/usr/lib"
+defined = {
+    entry[len(prefix) : -len(suffix)]
+    for entry in os.listdir(lib)
+    if entry.startswith(prefix) and entry.endswith(suffix)
+}
+base = next(image for image in images if image.get("Image") == "base")
+removed = {
+    name for name in defined
+    if f"/usr/lib/{prefix}{name}{suffix}" in (base.get("RemoveFiles") or [])
+}
+built = {image.get("Image") for image in images if image.get("Format") == "sysext"}
+unbuilt = defined - built
+if unbuilt == removed:
+    ok(f"base defines no feature without a forky sysext (removed: {', '.join(sorted(removed))})")
+else:
+    not_ok(
+        "RemoveFiles= of mkosi.images/base/mkosi.conf.d/forky.conf must name the features "
+        f"without a forky sysext: {sorted(unbuilt)}, but it names {sorted(removed)}"
+    )
+
 print(f"# verdicts {verdicts}")
 sys.exit(1 if bad else 0)
 PY
@@ -660,8 +732,8 @@ PY
 check_static
 self_check_verdicts
 check_isolation || true
-check_tools_tree trixie || true
-check_tools_tree forky || true
+check_default_suite trixie || true
+check_default_suite forky || true
 for entry in "${smoke_products[@]}"; do
     IFS=: read -r smoke_profile smoke_tree smoke_forky <<<"$entry"
     check_forky_smoke "$smoke_profile" "$smoke_tree" "$smoke_forky" || true

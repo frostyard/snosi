@@ -266,6 +266,75 @@ fi
 expect_state other.service enabled
 expect_state local.service enabled
 
+# An image that starts to mask an enabled unit drops it from the manifest. The
+# old link stays and does nothing, so it alone must not report drift.
+setup masked-pcrlock system
+wants=sysinit.target.wants
+cp "$vendor/system/default.target" "$vendor/system/sysinit.target"
+unit systemd-pcrlock-make-policy.service sysinit.target
+unit other.service sysinit.target
+write_manifest "$wants/other.service" "$wants/systemd-pcrlock-make-policy.service"
+ctl preset systemd-pcrlock-make-policy.service other.service
+run
+ln -sf /dev/null "$vendor/system/systemd-pcrlock-make-policy.service"
+write_manifest "$wants/other.service"
+run
+report_removals
+if [[ -e "$legacy_dir/etc-drift.report" || -e "$legacy_dir/etc-drift.hash" ]]; then
+    echo "not ok - $scenario/$scope: the masked pcrlock unit must not report drift" >&2
+    rc=1
+else
+    echo "ok - $scenario/$scope: the masked pcrlock unit did not report drift"
+fi
+
+# Trixie Snow used to enable both keyring units. An upgrade preserves the
+# old global wants links but masks both vendor units and drops their entries.
+setup masked-keyring user
+keyring_links=(graphical-session-pre.target.wants/gnome-keyring-daemon.service
+               sockets.target.wants/gnome-keyring-daemon.socket)
+other_link=graphical-session-pre.target.wants/other.service
+for target in graphical-session-pre.target sockets.target; do
+    cp "$vendor/user/default.target" "$vendor/user/$target"
+done
+unit gnome-keyring-daemon.service graphical-session-pre.target
+printf 'Also=gnome-keyring-daemon.socket\n' >> "$vendor/user/gnome-keyring-daemon.service"
+printf '[Socket]\nListenStream=%%t/keyring/control\n[Install]\nWantedBy=sockets.target\n' > "$vendor/user/gnome-keyring-daemon.socket"
+unit other.service graphical-session-pre.target
+write_manifest "${keyring_links[@]}" "$other_link"
+ctl enable gnome-keyring-daemon.service other.service
+run
+
+BUILDROOT="$root" "$repo/shared/suite/trixie/gnome-keyring-mask.postinst"
+write_manifest "$other_link"
+run
+for link in "${keyring_links[@]}"; do
+    expect_state "${link##*/}" masked
+    if [[ ! -L "$root/etc/systemd/user/$link" ]]; then
+        echo "not ok - $scenario/$scope: upgrade must preserve $link" >&2
+        rc=1
+    fi
+done
+if ! cmp -s "$state_dir/preset-removals" <(printf 'user %s\n' "${keyring_links[@]}"); then
+    echo "not ok - $scenario/$scope: reconcile must record both keyring removals" >&2
+    rc=1
+fi
+report_removals
+if [[ -e "$legacy_dir/etc-drift.report" || -e "$legacy_dir/etc-drift.hash" ]]; then
+    echo "not ok - $scenario/$scope: the masked keyring units must not report drift" >&2
+    rc=1
+else
+    echo "ok - $scenario/$scope: neither masked keyring unit reported drift"
+fi
+
+# A real policy removal from the same target is still reported.
+: > "$manifest"
+run
+report_removals
+if ! cmp -s "$legacy_dir/etc-drift.report" <(printf 'P\tuser %s\n' "$other_link"); then
+    echo "not ok - $scenario/$scope: drift report must keep other user policy removals" >&2
+    rc=1
+fi
+
 # A persistent failure must not block other units or the removal report,
 # nor re-enable a successfully preset unit after an administrator disables it.
 # The real preset creates the alias once the failure stops; the alias entry

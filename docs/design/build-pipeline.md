@@ -126,17 +126,6 @@ Image builds have four phases, in order:
    without `extension-release.<ImageId>` carrying `EXTENSION_RELOAD_MANAGER=1`,
    so PID 1 loads the units in the same boot (snosi#1189;
    [ADR-0026](../adr/0026-sysexts-with-system-units-reload-the-manager.md)).
-   The notesd sysext also runs `shared/sysext/finalize/sysext-lodge-accounts-guard.sh`,
-   which fails a delta that ships a Lodge app manifest without lodge's own
-   `u lodge` sysusers line, or a `*.service`/`*.socket` that names a user or
-   group its sysusers.d files do not declare. It parses the unit files only
-   (comments and `\` continuations handled as systemd does, the last scalar
-   assignment wins, `SupplementaryGroups=` accumulates, `DynamicUser=` skips
-   only `User=` and `Group=`), and it does not emulate drop-in merging: a
-   drop-in that sets `User=`, `Group=`, `SupplementaryGroups=`, `DynamicUser=`,
-   `SocketUser=` or `SocketGroup=` fails the build, so the key belongs in the
-   unit file ([ADR-0035](../adr/0035-lodge-app-sysexts-declare-user-lodge.md);
-   snosi#1245).
    `shared/composition/var-audit.finalize` audits per-product `/var` outcome
    maps and rejects unclassified or stale entries.
    `shared/composition/core-flatpaks.finalize` ships the product's
@@ -147,6 +136,10 @@ Image builds have four phases, in order:
    `updex-suite-switch.service` and the unit or its enablement-manifest
    entry is missing (see
    [sysexts](sysexts.md#automatic-sysext-updates-updex-update-timer)).
+   `shared/outformat/image/finalize/system-image-server.chroot` fails the
+   build when `frostyard-updex` is older than 2.7.0 or has no
+   `system-image-server` command
+   ([ADR-0054](../adr/0054-serve-system-image-updates-over-varlink.md)).
    `shared/outformat/image/finalize/snosi-health-timer.finalize` does the
    same for `snosi-health.timer`, its service and `/usr/bin/snosi-health`,
    for Floe's `snosi-health-report.timer` with its service and
@@ -201,10 +194,12 @@ when the forky fragments are cut out. The suite-specific content today:
 | dracut TPM module list (`20-tpm-luks.conf`) | `systemd-pcrphase` (dracut 106) | `systemd-pcrextend` (dracut 112), in `shared/suite/forky/{base,floe,snow}-tree` |
 | Product APT backports source and pin (`shared/floe/tree`, `shared/snow/tree`) | `trixie-backports` | `forky-backports`, in `shared/suite/forky/floe-tree` (Floe and Sundog, added last by `shared/suite/forky/floe.conf`) and `shared/suite/forky/snow-tree` (Snow and Snowfield, added last by `shared/suite/forky/snow.conf`) |
 | GTK 4 light style (Snow, Snowfield; [ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)) | `shared/suite/trixie/snow.conf`: `python3-gi`, and `shared/suite/trixie/snow-tree` with the `Snow-light` theme, `snow-gtk-style.service` and the dconf `user` profile | `Snow/gtk-4.0/gtk.css` in `shared/suite/forky/snow-tree`: GTK follows the style itself |
+| First-login keyring (Snow, Snowfield; [Debian #1035061](https://bugs.debian.org/1035061)) | `shared/suite/trixie/snow.conf` masks the packaged `gnome-keyring-daemon` user socket and service in `/usr` after dpkg; its user preset disables both names. PAM can start the daemon on password login without a race against these units. Existing `/etc` wants links cannot start the masked units. The GCR, OpenSSH and GnuPG agent units are unchanged. Remove the masks and preset when trixie retires or Debian ships the fix there. | The package includes the upstream fix; no mask or preset override. |
 | `/var` outcome map | `var-outcomes.txt` plus `var-outcomes.trixie.txt` | `var-outcomes.txt` plus `var-outcomes.forky.txt` |
 | Kernel and backports | `shared/kernel/backports/trixie.conf` | `shared/kernel/backports/forky.conf` |
 | Surface firmware and mesa (Snowfield; the linux-surface packages stay shared) | `shared/kernel/surface/trixie.conf`: `trixie-backports` pins | `shared/kernel/surface/forky.conf`: the same packages from forky, with no suffix |
 | Snow and Snowfield packages | `shared/packages/snow/trixie.conf`: `libpeas-1.0-0`, `libraw23t64`, and 6 packages that forky does not ship (`libvdpau-va-gl1`, `libxatracker2`, `packagekit-tools`, `vdpau-driver-all`, `xserver-xorg-video-qxl`, `xserver-xorg-video-vmware`) | `shared/packages/snow/forky.conf`: `libpeas-1.0-1`, `libraw25`; forky's `packagekit` ships `pkgcli` in place of `pkcon`, and no image calls `pkcon` |
+| Polkit authentication helper | Polkit 126 has no helper socket unit | Polkit 128's `polkit-agent-helper.socket` is pulled in by a vendor link in `shared/suite/forky/base-tree/usr/lib/systemd/system/sockets.target.wants/` |
 | Sysext set | `mkosi.conf.d/trixie.conf` adds `sunshine` to the root `Dependencies=` | no `sunshine`: upstream publishes no forky deb, and the pinned `debiantrixie` deb depends on `libminiupnpc18`, which forky does not ship |
 | Sysext publication (`build.yml`) | the `build` job: `_13_` files, `himmelblau` from its scoped invocation (ADR-0020), manifests to `manifests/` | the `build-forky` job (`needs: build`; on a pull request it builds and checks but uploads nothing): `_14_` files after the name check, no `himmelblau` yet (a known gap), manifests to `manifests/forky/` |
 | Host-side contract and tag form (`SNOSI_BOOTC_SECURE_SUITE`, ADR-0038) | unset, empty or `trixie`: the `shared/bootc-secure/tree` contract and `^[0-9]{14}$` tags | `forky`: the forky contract copy and `^forky-[0-9]{14}$` tags; the packager requires rootfs `VERSION_CODENAME=forky`; promotion to `latest` refuses |
@@ -336,6 +331,14 @@ line distinguishes a verified download from a verified unlock; see the
 [update state contract](../integration-contracts.md#bootc-status-and-update-state).
 The desktop helper is ack-gated per digest and requires `libnotify-bin` on
 graphical products.
+
+A program without root can start the same stager through
+`/run/frostyard/org.frostyard.SystemImage`
+([contract](../specs/system-image-varlink.md),
+[ADR-0054](../adr/0054-serve-system-image-updates-over-varlink.md)).
+`snosi-system-image.socket` starts `updex system-image-server` for each
+connection; it asks polkit, runs the stager and returns its steps and result.
+
 `snosi-update-status` uses the recorded check as history and live bootc
 state for the next boot. `snosi-update-status --check` compares
 the followed registry image's version label; `--pkg-diff` compares the
@@ -370,7 +373,11 @@ still enable a known unit that the administrator disabled. Direct preset
 targets that systemd reports as masked are skipped. It keeps history, the
 last manifest, and the removal list in `/etc/snosi/preset-reconcile/`, so
 bootc carries them forward with the enablement links during an upgrade and
-uses the older copies on rollback. Removed links are reported, not deleted; the one exception is the removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`), which stays and is not reported.
+uses the older copies on rollback. Removed links stay, and
+`snosi-etc-drift-report` reports them, except known inert links such as the
+removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`)
+and the two global wants links for GNOME Keyring units masked on Trixie Snow
+and Snowfield.
 
 Without a deployment-local snapshot, reconciliation uses the legacy
 snapshot and removal report in `/var/lib/snosi` if present, without updating
@@ -382,11 +389,26 @@ pending for retry. Reconciliation continues with the other targets and
 still updates the manifest snapshot and removal report. See
 [ADR-0046](../adr/0046-preset-new-unit-names-on-upgrade.md).
 
+That reconciliation runs too late to start a new socket through
+`sockets.target` on the current boot. Forky ships a vendor wants link for
+`polkit-agent-helper.socket` so desktop authentication works on the first
+boot after a suite switch. Trixie has no such unit or link. This does not
+change reconciliation or ship a link in `/etc`.
+
 `check-user-tmpfiles-guard.sh` checks tracked source paths and rule contents,
 not target mappings, build output or package files. It rejects paths at or
 under the unread `usr/lib/user-tmpfiles.d` directory and rules under any
 `user-tmpfiles.d/` that name `.config/containers`. The retired rule was
 deleted, not moved: per-user policy would hide the system policy ([policy-scope plan, Phase 3](../plans/2026-10-29-container-policy-scope-plan.md#phase-3--retire-rootless-provisioning-done)).
+
+`shared/bootc-secure/tree` masks `systemd-pcrlock-make-policy.service`, and the
+drift report skips its old enablement link. The policy of that unit is unused:
+disks unlock with the signed PCR 11 policy, and the secure image contract sets
+`pcrlock` to an empty value. The saved policy can name PCR values that the other
+suite does not have, and the unit can then fail at every boot after a switch. The
+mask leaves a policy from an earlier image in the TPM and in
+`/var/lib/systemd/pcrlock.json`; `sudo /usr/lib/systemd/systemd-pcrlock remove-policy`
+removes both.
 
 `snosi-kargs` builds one MOK-signed, append-only global ESP cmdline addon for
 secure bootc installations. It is measured into PCR 12 and excluded from the
@@ -394,17 +416,17 @@ signed-PCR-11 unlock policy; consult [the operator contract](../snosi-kargs.md).
 The Snow Plymouth theme and bounded DRM/fbcon barrier ship from
 `shared/snow/tree/`, including
 `shared/snow/tree/usr/lib/systemd/system/plymouth-start.service.d/10-wait-drm.conf`
-(real root only). `dracut --no-hostonly` puts Plymouth and the configured
-theme in the initramfs of every product that ships it, and the sealed
+(also included in the Snow/Snowfield initramfs via `install_items`).
+`dracut --no-hostonly` puts Plymouth and the configured theme in the
+initramfs of every product that ships it, and the sealed
 `splash` argument selects the graphical theme
 ([ADR-0033](../adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md)).
 
 ## Publication input metadata
 
 `shared/download/sysext-checksums.json` pins direct sysext downloads and
-triggers sysext builds. An entry with an `attestation` object (currently `notesd`)
-is also checked
-by `shared/download/verify-attestations.sh`
+triggers sysext builds. If any entry has an `attestation` field,
+`shared/download/verify-attestations.sh` requires it to verify
 ([ADR-0024](../adr/0024-verify-attestations-of-first-party-sysext-debs.md)).
 `shared/download/image-checksums.json` pins OCI
 profile downloads and triggers image builds. `package-versions.json` tracks

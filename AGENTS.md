@@ -8,7 +8,7 @@ Sundog have VM fresh-install PASS evidence (lab runs
 `bootc-only-iso-install-54wr4` and `-fjrk8`, minideb, 2026-10-24/25; the
 earlier Sundog `boot:no_report` was a lab-harness race,
 [#1123](https://github.com/frostyard/snosi/issues/1123)).
-The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.14.0;
+The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.14.1;
 the graphical session runs `firn-gui --kiosk` under cage. Keep
 `Environment=LP_NUM_THREADS=0` in `firn-gui.service`: llvmpipe workers can
 finish after virtio-gpu copies the frame, leaving the display stale. The
@@ -85,7 +85,7 @@ On Forky only, Snow and Snowfield ship native Igloo
 load its Files provider. Keep the Ptyxis desktop ID and command alias
 deployment-owned, not migrated in user settings, so an update and rollback
 resolve the same pins and old custom launch commands. Trixie still selects
-Ptyxis ([ADR-0054](docs/adr/0054-use-igloo-on-forky-snow.md)).
+Ptyxis ([ADR-0056](docs/adr/0056-use-igloo-on-forky-snow.md)).
 Snow and Snowfield ship the Snow GTK theme
 (`shared/snow/tree/usr/share/themes/Snow/`, ADR-0034), whose colours are
 only core's design tokens (sha256-pinned copy
@@ -133,10 +133,6 @@ when it is stopped, and waits for it in the boot merge.
 The incus sysext names a `DefaultDependencies=no` oneshot that restarts only
 `incus.service`, only when incusd changed (`test/incus-restart-if-changed-test.sh`,
 ADR-0047).
-Lodge app sysexts must declare the user `lodge` with lodge's own sysusers line,
-byte for byte, and every account their units name;
-`shared/sysext/finalize/sysext-lodge-accounts-guard.sh` fails the build
-otherwise (ADR-0035, #1245).
 `test/sysext-authoring-contract-test.sh` also rejects a sysext `mkosi.extra/`
 file at a path base ships: mkosi drops it from the delta (#1111).
 Base owns the host VM runtime (`qemu-system-x86`, `qemu-utils`, `ovmf`);
@@ -204,7 +200,12 @@ shared file holds only suite-neutral content.
 with the forky fragments cut out. `shared/suite/forky/version-id.postinst.chroot`
 gives Debian testing `VERSION_ID="14"`. The suite-specific content (bootc
 pair and contract, dracut module names, `/var` suite maps) is listed in
-[build pipeline](docs/design/build-pipeline.md#suite-specific-content). `forky-mechanics.yml` builds forky
+[build pipeline](docs/design/build-pipeline.md#suite-specific-content). Forky
+base ships a vendor `sockets.target.wants` link for `polkit-agent-helper.socket`
+so the first boot after a switch does not wait for preset reconciliation.
+The Docker and Tailscale deltas carry iptables on forky only and share the
+dev/debdev postinst that resolves build-time `/etc/alternatives` links into
+`/usr`. `forky-mechanics.yml` builds forky
 Floe, Snow, Snowfield, Sundog and the sysexts with no publication; a failed build passes only when every apt error
 matches a row of `shared/suite/forky/known-gaps.tsv` (id, log string,
 tracking URL), and a passing build fails while a row remains.
@@ -260,8 +261,8 @@ hidden-command and libostree-floor checks in every OCI build. On 2026-12-14
 the Task 1-3 rootfs proof and the Task 5 artifact and negative tests passed on
 Floe of both suites with throwaway keys. Published assembly with the release
 keys is not yet shown: on trixie it runs first in the main `build-images.yml`
-run that follows the pin, on forky at the next forky-publish dispatch of each
-product. bootc 1.17.4 and later copy
+run that follows the pin, on forky in the first `forky-publish.yml` publish run
+that builds each product after the pin. bootc 1.17.4 and later copy
 `/usr/lib/bootc/install/systemd-boot/loader.conf` at install instead of
 writing `timeout 5`, so `shared/bootc-secure/tree` ships it for both suites.
 bootc 1.17.3 and later stage global UKI addons with an update and swap them
@@ -309,8 +310,8 @@ contract. Snow and Snowfield carry the Snow Plymouth theme from
 `shared/snow/tree/usr/share/plymouth/themes/snow/`. The live
 `shared/snow/tree/usr/lib/systemd/system/plymouth-start.service.d/10-wait-drm.conf`
 waits (bounded) for `/dev/dri/card0` and `/dev/fb0` so Plymouth does not
-race DRM discovery or the fbcon handoff (real root only: the initramfs
-does not carry it). The splash arguments come only from the sealed UKI
+race DRM discovery or the fbcon handoff. Snow's dracut configuration
+copies that same drop-in into the initramfs. The splash arguments come only from the sealed UKI
 command line (ADR-0033).
 
 ## Updates and publication
@@ -358,6 +359,11 @@ Frostyard scopes signed: floe, snow, snowfield and sundog.
 That shared library retains `version=` support as an API even though the
 only shipped stager publishes a bootc `digest=` identity; do not remove
 its version parser without a separate interface decision.
+Base also ships `org.frostyard.SystemImage`, the Varlink interface that lets a
+program without root start the stager
+([contract](docs/specs/system-image-varlink.md), ADR-0054):
+`snosi-system-image.socket` runs `updex system-image-server`, and polkit
+decides. Keep the stager's `[snosi-result=]` tokens in step with updex.
 Base enables the packaged `updex-update.timer` on every image through
 `mkosi.images/base/mkosi.extra/usr/lib/systemd/system-preset/05-updex.preset`.
 It stages sysext revisions with updex, and a staged revision applies at the
@@ -426,13 +432,10 @@ jobs take turns per product. Never cancel a started one: it can leave an unsigne
 tag. The step before the push and the one before the move check that the commit of
 the run is the head of main. `nightly-compliance.yml` fails when,
 for a product, no run has passed the step that moves `:forky` for 3 days.
-The `notesd` sysext pins an attested `.deb` file;
-`shared/download/verify-attestations.sh` checks its GitHub build-provenance
-attestation at pin time and in both suite jobs of `build.yml`
-([ADR-0024](docs/adr/0024-verify-attestations-of-first-party-sysext-debs.md)).
 The retired server add-ons have no build or base sysupdate wiring; don't add
 automatic removal of installed images or state
-([ADR-0044](docs/adr/0044-retire-unused-server-sysexts.md)).
+([ADR-0044](docs/adr/0044-retire-unused-server-sysexts.md) and
+[ADR-0053](docs/adr/0053-stop-distributing-the-notesd-sysext.md)).
 Published images carry `org.opencontainers.image.version` as both a config
 label and a manifest annotation equal to os-release `IMAGE_VERSION`; bootc reads the
 annotation.
@@ -470,12 +473,9 @@ substitute for live Firn install, update or rollback evidence. See
 - Who tags: that workflow only. Agents never tag, push tags or release.
 - Version rule: the build date plus the next free daily counter `N`.
 - Internal dependencies:
-  - attested first-party sysext deb in `shared/download/sysext-checksums.json`:
-    `notesd` (frostyard/frostnotes), checked by
-    `shared/download/verify-attestations.sh` (ADR-0024).
-    `check-dependencies.yml` (weekly) opens the bump PR for these pins.
   - the newest Frostyard APT version at build time, unpinned:
-    `frostyard-updex` (`mkosi.images/base/mkosi.conf`), `frostyard-chairlift`
+    `frostyard-updex` (`mkosi.images/base/mkosi.conf`; at least 2.7.0, checked by
+    `shared/outformat/image/finalize/system-image-server.chroot`), `frostyard-chairlift`
     and `frostyard-intuneme` (`shared/packages/{snow,sundog}/mkosi.conf`).
   - exact Frostyard APT pins: `frostyard-firn` and `frostyard-firn-gui` in
     `shared/firn-installer/mkosi.conf` (`test/firn-installer-iso-test.sh`
@@ -514,9 +514,8 @@ A row of core's repository baseline (ADR-0071) is done only when its whole
 rule holds, not only its check; a known gap is a follow-up issue, named in
 the PR's row table.
 `README.md` names no kernel suite: `shared/kernel/backports/trixie.conf`
-selects it for trixie (Forky while trixie-backports kernels are
-uninstallable) and `forky.conf` for forky, and a suite named in the README
-goes stale when that selection moves.
+selects it for trixie and `forky.conf` for forky. Naming a suite in the
+README would go stale when that selection moves.
 A snosi ADR links another repository's gate or schedule (a lab gate, a soak,
 an APT withdrawal) and never states it as snosi's; when a plan changes an
 accepted ADR's consequence, a new ADR amends it (ADR-0031).

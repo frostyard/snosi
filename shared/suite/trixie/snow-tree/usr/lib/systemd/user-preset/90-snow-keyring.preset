@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Debian #1035061: don't try to enable the two masked keyring units on first boot.
+# Remove with shared/suite/trixie/gnome-keyring-mask.postinst.
+disable gnome-keyring-daemon.service
+disable gnome-keyring-daemon.socket

@@ -1,6 +1,6 @@
 # 0024 — Verify attestations of first-party sysext debs
 
-- **Status:** Accepted
+- **Status:** Accepted; see [ADR-0053](0053-stop-distributing-the-notesd-sysext.md) for the zero-attested-pins build case.
 - **Date:** 2026-10-28
 
 ## Context

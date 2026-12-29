@@ -7,12 +7,6 @@
 # image /etc sits under the read-only composefs root, shadowed by the
 # writable /etc bind mount. A bind mount of / WITHOUT submounts exposes it.
 #
-# On native A/B images (marker /usr/lib/snosi/native-ab) the root is EROFS
-# and live /etc is an overlay whose lowerdir is /.etc.lower on that same
-# root; the bind-mount trick would expose /.etc.lower AND an empty /etc
-# mountpoint dir at <mnt>/etc, diffing against the wrong tree. Use
-# /.etc.lower directly instead — see resolve_pristine().
-#
 # Classes:
 #   M path   modified locally (content, permissions, or symlink target)
 #   D path   deleted locally (exists in the image, not in live /etc)
@@ -71,22 +65,10 @@ fi
 # bypassed entirely and the root requirement is relaxed so
 # test/snosi-etc-diff-test.sh can drive fixture trees as non-root.
 LIVE_ETC=/etc
-NATIVE_AB_MARKER=/usr/lib/snosi/native-ab
 
-# Resolve the pristine image /etc tree into $PRISTINE. On native A/B images
-# (marker present) the canonical pristine tree is /.etc.lower directly, no
-# mount needed. On bootc/composefs, bind-mount / (without submounts) so the
-# read-only pristine /etc hidden beneath the live /etc mount becomes
-# reachable; this installs an EXIT trap to unmount it.
+# Resolve the pristine image /etc tree into $PRISTINE. Bind-mount / without
+# submounts to uncover the image's /etc, and unmount it on exit.
 resolve_pristine() {
-    if [[ -e "$NATIVE_AB_MARKER" ]]; then
-        if [[ ! -d /.etc.lower ]]; then
-            echo "snosi-etc-diff: native A/B marker present but /.etc.lower is missing or not a directory" >&2
-            exit 1
-        fi
-        PRISTINE=/.etc.lower
-        return
-    fi
     # NOT `local`: the EXIT trap invokes cleanup() after resolve_pristine()
     # has already returned, so this must stay reachable as a script-global
     # for the trap's dynamic scope lookup (a `local` here dies with "mnt:

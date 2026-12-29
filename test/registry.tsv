@@ -72,6 +72,7 @@ forky-sysext-names-test.sh	ci	validate.yml
 forky-publish-workflow-test.py	ci	validate.yml
 mkosi-build-retry-test.sh	ci	validate.yml
 mkosi-build-retry-wiring-test.py	ci	validate.yml
+system-image-socket-test.sh	ci	validate.yml
 var-audit-suite-map-test.sh	ci	validate.yml
 frostyard-apt-image-component-test.sh	ci	build-images.yml,validate.yml
 gdm-autologin-scope-test.sh	ci	validate.yml
@@ -119,6 +120,7 @@ snosi-kargs-test.sh	ci	validate.yml
 snosi-stream-test.sh	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
 snow-gtk-theme-test.py	ci	validate.yml
+snow-keyring-mask-test.py	ci	validate.yml
 socat-package-test.sh	ci	validate.yml
 suite-isolation-test.sh	ci	validate.yml
 suite-sysexts-test.sh	ci	validate.yml
@@ -127,7 +129,6 @@ sunshine-capabilities-test.sh	ci	validate.yml
 sunshine-package-dependencies-test.sh	ci	validate.yml
 sysext-authoring-contract-test.sh	ci	validate.yml
 sysext-divergent-libs-test.sh	ci	validate.yml
-sysext-lodge-accounts-guard-test.sh	ci	validate.yml
 sysext-postoutput-test.sh	ci	validate.yml
 sysext-reload-manager-guard-test.sh	ci	validate.yml
 sysext-required-paths-test.sh	ci	validate.yml

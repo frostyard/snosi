@@ -273,7 +273,7 @@ status=$(cap bootc status --format json)
 
 image=$(jq -r '.spec.image.image // empty' <<<"$status")
 if [[ -z "$image" ]]; then
-    # Not a bootc-managed system (e.g. an nbc A/B install): nothing to do.
+    # Not a bootc-managed system: nothing to do.
     complete_run nothing-new "No bootc image spec; not a bootc-managed system. Nothing to do."
 fi
 read_stage_status "$status"

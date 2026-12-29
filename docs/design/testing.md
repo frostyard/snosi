@@ -114,6 +114,9 @@ dpkg-status gate that blocks OCI publication when `frostyard-nbc` is installed.
 `test/updex-timer-guard-test.sh` fixtures the `updex-timer.finalize` build
 guard (updex's update timer and `updex-suite-switch.service` must ship and be
 in the enablement manifest), its composition wiring and the base preset lines.
+`test/system-image-socket-test.sh` checks the units, polkit actions and updex
+build guard of `org.frostyard.SystemImage` (ADR-0054). It does not start the
+socket or ask polkit: that needs a booted image.
 `test/snosi-health-timer-guard-test.sh` does the same for
 `snosi-health-timer.finalize` (the timer, the service, `/usr/bin/snosi-health`
 and the manifest entry). `test/snosi-health-test.sh` drives the collector
@@ -182,7 +185,7 @@ untested/waived status, historical status markers and the no-R2-deletion
 boundary; it never accesses R2. It runs in `make verify` as well as its
 existing `validate.yml` step.
 `test/firn-installer-iso-test.sh --static` checks Firn's Forky sandbox and the
-exact `Packages=frostyard-firn=0.14.0` and `Packages=frostyard-firn-gui=0.14.0`
+exact `Packages=frostyard-firn=0.14.1` and `Packages=frostyard-firn-gui=0.14.1`
 pins. It rejects competing selectors in the root `mkosi.conf`, the profile's
 `mkosi.conf`, and the shared installer fragment, and forbids installer-local
 `mkosi.conf.d` paths. It checks that the ISO runs `firn-gui --kiosk` under cage,
@@ -353,7 +356,9 @@ default build is identical when every forky fragment is cut down to its
 Snow, Snowfield, Sundog) carries the forky sandbox and extra trees after the
 trixie ones and no package that a trixie-matched fragment names, and that
 the forky default (sysext) build has no image that `mkosi.conf.d/trixie.conf`
-adds, such as `sunshine`. Each of its Python helpers runs through
+adds, such as `sunshine`. Both suite summaries check the scope of the
+polkit socket wants link, the shared alternatives postinst, and the Docker
+and Tailscale revision bump. Each of its Python helpers runs through
 `run_verdicts`, which fails closed: a helper that stops early (an exception or
 malformed summary JSON), reports a verdict count that differs from its lines,
 gives fewer verdicts than the minimum, or exits nonzero without a failed

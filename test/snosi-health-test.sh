@@ -227,6 +227,9 @@ sed -e "s#/run/snosi/#$MOTD_DIR/#g" -e 's/if \[\[ \$EUID -ne 0 \]\]; then/if fal
 cli_run() {
     PATH="$status_bin:$PATH" BOOTC_CALLS="$calls" BOOTC_STATUS="$1" bash "$MOTD_DIR/cli"
 }
+out=$(cli_run '{"spec":{},"status":{}}')
+check "CLI: no followed image reports an unmanaged system without naming an updater" \
+    grep -qxF 'Following:  (not a bootc-managed system)' <<<"$out"
 with_stage=$(jq '.status.staged = {image:{imageDigest:"sha256:0123456789abcdef0123"},downloadOnly:false}' <<<"$queued")
 locked=$(jq '.status.staged.downloadOnly = true' <<<"$with_stage")
 for status in "$queued" "$locked"; do

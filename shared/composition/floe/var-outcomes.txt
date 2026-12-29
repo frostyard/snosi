@@ -19,18 +19,8 @@
 # identity under /usr/lib/sysimage/dpkg; base tmpfiles links identity entries
 # at boot while preserving this directory and mutable administrator state.
 lib/dpkg*	image-metadata
-# aspell's dictionary directory — EMPTY on floe (aspell/aspell-en are
-# snow-only packages; only the base aspell.conf tmpfiles rule creates the
-# bare directory here), but relocated to /usr/lib/sysimage/aspell by the
-# retained native-gated aspell finalize block so every native product
-# ships the same /var/lib/aspell relocation-symlink shape and the shared
-# 00-snosi-aspell.conf tmpfiles rule (shared/outformat/ab-root/tree) never
-# creates a dangling symlink on a fresh /var. Same dual-shape bare-`*`
-# glob as lib/dpkg*: native builds show the relocation symlink, bootc
-# builds the (here empty) real directory. See the snow map's lib/aspell*
-# entry for the populated case this relocation actually fixes (compiled
-# *.rws dictionaries reached via absolute /usr/lib/aspell dict-dir
-# symlinks that would otherwise dangle after a native install).
+# Floe has no aspell dictionaries. The base aspell.conf tmpfiles rule
+# creates the bare directory; there is no native relocation symlink.
 lib/aspell*	image-metadata
 
 # --- tmpfiles: directories a shipped tmpfiles.d rule recreates -------------

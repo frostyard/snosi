@@ -15,6 +15,7 @@ before changing an interface.
 | --- | --- | --- |
 | Frostyard bootc/libostree debs | `shared/packages/bootc/mkosi.conf` in each OCI profile; each suite's pair in `shared/packages/bootc/{trixie,forky}.conf` | The bootc CLI/storage digest implementation must work against the selected Forky systemd family; repeat build-root bwrap checks on version changes. |
 | `frostyard-updex` deb | Base sysext `.feature`/`.transfer` registrations and chairlift | Per-component systemd-sysupdate discovery and Updex's CLI/Go SDK schema; keep the component-capable release ahead of clients. |
+| `frostyard-updex` deb (`updex system-image-server`, hidden) | `snosi-system-image@.service` in base | One accepted connection on descriptor 3; it asks polkit about `org.frostyard.SystemImage.upgrade`, runs `/usr/libexec/bootc-update-stage` and reads its last line. Clients see only the [Varlink contract](specs/system-image-varlink.md) ([ADR-0054](adr/0054-serve-system-image-updates-over-varlink.md)). 🟢 `system-image-server.chroot` fails an image build with `frostyard-updex` below 2.7.0 or without the command. |
 | `frostyard-chairlift` deb | Snow/Snowfield and Sundog package sets | Desktop feature UI; the retired native OS firstboot backend does not ship. |
 | `frostyard-chairlift` deb (`/usr/bin/chairlift-first-run`, chairlift ADR-0014) | Snow tree autostart entry `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` | `Type=Application`, only the keys `Name`, `GenericName`, `Comment` (and their localized forms), `Exec`, `Icon`, `Terminal=false`, `NoDisplay`, `StartupNotify`, `Categories` and `Version` (no `TryExec`, `OnlyShowIn`, `Hidden` or other launch condition), `Exec=/usr/bin/chairlift-first-run` exactly, and the program executable by every user; the program gates on `${XDG_CONFIG_HOME:-~/.config}/chairlift/first-run.done` or the legacy `snow-first-setup.done`, and `--mark-done` writes both. The deb ships no autostart entry. 🟢 `first-login.finalize` fails Snow/Snowfield without the executable, with another `Exec`, or with zero or two first-login entries ([ADR-0028](adr/0028-first-login-runs-chairlift-first-run.md)). It also requires installed `frostyard-chairlift` at least 0.19.0 so the new Thunderbird offer detects installs under the retired ID. |
 | Snow tree `/usr/share/snow/first-run/apps.json` | chairlift first run (`first_run_apps_group`, default `apps_path`) | First-setup's shape: category → `[{name, id, active?}]`, `active` defaults to true, ids are valid Flatpak application IDs and unique. Snosi ships no chairlift config. At most 1 MiB. 🟢 `first-login-check.py` (finalize and `test/first-login-trigger-test.sh`) fails the build on every fault chairlift's `LoadApps`/`ParseApps` rejects, and also on a duplicate JSON key or an empty category key; chairlift hides the Apps step on a bad list. |
@@ -107,7 +108,9 @@ unlocked is reported as ` [snosi-result=new] [snosi-result=unlocked]`. If a
 queued rollback stops the check after a new download was verified but before
 unlock was confirmed, the line ends in ` [snosi-result=new] [snosi-result=going-back]`.
 If unlock was also confirmed, `unlocked` appears before `going-back`. A failed
-or interrupted invocation emits no result tags.
+or interrupted invocation emits no result tags. The
+[system image service](specs/system-image-varlink.md) passes these tokens on, and
+takes any other last line for a failure: change them together with updex.
 
 | Token | Meaning |
 | --- | --- |

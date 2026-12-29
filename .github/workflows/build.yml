@@ -210,7 +210,7 @@ jobs:
         # API of a public repository needs no other scope.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./shared/download/verify-attestations.sh
+        run: ./shared/download/verify-attestations.sh --allow-empty
 
       - name: Build main and sysexts
         env:
@@ -395,7 +395,7 @@ jobs:
         # downloads the same pinned first-party debs.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./shared/download/verify-attestations.sh
+        run: ./shared/download/verify-attestations.sh --allow-empty
 
       - name: Build forky sysexts
         # No himmelblau step: the himmelblau sysext stays trixie-only for now

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Serves one connection to snosi-system-image.socket (ADR-0054). updex asks
+# polkit and then runs /usr/libexec/bootc-update-stage.
+#
+# There is no RuntimeMaxSec=: a download may take hours. There are no sandbox
+# options: podman and bootc run in this service, and no option has been tested
+# with them.
+[Unit]
+Description=System Image Update Service (Varlink)
+Documentation=https://github.com/frostyard/snosi/blob/main/docs/specs/system-image-varlink.md
+ConditionKernelCommandLine=composefs
+CollectMode=inactive-or-failed
+
+[Service]
+# "-": any user can send a bad request, and that must not leave a failed unit.
+ExecStart=-/usr/bin/updex system-image-server

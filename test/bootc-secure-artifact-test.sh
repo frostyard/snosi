@@ -109,6 +109,16 @@ validate_gpt_auto_cryptsetup() (
 
     validate_initrd_root_unlock "$initrd_root" || return 1
 
+    # Snow starts Plymouth before switch-root, so the real-root wait alone
+    # cannot protect the first Plymouth start from DRM/fbcon races.
+    if grep -Eq '^ID="?snow(field)?"?$' "$ROOTFS/usr/lib/os-release"; then
+        local dropin=usr/lib/systemd/system/plymouth-start.service.d/10-wait-drm.conf
+        if ! cmp -s "$ROOTFS/$dropin" "$initrd_root/$dropin"; then
+            echo "Error: Snow initramfs does not carry the Plymouth DRM/fbcon wait" >&2
+            return 1
+        fi
+    fi
+
     generator_root=/run/snosi-gpt-auto-generator-test
     mkdir -p \
         "$initrd_root$generator_root/normal" \
@@ -181,6 +191,10 @@ if [[ ${FIXTURE_OMIT_ROOT_UNLOCK:-0} != 1 ]]; then
     cp "$ROOT_UNLOCK_MODULE/device.conf" "$device/50-snosi-root-unlock.conf"
     cp "$ROOT_UNLOCK_MODULE/cryptsetup.conf" "$service/50-snosi-root-unlock.conf"
 fi
+if [[ ${FIXTURE_OMIT_PLYMOUTH_WAIT:-0} != 1 ]]; then
+    mkdir -p "${PLYMOUTH_WAIT%/*}"
+    cp "$ROOTFS/$PLYMOUTH_WAIT" "$PLYMOUTH_WAIT"
+fi
 case ${FIXTURE_NVPCR:-} in
     masked|unmasked)
         mkdir -p usr/lib/nvpcr
@@ -216,7 +230,11 @@ EOF
     printf '#!/bin/sh\nexit 0\n' >"$fixture/bin/zstd"
     chmod +x "$fixture/bin/objcopy" "$fixture/bin/lsinitrd" "$fixture/bin/chroot" "$fixture/bin/zstd"
 
-    ROOTFS="$fixture/root"
+    export ROOTFS="$fixture/root"
+    export PLYMOUTH_WAIT=usr/lib/systemd/system/plymouth-start.service.d/10-wait-drm.conf
+    mkdir -p "$ROOTFS/usr/lib" "$ROOTFS/${PLYMOUTH_WAIT%/*}"
+    printf 'ID="snow"\n' >"$ROOTFS/usr/lib/os-release"
+    cp "$ROOT_DIR/shared/snow/tree/$PLYMOUTH_WAIT" "$ROOTFS/$PLYMOUTH_WAIT"
     export ROOT_UNLOCK_MODULE="$ROOT_DIR/shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-root-unlock"
     PATH="$fixture/bin:$PATH" SNOSI_GPT_AUTO_FIXTURE=1 \
         FIXTURE_NVPCR='' validate_gpt_auto_cryptsetup
@@ -247,6 +265,13 @@ EOF
         echo "Error: an initramfs whose root unlock prompt gives up was not diagnosed" >&2
         return 1
     }
+
+    if output=$(PATH="$fixture/bin:$PATH" SNOSI_GPT_AUTO_FIXTURE=1 \
+        FIXTURE_OMIT_PLYMOUTH_WAIT=1 validate_gpt_auto_cryptsetup 2>&1) ||
+        [[ $output != *"does not carry the Plymouth DRM/fbcon wait"* ]]; then
+        echo "Error: missing initramfs Plymouth wait was not diagnosed" >&2
+        return 1
+    fi
 
     # The real validation path must reject an initrd with unmasked NvPCR
     # definitions, as dracut 113 builds it without 90snosi-nvpcr-mask (#1378).

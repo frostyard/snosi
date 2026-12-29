@@ -3,12 +3,13 @@
 # Verify the GitHub build-provenance attestation of pinned first-party .deb
 # files (ADR-0024).
 #
-# Usage: verify-attestations.sh [KEY...]
+# Usage: verify-attestations.sh [KEY... | --allow-empty]
 #
 # Each KEY names an entry of the checksums file that carries an `attestation`
 # object ({"repository": "OWNER/REPO", "signer_workflow": "PATH"}). With no KEY,
 # every entry that has an `attestation` object is checked, and it is an error
-# when there is none. The script downloads each file through verified_download
+# when there is none unless --allow-empty is given (builds with no attested
+# inputs). The script downloads each file through verified_download
 # (so the pinned SHA-256 must match first) and then runs
 #   gh attestation verify FILE --repo R --signer-workflow R/W \
 #       --source-ref refs/tags/v<version> --deny-self-hosted-runners
@@ -36,8 +37,15 @@ die() {
 [[ -f "$CHECKSUMS_FILE" ]] || die "checksums file not found: $CHECKSUMS_FILE"
 command -v jq >/dev/null 2>&1 || die "jq is required"
 command -v "$gh_bin" >/dev/null 2>&1 || die "GitHub CLI not found: $gh_bin"
-jq -e 'type == "object"' "$CHECKSUMS_FILE" >/dev/null 2>&1 ||
-    die "checksums file is not a JSON object: $CHECKSUMS_FILE"
+jq -es 'length == 1 and (.[0] | type == "object" and all(.[]; type == "object"))' "$CHECKSUMS_FILE" >/dev/null 2>&1 ||
+    die "checksums file must contain one JSON object of pin objects: $CHECKSUMS_FILE"
+
+allow_empty=0
+if [[ "${1:-}" == --allow-empty ]]; then
+    shift
+    (($# == 0)) || die "--allow-empty does not accept explicit keys"
+    allow_empty=1
+fi
 
 # A key is a plain name: it becomes a file name, a log line and a list item, so
 # it must not carry a newline, a slash or a space. The same rule is applied to
@@ -72,11 +80,18 @@ else
     if [[ "$bad" != "[]" ]]; then
         fail_key "$bad" "attested entries with invalid key names"
     fi
-    mapfile -t keys < <(jq -r --arg re "$key_re_jq" 'to_entries[]
-        | select((.value | type) == "object" and (.value | has("attestation")))
+    selected=$(jq -r --arg re "$key_re_jq" 'to_entries[]
+        | select(.value | has("attestation"))
         | select(.key | test($re))
-        | .key' "$CHECKSUMS_FILE")
-    ((${#keys[@]} > 0)) || die "no entry with attestation metadata in $CHECKSUMS_FILE"
+        | .key' "$CHECKSUMS_FILE") || die "cannot read $CHECKSUMS_FILE"
+    if [[ -n "$selected" ]]; then
+        mapfile -t keys <<<"$selected"
+    elif ((allow_empty && !failed)); then
+        printf 'verify-attestations: no attested pins\n'
+        exit 0
+    else
+        die "no entry with attestation metadata in $CHECKSUMS_FILE"
+    fi
 fi
 
 work=$(mktemp -d)

@@ -80,7 +80,7 @@ bootc_status() {
 
     echo "Running:    snosi ${running_version:-unknown}"
     if [[ -z "$image" ]]; then
-        echo "Following:  (not a bootc-managed system; updates handled by nbc)"
+        echo "Following:  (not a bootc-managed system)"
         return 0
     fi
     echo "Following:  $image"
