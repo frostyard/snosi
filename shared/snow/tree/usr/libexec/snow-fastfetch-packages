@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Keep the count local. Fastfetch's Packages module also probes unrelated
+# managers; not every build lets the config disable those probes.
+set -eu
+export LC_ALL=C
+
+deb=$(/usr/bin/awk '$0 == "Status: install ok installed" { n++ } END { print n+0 }' /usr/lib/sysimage/dpkg/status)
+refs=$(/usr/bin/flatpak list --columns=ref)
+flatpak=$(printf '%s\n' "$refs" | /usr/bin/awk 'NF { n++ } END { print n+0 }')
+
+# Count installed formulae/casks, not taps or multiple versions of a formula.
+brew=0
+for pkg in /home/linuxbrew/.linuxbrew/Cellar/* /home/linuxbrew/.linuxbrew/Caskroom/*; do
+    [ ! -d "$pkg" ] || brew=$((brew + 1))
+done
+
+printf '%s deb, %s Flatpak, %s Homebrew\n' "$deb" "$flatpak" "$brew"

@@ -1,0 +1,46 @@
+{
+  "logo": {
+    "type": "file",
+    "source": "/usr/share/snow/branding/fastfetch-snowflake.txt",
+    "padding": { "left": 1, "right": 3 },
+    "color": { "1": "\u001b[38;2;22;139;208m", "2": "\u001b[38;2;22;121;155m", "3": "\u001b[38;2;38;119;166m" }
+  },
+  "display": {
+    "color": { "keys": "default" },
+    "key": { "width": 12 }
+  },
+  "modules": [
+    { "type": "os", "format": "{name} ({codename})" },
+    {
+      "type": "command",
+      "key": "Image",
+      "shell": "/bin/sh",
+      "text": "awk -F= '$1 == \"IMAGE_VERSION\" { gsub(/\"/, \"\", $2); print $2; exit }' /usr/lib/os-release"
+    },
+    "kernel",
+    { "type": "host", "key": "Computer" },
+    "cpu",
+    { "type": "gpu", "detectionMethod": "pci" },
+    "memory",
+    {
+      "type": "command",
+      "key": "Disk (/var)",
+      "shell": "/bin/sh",
+      "text": "LC_ALL=C df --local -h --output=used,size,pcent /var | awk 'NR == 2 { printf \"%s / %s (%s)\\n\", $1, $2, $3 }'"
+    },
+    { "type": "de", "key": "Desktop", "format": "{pretty-name}" },
+    "uptime",
+    {
+      "type": "command",
+      "key": "Packages",
+      "shell": "/bin/sh",
+      "text": "/usr/libexec/snow-fastfetch-packages"
+    },
+    {
+      "type": "command",
+      "key": "Extensions",
+      "shell": "/bin/sh",
+      "text": "cat /usr/.systemd-sysext/extensions /opt/.systemd-sysext/extensions 2>/dev/null | awk 'NF && !seen[$0]++ { printf \"%s%s\", sep, $0; sep = \", \" } END { print sep ? \"\" : \"None\" }'"
+    }
+  ]
+}
