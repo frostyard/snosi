@@ -254,6 +254,40 @@ collector's inputs are other contracts:
   systemd-cryptsetup and kernel lines. The systemd-cryptsetup texts are
   systemd v262's; the Forky sentinel PR body asks for a recheck.
 
+#### Kernel storage and verification records
+
+`integrity_error` summarizes warning-or-worse kernel diagnostics, not a
+comparison against the signed image. Its v1 schema is unchanged:
+
+- `fs-verity` and `dm-verity` name the verifier, not the system image.
+- An EROFS read diagnostic with `EINTR` (`-4`) or an `ERESTART*` errno
+  is not counted. Other EROFS errors (including `EUCLEAN` and `EIO`) and
+  overlayfs digest failures count as `other` when their messages do not
+  establish a link to the running system tree. The original messages are
+  kept in the private details file. `composefs` is reserved for positively
+  attributed system-tree errors, not inferred from a driver name.
+- After updating, the next successful collection (hourly or
+  `sudo systemctl start snosi-health.service`) removes a legacy single-
+  occurrence, single-line `composefs` record if its only saved line is an
+  interrupted EROFS read. This works across a reboot. Older aggregates
+  without conclusive details age out normally (90 days from last seen).
+
+Both [Trixie backports' Linux 7.3.8](https://sources.debian.org/src/linux/7.3.8-1~bpo13%2B1/)
+and [Forky's Linux 7.3.11](https://sources.debian.org/src/linux/7.3.11-1/)
+emit `erofs (device <id>): failed to read inode meta block (nid: <n>): <errno>`
+(`fs/erofs/inode.c`, `super.c`). For corruption an EROFS message can instead
+say `bogus i_mode (<mode>) @ nid <n>` without printing the returned
+`-EFSCORRUPTED` (`-EUCLEAN`). Bootc 1.17.5 and composefs-rs 0.10.0
+mount the file-backed EROFS metadata layer detached and pass it by fd to
+overlayfs. EROFS logs the lower layer's anonymous major:minor, not the
+`composefs:<digest>` root overlay source that mountinfo exposes.
+A loop device such as `loop14p1` is not that file-backed layer. The
+overlayfs warning `lower file '<name>' has the wrong fs-verity digest`
+(`fs/overlayfs/util.c`, returns `-EIO`) names no device. A data or image
+file's fs-verity failure can report `fs-verity (<backing device>, inode <n>):
+FILE CORRUPTED!` (`fs/verity/init.c`, `verify.c`); that does not identify
+which overlay, if any, was reading the file.
+
 `test/snosi-health-test.sh` validates the output against a pinned byte copy
 of core's `v1.json` (`test/fixtures/snosi-health/schema/`) with
 `test/lib/json_schema_subset.py`.

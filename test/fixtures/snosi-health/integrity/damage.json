@@ -1,0 +1,5 @@
+{"__REALTIME_TIMESTAMP":"1793862100000000","PRIORITY":"3","MESSAGE":"erofs (device 0:42): bogus i_mode (170000) @ nid 16017657"}
+{"__REALTIME_TIMESTAMP":"1793862200000000","PRIORITY":"3","MESSAGE":"erofs (device 0:42): failed to read inode meta block (nid: 16017657): -117"}
+{"__REALTIME_TIMESTAMP":"1793862300000000","PRIORITY":"3","MESSAGE":"erofs (device loop14p1): failed to read inode meta block (nid: 16017657): -5"}
+{"__REALTIME_TIMESTAMP":"1793862400000000","PRIORITY":"3","MESSAGE":"erofs: cannot read erofs superblock: -EIO"}
+{"__REALTIME_TIMESTAMP":"1793862500000000","PRIORITY":"4","MESSAGE":"overlayfs: lower file 'data-object' has the wrong fs-verity digest"}

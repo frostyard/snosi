@@ -622,6 +622,15 @@ collect_tpm() {
 }
 
 # S6 integrity_error --------------------------------------------------------
+# Linux EROFS prints read errnos as %d or %pe. Only skip a read diagnostic
+# with an exact EINTR/ERESTART* token at the errno position, not e.g. -40.
+read -r -d '' JQ_INTEGRITY <<'JQ' || true
+def erofs: test("^erofs(?: \\(device [^)]+\\))?: ");
+def erofs_interrupted_read:
+    test("^erofs(?: \\(device [^)]+\\))?: (?:failed to read|cannot read|read error|readahead error)")
+    and test(" -(?:4|85|51[2346]|EINTR|ERESTART(?:SYS|NOINTR|NOHAND|_RESTARTBLOCK)?)(?:$| @ )");
+JQ
+
 collect_integrity() {
     local out
     command -v journalctl >/dev/null || return 0
@@ -630,13 +639,17 @@ collect_integrity() {
         return 0
     fi
     [[ -n $out ]] || return 0
-    jq -nc --arg now "$now" "$JQ_LIB"'
+    jq -nc --arg now "$now" "$JQ_LIB$JQ_INTEGRITY"'
+        # bootc mounts the file-backed EROFS metadata layer by fd, detached.
+        # The root overlay does not expose the anonymous lower-layer device ID.
+        # Overlayfs digest warnings name only a dentry, not a device or mount.
+        # Neither message identifies the system tree.
         def subsystem:
-          if test("^fs-verity \\(") then "fs-verity"
+          if test("^fs-verity(?: \\(|: )") then "fs-verity"
           elif test("^device-mapper: verity") and test("corrupt|error|fail|mismatch"; "i") then "dm-verity"
-          elif test("^overlayfs: .*(fs-verity|verity|digest)") then "composefs"
-          elif test("^erofs[: ]") and test("corrupt|error|fail|invalid"; "i") then "composefs"
-          elif test("^composefs") then "composefs"
+          elif erofs then (if erofs_interrupted_read then null else "other" end)
+          elif test("^overlayfs: (lower file .* (has (no|the wrong) fs-verity digest|failed to load fs-verity info)|metacopy file .* has no digest specified)$")
+            then "other"
           else null end;
         [inputs
          | select(((.PRIORITY // "6") | str // "6" | tonumber? // 6) <= 4)
@@ -769,7 +782,15 @@ jq -n \
     --arg uc "$uc_hash" \
     --arg lr "${lr_hash:-$prev_lr}" \
     --argjson updex_keys "$updex_keys" \
-    "$JQ_LIB"'
+    "$JQ_LIB$JQ_INTEGRITY"'
+    # Older collectors called EROFS reads composefs errors. Retire a record
+    # only when the saved evidence accounts for the whole record. The log may
+    # be from a previous boot; no live journal entry is needed to remove it.
+    def old_interrupted_read($details):
+        try (.kind == "integrity_error" and .detail.subsystem == "composefs"
+             and .detail.count == "1" and .occurrences == 1
+             and ($details[.id].messages | type == "array" and length == 1
+                  and (.[0] | type == "string" and erofs_interrupted_read))) catch false;
     def tsmax($a; $b): if $a == null then $b elif $b == null then $a elif $a > $b then $a else $b end;
     def tsmin($a; $b): if $a == null then $b elif $b == null then $a elif $a < $b then $a else $b end;
     def mergex($a; $b): reduce ($b | keys[]) as $k ($a;
@@ -781,8 +802,11 @@ jq -n \
                version: (if ($image_version | imgver) then $image_version else null end)},
        secure: $secure,
        client: (if ($client | re("^snosi-health/[0-9]{14}$")) then $client else null end)} as $env
-    | (($prev // {}).problems // [] | map(select(type == "object" and (.id | re("^[0-9a-f]{16}$"))))
-       | map({key: .id, value: .}) | from_entries) as $recs0
+    | (($prev // {}).problems // []
+       | map(select(type == "object" and (.id | re("^[0-9a-f]{16}$")))
+             | select(old_interrupted_read(($pdet // {}).problems // {}) | not)
+             | {key: .id, value: .})
+       | from_entries) as $recs0
     | (if ($st.boot_id // "") == $boot and $boot != "" then ($st.boot_slots // {}) else {} end) as $slots0
     # Each observation here is new: the journal cursor, the update-check hash,
     # the updex keys and the boot slots of state.json are committed in 1

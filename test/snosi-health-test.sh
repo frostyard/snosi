@@ -543,8 +543,8 @@ check "S6: 2 fs-verity errors give the 2-10 bucket" \
     detail_is '.kind == "integrity_error" and .detail.subsystem == "fs-verity"' '{"subsystem":"fs-verity","count":"2-10"}'
 check "S6: 1 dm-verity error gives the 1 bucket" \
     detail_is '.kind == "integrity_error" and .detail.subsystem == "dm-verity"' '{"subsystem":"dm-verity","count":"1"}'
-check "S6: an overlayfs verity error counts as composefs" \
-    detail_is '.kind == "integrity_error" and .detail.subsystem == "composefs"' '{"subsystem":"composefs","count":"1"}'
+check "S6: an overlayfs verity error does not identify the system tree" \
+    detail_is '.kind == "integrity_error" and .detail.subsystem == "other"' '{"subsystem":"other","count":"1"}'
 
 # S7
 check "S7: a system crash of a /usr program is reportable" \
@@ -848,6 +848,49 @@ check "a previous record is re-sanitized (no extra key, no instance, no unknown 
     '[["detail","first_seen","id","kind","last_seen","occurrences","reportable","week"],{"result":"exit-code","shipped":true},false]'
 no_sentinels
 if validate_problems; then pass "pruned records validate"; else fail "pruned records validate"; fi
+
+# --- 3h. EROFS attribution and interrupted reads --------------------------
+setup_fixture
+# A file-backed root lower layer logs an anonymous dev_t; loop14p1 is
+# another image. None of these messages carries the root overlay's source.
+cp "$FIXTURES/integrity/interrupted.json" "$FIX/kernel.json"
+shift_times "$FIX/kernel.json"
+collect
+check "S6: no integrity record for the reported EINTR or restart errnos" \
+    test "$(count_of '.kind == "integrity_error"')" -eq 0
+
+cp "$FIXTURES/integrity/damage.json" "$FIX/kernel.json"
+shift_times "$FIX/kernel.json"
+collect
+check "S6: EROFS and overlayfs failures stay visible without blaming composefs" \
+    detail_is '.kind == "integrity_error"' '{"subsystem":"other","count":"2-10"}'
+check "S6: details retain both EROFS devices, EUCLEAN, EIO and the digest warning" \
+    test "$(jq -r '.problems[] | select(.kind == "integrity_error") | .messages[]' "$DETAILS")" = \
+         "$(jq -r '.MESSAGE' "$FIX/kernel.json")"
+check "S6: no device name or digest warning reaches the report fields" \
+    bash -c '! grep -qE "loop14p1|0:42|wrong fs-verity digest" "$1"' _ "$PROBLEMS"
+check "S6: unattributed errors still validate under v1" validate_problems
+
+# Seed output from a previous boot: one proven false record and one
+# aggregate with incomplete history that must not be erased.
+setup_fixture
+rm "$FIX/kernel.json"
+mkdir -p "$STATE"
+jq -n --argjson now "$now_s" '
+    def rec($id; $count): {id: $id, kind: "integrity_error", occurrences: 1,
+        detail: {subsystem: "composefs", count: $count},
+        first_seen: (($now - 3600) | todate), last_seen: (($now - 3600) | todate)};
+    {format: 1, problems: [rec("aaaaaaaaaaaaaaaa"; "1"), rec("bbbbbbbbbbbbbbbb"; "2-10")]}
+' >"$PROBLEMS"
+jq -n --arg m "$(jq -r .MESSAGE < <(head -n1 "$FIXTURES/integrity/interrupted.json"))" '
+    {format: 1, problems: {aaaaaaaaaaaaaaaa: {messages: [$m]}, bbbbbbbbbbbbbbbb: {messages: [$m]}}}
+' >"$DETAILS"
+collect
+check "S6: the old single-line false positive goes away even after reboot" \
+    test "$(count_of '.id == "aaaaaaaaaaaaaaaa"')" -eq 0
+check "S6: its old details are removed but ambiguous history is kept" \
+    jq -e '(.problems | has("aaaaaaaaaaaaaaaa") | not) and (.problems | has("bbbbbbbbbbbbbbbb"))' "$DETAILS"
+check "S6: the old aggregate is still recorded" test "$(occurrences bbbbbbbbbbbbbbbb)" -eq 1
 
 printf '# Results: %d passed, %d failed, %d total\n' "$PASS" "$FAIL" "$((PASS + FAIL))"
 [[ $FAIL -eq 0 ]]
