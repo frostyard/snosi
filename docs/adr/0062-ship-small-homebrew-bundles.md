@@ -15,7 +15,9 @@ need a new catalog format to offer smaller sets.
 Replace Snow and Snowfield's catch-all CLI Brewfile with six small sets:
 everyday terminal, shell workflow, Git and code hosting, shell scripting,
 data files, and system checks. Offer chezmoi on its own because managing
-dotfiles is a separate choice. Keep the existing font bundle.
+dotfiles is a separate choice. Keep `fonts.Brewfile` and offer three Nerd
+Fonts: FiraCode, 0xProto, and CaskaydiaMono. The other fonts remain
+available as individual Homebrew casks.
 
 Use official Homebrew formulae with Linux bottles and official font casks.
 Use plain Brewfiles with a description on the first line, without taps,

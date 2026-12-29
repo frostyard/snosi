@@ -1,2 +1,2 @@
 ### Changed
-- ChairLift offers smaller Homebrew bundles so you can install just the set of command-line tools you want.
+- ChairLift offers smaller Homebrew bundles for command-line tools and a bundle of three coding fonts.

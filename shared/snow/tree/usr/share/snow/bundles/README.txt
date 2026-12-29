@@ -16,8 +16,9 @@ Install that bundle:
     brew bundle --file=/usr/share/snow/bundles/everyday-terminal.Brewfile
 
 To install one tool instead of a whole bundle, use brew install with its
-formula name. Installing a bundle does not set up your shell, select a font,
-or initialize chezmoi. If you installed the old CLI bundle, its packages
+formula name. For a single font, use brew install --cask with its cask name.
+Installing a bundle does not set up your shell, select a font, or initialize
+chezmoi. If you installed the old CLI bundle, its packages
 are not uninstalled by the image update.
 
 ## For maintainers
