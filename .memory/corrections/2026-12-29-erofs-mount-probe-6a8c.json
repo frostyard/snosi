@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "snosi-health integrity_error collection",
+  "correction": "An EROFS error-level line alone is not evidence of damage: a filesystem-type probe can produce it on a device that is not EROFS. Count recognized read and corruption diagnostics, not mount probes, unsupported features or allocation failures.",
+  "evidence": "Blocking review of 07895c3f; Linux 7.3.8 and 7.3.11 fs/erofs/super.c erofs_read_superblock; bash test/snosi-health-test.sh with the superblock probe fixture.",
+  "promoted_to": "docs/integration-contracts.md"
+}

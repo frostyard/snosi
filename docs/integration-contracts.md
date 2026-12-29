@@ -260,11 +260,16 @@ collector's inputs are other contracts:
 comparison against the signed image. Its v1 schema is unchanged:
 
 - `fs-verity` and `dm-verity` name the verifier, not the system image.
-- An EROFS read diagnostic with `EINTR` (`-4`) or an `ERESTART*` errno
-  is not counted. Other EROFS errors (including `EUCLEAN` and `EIO`) and
-  overlayfs digest failures count as `other` when their messages do not
+- Only recognized EROFS read and corruption diagnostics count. A mount
+  probe (such as `cannot find valid erofs superblock`), an unsupported
+  feature, an allocation failure, or an interrupted read
+  (`EINTR`/`ERESTART*`) is not counted.
+  EROFS read or corruption errors (including `EUCLEAN` and `EIO`) and
+  overlayfs digest failures count as `other`; their messages do not
   establish a link to the running system tree. The original messages are
-  kept in the private details file. `composefs` is reserved for positively
+  kept in the private details file.
+- The collector does not emit any new `composefs` records today. That v1
+  value remains readable for history and is reserved for positively
   attributed system-tree errors, not inferred from a driver name.
 - After updating, the next successful collection (hourly or
   `sudo systemctl start snosi-health.service`) removes a legacy single-

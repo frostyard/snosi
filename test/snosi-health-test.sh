@@ -851,6 +851,13 @@ if validate_problems; then pass "pruned records validate"; else fail "pruned rec
 
 # --- 3h. EROFS attribution and interrupted reads --------------------------
 setup_fixture
+cp "$FIXTURES/integrity/probes.json" "$FIX/kernel.json"
+shift_times "$FIX/kernel.json"
+collect
+check "S6: an EROFS mount probe, unsupported features and allocation failure are not integrity errors" \
+    test "$(count_of '.kind == "integrity_error"')" -eq 0
+
+setup_fixture
 # A file-backed root lower layer logs an anonymous dev_t; loop14p1 is
 # another image. None of these messages carries the root overlay's source.
 cp "$FIXTURES/integrity/interrupted.json" "$FIX/kernel.json"
