@@ -1,0 +1,45 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Save the running image's frozen package list, never the live dpkg database.
+set -euo pipefail
+export LC_ALL=C
+shopt -s nullglob
+
+root=${1:-} # systemd uses the real root; fixtures supply an assembled tree
+cd "${STATE_DIRECTORY:?missing package history directory}"
+# shellcheck source=/dev/null
+. "$root/usr/lib/os-release"
+[[ ${IMAGE_ID:-} == snow || ${IMAGE_ID:-} == snowfield ]] || exit 0
+[[ ${VERSION_CODENAME:-} == trixie || ${VERSION_CODENAME:-} == forky ]] || exit 0
+[[ ${IMAGE_VERSION:-} =~ ^[0-9]{14}$ ]] || exit 0
+src="$root/usr/share/frostyard/$IMAGE_ID.packages.txt"
+[[ -s $src ]] || exit 0
+
+# Fixed-width sequence numbers preserve boot order even if the clock jumps.
+# Capture time is for display, not ordering; the suffix identifies the image.
+entries=()
+for file in *.packages.txt; do
+    [[ -f $file && ! -L $file &&
+        $file =~ ^[0-9]{10}\.[0-9]{8}T[0-9]{6}Z\.(snow|snowfield)\.(trixie|forky)\.[0-9]{14}\.packages\.txt$ ]] || continue
+    entries+=("$file")
+done
+last=
+if (( ${#entries[@]} )); then last=${entries[-1]}; fi
+suffix="$IMAGE_ID.$VERSION_CODENAME.$IMAGE_VERSION.packages.txt"
+if [[ $last != *".$suffix" ]]; then
+    sequence=${last%%.*}
+    printf -v sequence '%010d' "$((10#${sequence:-0} + 1))"
+    captured=$(date -u +%Y%m%dT%H%M%SZ)
+    file="$sequence.$captured.$suffix"
+    tmp=$(mktemp .capture.XXXXXX)
+    trap 'rm -f -- "$tmp"' EXIT
+    install -m 0644 -- "$src" "$tmp"
+    mv -T -- "$tmp" "$file"
+    entries+=("$file")
+fi
+
+# Prune only after the new list is complete. Retry pruning on a later boot
+# even if the current image is already recorded.
+if (( ${#entries[@]} > 10 )); then
+    rm -f -- "${entries[@]:0:${#entries[@]}-10}"
+fi

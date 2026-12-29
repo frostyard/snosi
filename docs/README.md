@@ -23,6 +23,7 @@ states intent; the categories below hold the record.
 - [adr/0002-ship-no-enablement-symlinks-in-etc.md](adr/0002-ship-no-enablement-symlinks-in-etc.md) — images ship zero unit-enablement symlinks in `/etc`; first-boot presets recreate them, with parity proven against a shipped manifest; upgrade reconciliation amended by [ADR-0046](adr/0046-preset-new-unit-names-on-upgrade.md)
 - [adr/0003-runtime-etc-mutation-ban.md](adr/0003-runtime-etc-mutation-ban.md) — shipped payload files may not mutate `/etc` at runtime; enforced by payload-directory scanning with a per-line `etc-guard-allow` escape hatch
 - [adr/0004-sysext-authoring-rules.md](adr/0004-sysext-authoring-rules.md) — sysexts are `/usr`-only overlays: `/opt` relocation, scoped factory-`/etc` capture, `Upholds=` activation, fail-closed `required-paths.txt` manifests
+- [adr/0061-keep-feature-copy-beside-the-recipe.md](adr/0061-keep-feature-copy-beside-the-recipe.md) — **Accepted:** keep feature descriptions next to build recipes and install a generated catalogue in the base image
 - [adr/0005-profiles-as-transport-kernel-selectors.md](adr/0005-profiles-as-transport-kernel-selectors.md) — profiles reduce to transport+kernel selectors via the `Dependencies=` reset idiom and ordered `Include=` fragment layering
 - [adr/0006-name-triggered-publication-guards.md](adr/0006-name-triggered-publication-guards.md) — a profile is production purely by name; static textual guards pin secure posture on production profiles and forbid it on dev fixtures
 - [adr/0007-frozen-contract-executable-allowlist.md](adr/0007-frozen-contract-executable-allowlist.md) — frozen contract docs get an executable form and an allowlist that fails closed in both directions, so it shrinks to empty
@@ -76,9 +77,10 @@ states intent; the categories below hold the record.
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available
 - [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** base ships the socket, units and polkit actions of `org.frostyard.SystemImage`; one method, `Upgrade`, runs the unchanged stager through `updex system-image-server`; image builds need `frostyard-updex` 2.7.0 or later
 - [adr/0056-use-igloo-on-forky-snow.md](adr/0056-use-igloo-on-forky-snow.md) — **Proposed:** select native Igloo on Forky Snow and Snowfield; keep the Ptyxis desktop ID and command usable across update and rollback
+- [adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md](adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md) — **Accepted:** let the active local user on Snow and Snowfield open vhost-vsock without joining `kvm`
 - [adr/0057-ship-whats-new-with-snow.md](adr/0057-ship-whats-new-with-snow.md) — **Accepted:** ship the same suite-aware notes in Snow images and GitHub releases
 - [adr/0058-do-not-infer-composefs-from-kernel-warnings.md](adr/0058-do-not-infer-composefs-from-kernel-warnings.md) — **Proposed:** amends ADR-0029: skip interrupted EROFS reads and record unattributed EROFS and OverlayFS diagnostics as `other`, not `composefs`
-- [adr/0061-keep-feature-copy-beside-the-recipe.md](adr/0061-keep-feature-copy-beside-the-recipe.md) — **Accepted:** keep feature descriptions next to build recipes and install a generated catalogue in the base image
+- [adr/0059-keep-local-package-history-and-staged-notes.md](adr/0059-keep-local-package-history-and-staged-notes.md) — **Accepted:** expose staged notes and keep readable local package history
 
 ### Design
 

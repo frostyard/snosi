@@ -12,6 +12,7 @@
     { "glob": "**/snosi-kargs*", "level": "L1", "why": "tpm: the signed kernel cmdline addon, measured into PCR 12" },
     { "glob": "mkosi.images/base/mkosi.extra/usr/lib/snosi/esp.sh", "level": "L1", "why": "secure-boot: finds the writable ESP that snosi-kargs and the bootloader reconciler write to" },
     { "glob": "mkosi.profiles/{snow,snowfield,floe,sundog}/mkosi.conf", "level": "L1", "why": "secure-boot: product profile composition; it includes the bootc packages, the secure fragment and the kernel" },
+    { "glob": "shared/snow/tree/usr/lib/udev/rules.d/72-snow-vhost-vsock.rules", "level": "L2", "why": "authentication: grants the active local UID access to the host vhost-vsock device" },
     { "glob": "shared/kernel/**", "level": "L1", "why": "secure-boot: kernel selection and the postinst that builds the initramfs" },
     { "glob": "**/dracut.conf.d/**", "level": "L1", "why": "tpm: shipped dracut configuration, including the TPM and LUKS modules of the initramfs" },
     { "glob": "**/dracut/modules.d/**", "level": "L1", "why": "tpm: custom dracut modules in the initramfs" },
