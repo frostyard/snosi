@@ -706,8 +706,8 @@ run_updater_digest_fixture "updater recognizes the pulled manifest as already st
 run_updater_digest_fixture "updater reports having downloaded and unlocked a new deployment separately" \
     "$old" '' "$manifest" staged upgrade new unlocked
 
-run_stager_notes_fixture() { # notes|capture-fails|publish-fails|absent|already-staged
-    local mode=$1 work before locked unlocked saved_umask sidecar expected_results=(new unlocked)
+run_stager_notes_fixture() { # notes|capture-fails|publish-fails|absent|already-staged|foreign-file|foreign-dir
+    local mode=$1 work before locked unlocked saved_umask sidecar foreign="" expected_results=(new unlocked)
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
@@ -715,13 +715,17 @@ run_stager_notes_fixture() { # notes|capture-fails|publish-fails|absent|already-
     locked=$(staged_status "$old" "$manifest" containers-storage true)
     unlocked=$(staged_status "$old" "$manifest" containers-storage false)
     local with_notes=1
+    mkdir "$work/tmp"
     case $mode in
-        absent) with_notes=0 ;;
+        absent|foreign-file) with_notes=0 ;;
         already-staged) before=$unlocked; expected_results=(nothing-new) ;;
         capture-fails)
             cat >"$work/bin/mv" <<'EOF'
 #!/bin/bash
-if [[ "${*: -2:1}" == */snow.whats-new.json ]]; then exit 1; fi
+if [[ "${*: -2:1}" == */snow.whats-new.json ]]; then
+    printf 'partial' >"${*: -1}"
+    exit 1
+fi
 exec /usr/bin/mv "$@"
 EOF
             chmod +x "$work/bin/mv"
@@ -740,7 +744,31 @@ EOF
     esac
     saved_umask=$(umask)
     umask 077
-    run_stager "$work" "$before" "$locked" "$unlocked" WITH_NOTES="$with_notes"
+    if [[ $mode == foreign-* ]]; then
+        # Model preexisting entries in sticky /tmp without touching the host
+        # namespace. Pin the old bare mktemp calls to known fixture paths;
+        # leave directory allocations and explicit templates to real mktemp.
+        chmod 1777 "$work/tmp"
+        umask 022
+        foreign="$work/tmp/legacy-packages.whats-new.json"
+        if [[ $mode == foreign-file ]]; then
+            printf 'foreign notes\n' >"$foreign"
+        else
+            mkdir "$foreign"
+        fi
+        # Rootless CI models the names; privileged runs also set a distinct UID.
+        if (( EUID == 0 )); then chown 65534 "$foreign"; fi
+        cat >"$work/bin/mktemp" <<'EOF'
+#!/bin/bash
+if (( $# )); then exec /usr/bin/mktemp "$@"; fi
+path="$TMPDIR/error-log"
+if [[ -e $path ]]; then path="$TMPDIR/legacy-packages"; fi
+(umask 077; set -o noclobber; : >"$path") || exit 1
+printf '%s\n' "$path"
+EOF
+        chmod +x "$work/bin/mktemp"
+    fi
+    run_stager "$work" "$before" "$locked" "$unlocked" WITH_NOTES="$with_notes" TMPDIR="$work/tmp"
     umask "$saved_umask"
     sidecar="$work/run/staged-packages"
     if [[ $CASE_RC != 0 ]] || ! has_result "$work/output" "${expected_results[@]}" ||
@@ -750,7 +778,7 @@ EOF
         fail "$mode: update and readable package sidecar (output: $(<"$work/output"))"
         return
     fi
-    if [[ $mode == notes || $mode == already-staged ]]; then
+    if [[ $mode == notes || $mode == already-staged || $mode == foreign-dir ]]; then
         if ! cmp -s "$PROJECT_ROOT/test/fixtures/pkg-diff/staged.whats-new.json" "$sidecar/whats-new.json" ||
             [[ $(stat -c '%a' "$sidecar/whats-new.json" 2>/dev/null) != 644 ]]; then
             fail "$mode: sidecar must include readable, exact notes bytes"
@@ -760,9 +788,15 @@ EOF
         fail "$mode: sidecar must not contain missing or partial notes"
         return
     fi
+    if { [[ $mode == foreign-file ]] && ! grep -Fxq 'foreign notes' "$foreign"; } ||
+        { [[ $mode == foreign-dir ]] && [[ ! -d $foreign ]]; } ||
+        [[ $(find "$work/tmp" -mindepth 1 -maxdepth 1 -printf '%f\n') != "${foreign##*/}" ]]; then
+        fail "$mode: stager must leave foreign entries intact and clean up its own scratch files"
+        return
+    fi
     pass "$mode: staging succeeds and publishes only complete, readable files"
 }
-for notes_mode in notes already-staged absent capture-fails publish-fails; do
+for notes_mode in notes already-staged absent capture-fails publish-fails foreign-file foreign-dir; do
     run_stager_notes_fixture "$notes_mode"
 done
 
