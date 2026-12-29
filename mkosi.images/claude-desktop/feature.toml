@@ -1,6 +1,6 @@
 name = "Claude Desktop"
 summary = "Work with Claude and Claude Code on the desktop"
-description = "Use Claude and Claude Code in Anthropic's desktop app for Linux. Choose this if you want to work on coding tasks in an app where you can review changes side by side."
+description = "Use Claude and Claude Code in Anthropic's beta desktop app for Linux. Choose this if you want to work on coding tasks in an app where you can review changes side by side."
 
 [links]
 project = "https://code.claude.com/docs/en/desktop-linux"

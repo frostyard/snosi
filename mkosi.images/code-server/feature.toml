@@ -1,6 +1,6 @@
 name = "code-server"
 summary = "Use VS Code in a web browser"
-description = "Run VS Code on this machine and open the editor in a web browser. Choose this if you want to edit code from another device while keeping the files and build tools on this machine."
+description = "Run VS Code on this machine and open the editor in a web browser. It listens only on 127.0.0.1 by default; access from another device needs extra setup."
 
 [links]
 project = "https://github.com/coder/code-server"

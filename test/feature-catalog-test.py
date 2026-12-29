@@ -142,7 +142,10 @@ class CatalogueTest(unittest.TestCase):
                 self.assertEqual(data["schema_version"], 1)
                 self.assertEqual(data["features"].keys(), {path.stem for path in before if path.suffix == ".feature"})
                 self.assertFalse(data["features"].keys() & removed)
-                self.assertIn("Noncommercial use only.", data["features"]["openbot"]["description"])
+                self.assertIn(
+                    "Free for noncommercial use; commercial use requires a separate paid licence.",
+                    data["features"]["openbot"]["description"],
+                )
                 self.assertEqual(data["features"]["docker"]["links"]["documentation"],
                                  "https://frostyard.org/docs/sysexts/docker/")
                 self.assertTrue(all((built / path).read_bytes() == content for path, content in before.items()))
