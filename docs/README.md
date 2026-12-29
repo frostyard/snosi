@@ -76,9 +76,9 @@ states intent; the categories below hold the record.
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available
 - [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** base ships the socket, units and polkit actions of `org.frostyard.SystemImage`; one method, `Upgrade`, runs the unchanged stager through `updex system-image-server`; image builds need `frostyard-updex` 2.7.0 or later
 - [adr/0056-use-igloo-on-forky-snow.md](adr/0056-use-igloo-on-forky-snow.md) — **Proposed:** select native Igloo on Forky Snow and Snowfield; keep the Ptyxis desktop ID and command usable across update and rollback
+- [adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md](adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md) — **Accepted:** let the active local user on Snow and Snowfield open vhost-vsock without joining `kvm`
 - [adr/0057-ship-whats-new-with-snow.md](adr/0057-ship-whats-new-with-snow.md) — **Accepted:** ship the same suite-aware notes in Snow images and GitHub releases
 - [adr/0058-do-not-infer-composefs-from-kernel-warnings.md](adr/0058-do-not-infer-composefs-from-kernel-warnings.md) — **Proposed:** amends ADR-0029: skip interrupted EROFS reads and record unattributed EROFS and OverlayFS diagnostics as `other`, not `composefs`
-- [adr/0059-grant-vhost-vsock-access-at-the-snow-seat.md](adr/0059-grant-vhost-vsock-access-at-the-snow-seat.md) — **Accepted:** let the active local user on Snow and Snowfield open vhost-vsock without joining `kvm`
 
 ### Design
 

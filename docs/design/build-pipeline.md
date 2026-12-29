@@ -460,7 +460,7 @@ initramfs of every product that ships it, and the sealed
 ## Snow vhost-vsock access
 
 Snow and Snowfield ship `72-snow-vhost-vsock.rules` in their common image tree
-on Trixie and Forky ([ADR-0059](../adr/0059-grant-vhost-vsock-access-at-the-snow-seat.md)).
+on Trixie and Forky ([ADR-0060](../adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md)).
 It adds a seat ACL for `/dev/vhost-vsock`, including the static node before
 module autoload. Debian's `0660 root:kvm` still applies alongside the ACL.
 
