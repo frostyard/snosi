@@ -54,6 +54,7 @@ states intent; the categories below hold the record.
 - [adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md](adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md) — **Accepted:** amends ADR-0027: the sealed UKI command line appends `splash quiet` when the rootfs ships `plymouthd` (Snow, Snowfield, Sundog), keeps exactly one `lockdown=integrity`, and the dead Snow `KernelCommandLine=` line goes; wait placement amended by [ADR-0055](adr/0055-wait-for-drm-before-the-first-snow-splash.md)
 - [adr/0055-wait-for-drm-before-the-first-snow-splash.md](adr/0055-wait-for-drm-before-the-first-snow-splash.md) — **Proposed:** amends ADR-0033 by including the same bounded DRM/fbcon wait in the Snow and Snowfield initramfs, without changing console or unlock policy
 - [adr/0034-snow-gtk-theme.md](adr/0034-snow-gtk-theme.md) — **Accepted:** Snow and Snowfield ship the Snow theme from core's design tokens: a colours-only libadwaita layer imported by `/etc/skel/.config/gtk-4.0/gtk.css`, a recoloured Adwaita-dark GTK 3 theme, dark and Inter defaults, and a generated day/night SVG wallpaper on the hero ridge geometry; the libadwaita layer was retired by [ADR-0048](adr/0048-let-libadwaita-follow-the-desktop-style.md)
+- [adr/0064-opt-in-to-shell-setup-with-links.md](adr/0064-opt-in-to-shell-setup-with-links.md) — **Accepted:** Snow ships inert optional shell snippets enabled by per-user links and one marked startup line
 - [adr/0035-lodge-app-sysexts-declare-user-lodge.md](adr/0035-lodge-app-sysexts-declare-user-lodge.md) — **Historical:** Lodge app sysexts shipped lodge's own sysusers line and declared their units' accounts; ADR-0053 retires the dedicated guard ([#1245](https://github.com/frostyard/snosi/issues/1245))
 - [adr/0036-prune-installer-isos-after-promotion.md](adr/0036-prune-installer-isos-after-promotion.md) — **Accepted:** amends ADR-0018: the ISO promote job keeps the live installer ISO and the two before it and deletes older ones, at most 30 objects a run; a larger backlog needs a maintainer dispatch
 - [adr/0037-build-forky-as-a-second-suite.md](adr/0037-build-forky-as-a-second-suite.md) — the Debian release is a build input: `mkosi --release forky` builds Floe on forky beside the unchanged trixie default; suite-specific content lives in `[Match] Release=` fragments; known forky gaps are listed with evidence
@@ -95,6 +96,8 @@ states intent; the categories below hold the record.
 
 - [specs/bootc-secure-lab-handoff.md](specs/bootc-secure-lab-handoff.md) — planned manual Snow bootc Firn install → signed update → rollback manifest and lab evidence contract; fixture coverage is not live proof
 - [specs/system-image-varlink.md](specs/system-image-varlink.md) — the Varlink interface `org.frostyard.SystemImage`: socket, polkit actions, `Upgrade`, its replies and errors
+
+- [specs/shell-setup.md](specs/shell-setup.md) — opt-in shell loaders, ordered links and shortcut ownership
 
 New contracts start from [specs/TEMPLATE.md](specs/TEMPLATE.md);
 [native-ab-contracts.md](native-ab-contracts.md) below is historical except

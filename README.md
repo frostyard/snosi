@@ -51,6 +51,9 @@ next signed image and stages it for the next reboot, and
 `updex-update.timer` stages sysext updates for the next boot. The
 [overview](docs/design/overview.md) has the details.
 
+Snow and Snowfield include [optional terminal setup](docs/specs/shell-setup.md)
+for Bash, Zsh and Fish. Nothing loads until you add the loader line.
+
 ## Limits
 
 - Snowfield ships untested on representative Surface hardware: its catalog
