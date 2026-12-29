@@ -69,9 +69,10 @@ and rejects a tools-tree selection that restores `dnf5` or drops
 
 For trixie Snow, Floe and Sundog, the kernel sandbox gives Debian's signed
 amd64 image and its exact-version base, binary and module dependencies equal
-APT priority in trixie-backports and Forky. APT chooses the newer version;
-the known-bad [#1130](https://github.com/frostyard/snosi/issues/1130) versions
-are pinned out. Unversioned `linux-base` can use backports, not Forky.
+APT priority in trixie-backports and Forky. APT chooses the newer version
+after excluding 7.2.11–7.2.15 and 7.3.3–7.3.7 for the btrfs fs-verity defect
+([#1130](https://github.com/frostyard/snosi/issues/1130)); Debian lists the
+fix in 7.3.8-1. Unversioned `linux-base` can use backports, not Forky.
 Firmware and Mesa retain their backports pins. Forky-only versions are blocked outside
 the kernel chain and the existing systemd-family and `wsdd` exceptions. The
 Forky stream and Snowfield's linux-surface kernel are unchanged.

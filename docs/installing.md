@@ -452,9 +452,11 @@ image" can appear although you changed nothing. Read
 `/var/lib/snosi/etc-drift.report`: if it lists nothing that you changed, you can
 close the notice.
 
-Known issue: the Debian kernels 7.2.11 to 7.2.15, 7.3.3 and 7.3.4, and the
-linux-surface kernels `7.2.15-1-surface` and `7.3.4-1-surface`, have an
-upstream btrfs fs-verity defect: the kernel logs `FILE CORRUPTED` lines that a
-re-read corrects ([#1130](https://github.com/frostyard/snosi/issues/1130)).
-Check the running version with `uname -r`: the defect depends on the kernel
-version, not the stream the machine follows.
+Known issue: an upstream btrfs fs-verity defect can log `FILE CORRUPTED`
+lines that a re-read corrects ([#1130](https://github.com/frostyard/snosi/issues/1130)).
+It was also reproduced on Debian 7.3.5 ([#1386](https://github.com/frostyard/snosi/issues/1386)).
+Debian lists the fix in 7.3.8-1. Trixie builds of Snow, Floe and Sundog
+exclude Debian kernel versions 7.2.11–7.2.15 and 7.3.3–7.3.7.
+The linux-surface kernels `7.2.15-1-surface` and `7.3.4-1-surface` are also
+affected. Check the running version with `uname -r`: the defect depends
+on the kernel version, not the stream the machine follows.

@@ -5,10 +5,10 @@ Package: src:systemd:any wsdd
 Pin: release o=Debian,n=forky
 Pin-Priority: 50
 
-# #1130: btrfs fs-verity false corruption reports. First matching specific pin
-# wins; exclude these versions before considering either kernel suite.
+# #1130: btrfs fs-verity false corruption reports, fixed in Debian 7.3.8-1.
+# First matching specific pin wins: exclude 7.2.11–7.2.15 and 7.3.3–7.3.7.
 Package: linux-image-amd64 /^linux-(image|base|binary|modules)-[0-9].*-amd64$/ linux-base-amd64 linux-modules-amd64
-Pin: version /^([0-9]+:)?(7\.2\.1[1-5]|7\.3\.[34])([+~-]|$)/
+Pin: version /^([0-9]+:)?(7\.2\.1[1-5]|7\.3\.[3-7])([+~-]|$)/
 Pin-Priority: -1
 
 # The signed amd64 image needs the exact-version base, binary and module

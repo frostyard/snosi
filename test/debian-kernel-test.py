@@ -12,6 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 KERNEL = ROOT / "shared/kernel/backports"
 PREF = KERNEL / "sandbox/etc/apt/preferences.d/forky"
+BLOCKED_KERNELS = [f"7.2.{patch}" for patch in range(11, 16)] + [f"7.3.{patch}" for patch in range(3, 8)]
 
 
 def run(*args, **kwargs):
@@ -39,12 +40,13 @@ def test_apt(tmp, backports_version, forky_version, expected):
         "trixie-backports": (
             "Debian Backports",
             kernel(backports_version, "-1~bpo13+1", "+deb13")
-            + kernel("7.3.4", "-1~bpo13+1", "+deb13")
+            + "".join(kernel(v, "-1~bpo13+1", "+deb13") for v in BLOCKED_KERNELS)
             + package("linux-base", "4.17~bpo13+1"),
         ),
         "forky": (
             "Debian",
             kernel(forky_version, "-1", "+deb14")
+            + "".join(kernel(v, "-1", "+deb14") for v in BLOCKED_KERNELS)
             + package("linux-base", "4.17") + package("dracut", "113-7")
             + package("linux-headers-amd64", "7.3.12-1"),
         ),
@@ -77,9 +79,15 @@ def test_apt(tmp, backports_version, forky_version, expected):
     assert f"Inst linux-image-amd64 ({expected} " in solve.stdout, solve.stdout
     assert "Inst linux-base (4.17~bpo13+1 " in solve.stdout, solve.stdout
     assert "Inst dracut (106-6 " in solve.stdout, solve.stdout
-    for blocked in ("linux-headers-amd64", "linux-image-7.3.4+deb13-amd64"):
-        solve = run("apt-get", *opts, "-s", "install", blocked)
-        assert solve.returncode != 0, solve.stdout
+    solve = run("apt-get", *opts, "-s", "install", "linux-headers-amd64")
+    assert solve.returncode != 0, solve.stdout
+    policy = run("apt-cache", *opts, "policy", "linux-image-amd64")
+    assert policy.returncode == 0, policy.stderr
+    for suffix, abi in (("-1~bpo13+1", "+deb13"), ("-1", "+deb14")):
+        for version in BLOCKED_KERNELS:
+            assert f"{version}{suffix} -1" in policy.stdout, policy.stdout
+            solve = run("apt-get", *opts, "-s", "install", f"linux-image-{version}{abi}-amd64")
+            assert solve.returncode != 0, solve.stdout
     print(f"ok - APT chose {expected} and kept ancillary packages out of Forky")
 
 
