@@ -15,17 +15,18 @@ function directives(path) {
 }
 
 // suite-isolation-test.sh checks that the tree resolves only on Forky.
-// The boot rule and the sandbox exception must land together: a directory
-// on a read-only mount still cannot hold adduser's state.lock.
-test("Forky base creates only the directory, without replacing account state", () => {
+// The paths must exist before starting accounts-daemon, but tmpfiles must
+// never replace the in-use lock or seed, overwrite, or age account state.
+test("Forky base prepares the transient lock and persistent state directory", () => {
   assert.deepEqual(directives(`${tree}tmpfiles.d/snosi-adduser.conf`).map((line) => line.split(/\s+/)), [
+    ["f", "/run/adduser", "0644", "root", "root", "-", "-"],
     ["d", state, "0755", "root", "root", "-", "-"],
   ]);
 });
 
-test("Forky AccountsService keeps its sandbox with a write exception only for adduser state", () => {
+test("Forky AccountsService can write the lock and the state directory, not their parents", () => {
   assert.deepEqual(directives(`${tree}systemd/system/accounts-daemon.service.d/50-snosi-adduser.conf`), [
     "[Service]",
-    `ReadWritePaths=${state}`,
+    `ReadWritePaths=/run/adduser ${state}`,
   ]);
 });
