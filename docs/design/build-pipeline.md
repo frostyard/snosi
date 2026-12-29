@@ -76,7 +76,7 @@ Firmware and Mesa retain their backports pins. Forky-only versions are blocked o
 the kernel chain and the existing systemd-family and `wsdd` exceptions. The
 Forky stream and Snowfield's linux-surface kernel are unchanged.
 
-If Debian publishes an incomplete backports chain, the build fails closed.
+An incomplete selected chain fails the build.
 For a reviewed fallback to the pre-#1544 selector, remove the backports
 kernel-chain preference but keep the other pins. In `shared/kernel/backports/`,
 remove `linux-image-amd64` from the shared `mkosi.conf`, add
