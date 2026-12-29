@@ -64,9 +64,9 @@ test('Snow enables Welcome integration for the two GNOME Shell majors', () => {
     assert.match(postinst, /desktop_defaults=\/usr\/share\/glib-2\.0\/schemas\/zz0-01-snowlinux-desktop\.gschema\.override/);
 });
 
-test('a Welcome mapped early is presented once Shell finishes opening the overview', () => {
+test('an early Welcome with an unmapped actor is presented after startup', () => {
     const s = shell(true);
-    const welcome = actor(appID);
+    const welcome = {...actor(appID), mapped: false};
     s.actors.push(welcome);
     s.windowManager.emit('map', welcome);
     assert.deepEqual(s.activated, []);

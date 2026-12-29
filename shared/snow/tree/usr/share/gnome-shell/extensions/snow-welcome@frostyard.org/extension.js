@@ -13,16 +13,18 @@ export default class SnowWelcome extends Extension {
         if (Main.layoutManager._startingUp) {
             this._startupId = Main.layoutManager.connect('startup-complete', () => {
                 this._disconnectStartup();
-                this._checkMappedWindows();
+                this._checkExistingWindows();
             });
         } else {
-            this._checkMappedWindows();
+            this._checkExistingWindows();
         }
     }
 
-    _checkMappedWindows() {
+    _checkExistingWindows() {
+        // The overview hides the window group, so an existing window's
+        // Clutter actor can be unmapped even after Mutter emitted 'map'.
         for (const actor of global.get_window_actors()) {
-            if (actor.mapped && this._present(actor.meta_window))
+            if (this._present(actor.meta_window))
                 break;
         }
     }
@@ -33,7 +35,7 @@ export default class SnowWelcome extends Extension {
             window?.get_wm_class() !== WELCOME_APP_ID)
             return false;
 
-        // Only the first Welcome in this Shell session gets special handling.
+        // Stop watching after a match until the extension is enabled again.
         this.disable();
         if (Main.overview.visible)
             Main.activateWindow(window);
