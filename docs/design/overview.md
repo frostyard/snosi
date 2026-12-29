@@ -178,7 +178,7 @@ disk, not supported concurrent use of two independent Igloo instances.
 ## Linux machines with nsl
 
 Snow and Snowfield include `/usr/bin/nsl` on Trixie and Forky
-([ADR-0059](../adr/0059-ship-nsl-in-snow-and-snowfield.md)).
+([ADR-0063](../adr/0063-ship-nsl-in-snow-and-snowfield.md)).
 nsl updates with the image; no `apt install` or Homebrew install is needed
 on these images. Run `/usr/bin/nsl doctor` to check access to the host's VM
 devices and [create a machine](https://frostyard.github.io/nsl/getting-started/first-machine/).
@@ -198,9 +198,12 @@ session with the same nsl state and XDG settings as before, run:
 
 It stops the user's nsl VMs and helpers and repoints matching menu entries
 to the system binary without moving machine data. If it fails, fix the
-reported problem and retry before removing the cask. Check any skipped
-entries before removing the old copy. Once the handoff succeeds for every
-affected user, remove just the nsl cask:
+reported problem and retry before removing the cask. A successful run can
+leave some menu entries unchanged. Look in
+`${XDG_DATA_HOME:-$HOME/.local/share}/applications` for nsl `.desktop` files
+whose `Exec` or `TryExec` still points to a Homebrew nsl path. Refresh those
+entries with `/usr/bin/nsl app add -m NAME APP` before removing the cask.
+Once the handoff succeeds for every affected user, remove just the nsl cask:
 
 ```sh
 brew uninstall --cask frostyard/tap/nsl

@@ -87,9 +87,10 @@ deployment-owned, not migrated in user settings, so an update and rollback
 resolve the same pins and old custom launch commands. Trixie still selects
 Ptyxis ([ADR-0056](docs/adr/0056-use-igloo-on-forky-snow.md)).
 On both suites, only Snow and Snowfield select `frostyard-nsl` from APT
-([ADR-0059](docs/adr/0059-ship-nsl-in-snow-and-snowfield.md)).
-Keep the Homebrew handoff user-initiated; no image code removes a cask,
-rewrites user launchers or grants access to KVM or vsock for nsl.
+([ADR-0063](docs/adr/0063-ship-nsl-in-snow-and-snowfield.md)).
+Keep the Homebrew handoff user-initiated: do not remove the cask or rewrite
+user launchers as part of an image upgrade. Decide KVM and vsock access
+separately from package selection.
 Snow and Snowfield ship the Snow GTK theme
 (`shared/snow/tree/usr/share/themes/Snow/`, ADR-0034), whose colours are
 only core's design tokens (sha256-pinned copy

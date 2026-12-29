@@ -1,4 +1,4 @@
-# 0059 — Ship nsl in Snow and Snowfield
+# 0063 — Ship nsl in Snow and Snowfield
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
@@ -20,8 +20,8 @@ Homebrew cask available; do not change PATH or remove a cask on upgrade.
 
 Users with Homebrew nsl run `/usr/bin/nsl migrate-to-system` before removing
 the cask. The handoff runs as the affected user, stops the VMs and helpers,
-and rewrites matching menu entries, not machine state. Leave access to KVM
-and vsock under the existing system policy.
+and rewrites matching menu entries, not machine state. KVM and vsock
+permissions are a separate decision from shipping the CLI.
 
 ## Consequences
 
@@ -32,8 +32,7 @@ and vsock under the existing system policy.
   reports 19,916 KiB installed. This is not the compressed OCI image delta.
 - Homebrew can still shadow the system copy. There is no automatic handoff.
   An older deployment without `/usr/bin/nsl` needs the Homebrew cask and
-  refreshed launchers to use nsl again. Verify that the older CLI can open
-  a newer machine or refuses safely before marking the change ready.
+  refreshed launchers to use nsl again.
 
 ## Alternatives considered
 
