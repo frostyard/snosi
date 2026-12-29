@@ -1,0 +1,3 @@
+# Keep the vendor mode and group. Tag the static node too, so logind can
+# grant access before the first open loads vhost_vsock.
+SUBSYSTEM=="misc", KERNEL=="vhost-vsock", TAG+="uaccess", OPTIONS+="static_node=vhost-vsock"
