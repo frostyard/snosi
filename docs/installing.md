@@ -330,10 +330,11 @@ Each bootc product also has a forky stream: the same composition, built on
 Debian testing (forky, `VERSION_ID` 14) instead of trixie
 ([ADR-0037](adr/0037-build-forky-as-a-second-suite.md)). It is a preview: trixie
 stays the default, and forky has no support claim. Debian testing changes every
-day, so a forky image can break where the trixie image does not. Forky Snow, Floe and Sundog carry the Debian
-testing kernel, which can regress on your hardware before Debian fixes it;
-Snowfield carries the linux-surface kernel on both suites, which can regress
-too. Snowfield is untested on Surface hardware on both suites.
+day, so a forky image can break where the trixie image does not. Forky Snow,
+Floe and Sundog carry the Debian testing kernel. Their trixie images can
+also carry that kernel when it is newer than the trixie-backports kernel.
+Snowfield carries the linux-surface kernel and is untested on Surface
+hardware on both suites.
 
 Switch a running system to the forky stream of its product with
 `snosi-stream`, then reboot

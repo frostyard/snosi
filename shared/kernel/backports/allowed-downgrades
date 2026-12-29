@@ -1,0 +1,4 @@
+# No downgrades are allowed by default. To approve one in a reviewed PR,
+# record its reason above an exact line of the form:
+# <profile> <published Debian package version> <candidate Debian package version>
+# Use single spaces. Remove the exception once the approved image is published.

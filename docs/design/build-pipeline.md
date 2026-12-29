@@ -67,6 +67,25 @@ signer explicitly. `test/suite-isolation-test.sh` resolves both Trixie and Forky
 and rejects a tools-tree selection that restores `dnf5` or drops
 `systemd-tpm`. Network retry/timeouts need both trees.
 
+For trixie Snow, Floe and Sundog, the kernel sandbox gives Debian's signed
+amd64 image and its exact-version base, binary and module dependencies equal
+APT priority in trixie-backports and Forky. APT chooses the newer version;
+the known-bad [#1130](https://github.com/frostyard/snosi/issues/1130) versions
+are pinned out. Unversioned `linux-base` can use backports, not Forky.
+Firmware and Mesa retain their backports pins. Forky-only versions are blocked outside
+the kernel chain and the existing systemd-family and `wsdd` exceptions. The
+Forky stream and Snowfield's linux-surface kernel are unchanged.
+
+If Debian publishes an incomplete backports chain, the build fails closed.
+A reviewed fallback can remove the backports kernel-chain preference and
+restore the pre-#1544 `linux-image-amd64/forky` selector in the trixie
+fragment, leaving the plain selector in the forky fragment and keeping the
+other pins. Before packaging for publication, `build-images.yml` compares the
+built Debian kernel package version with that product's current `:latest`
+snapshot. A lower version fails unless the exact product and version pair
+are approved in `shared/kernel/backports/allowed-downgrades`. An unreadable
+baseline fails even with an exception.
+
 Snow, Snowfield and Sundog install `fprintd` and `libpam-fprintd` for desktop
 fingerprint authentication. The shared desktop tmpfiles rule creates
 `/var/lib/fprint` with mode 0700; fprintd also declares it as a systemd state
