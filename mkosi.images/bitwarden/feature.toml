@@ -1,0 +1,6 @@
+name = "Bitwarden"
+summary = "Manage your Bitwarden vault on the desktop"
+description = "Open your Bitwarden vault in a desktop app to find, add, and organize saved logins. Choose this if you want to manage your passwords outside your browser."
+
+[links]
+project = "https://bitwarden.com/help/getting-started-desktop/"

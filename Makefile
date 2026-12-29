@@ -45,6 +45,7 @@ verify:
 	python3 ./test/docs-firn-install-test.py
 	python3 ./test/snow-greeter-branding-test.py
 	python3 ./test/retirement-plan-test.py
+	python3 ./test/feature-catalog-test.py
 
 changelog-check:
 	@if [ -z "$(BASE)" ]; then echo "changelog-check requires BASE=<ref>"; exit 2; fi

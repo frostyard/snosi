@@ -1,0 +1,6 @@
+name = "Voxtype"
+summary = "Dictate text with a push-to-talk shortcut"
+description = "Hold a shortcut and speak to enter text into the app you're using. Choose this if you want push-to-talk dictation on Linux, with the option to process your speech on your own computer."
+
+[links]
+project = "https://github.com/peteonrails/voxtype"

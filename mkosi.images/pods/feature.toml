@@ -1,0 +1,6 @@
+name = "Pods for AirPods"
+summary = "See AirPods battery levels and controls in GNOME"
+description = "Check AirPods battery levels and adjust supported settings such as noise control from GNOME. Choose this if you use AirPods and want those controls on your Snow desktop."
+
+[links]
+project = "https://github.com/superultrainc/pods"

@@ -1595,6 +1595,34 @@ dangling symlinks, the empty-list, missing-base and unmapped-`BaseTrees=`
 refusals, an unlistable delta, the report limit, and wiring. `test/sysext-authoring-contract-test.sh` requires the
 finalizer for any new sysext.
 
+## Feature copy
+
+Each shipped `.feature` has a `feature.toml` next to its
+`mkosi.images/<id>/mkosi.conf`. The recipe directory is the ID; don't
+repeat it in TOML. See [ADR-0059](../adr/0059-keep-feature-copy-beside-the-recipe.md).
+
+- `name` is the display name; `summary` is a short line about what the
+  extension does; `description` explains what it does and who needs it.
+  Use plain text. If licensing affects the choice, say so in the description.
+- `[links]` has a `project` link to the upstream project or its docs,
+  a `documentation` link to a guide for the extension, or both. Use the
+  extension's Frostyard guide, not the Frostyard home page. An optional
+  `license` link points to the licence terms. Links must be absolute HTTPS
+  URLs without credentials.
+- Check copy against the Frostyard extension guide and upstream project.
+  Don't infer package inventories, download sizes or activation effects
+  from recipe inputs or upstream documentation.
+
+`python3 scripts/feature-catalog.py` checks the source files without a build.
+`make ci` also tests the check and the base install hook. The base finalizer
+generates `/usr/share/snosi/feature-catalog.json` after suite-specific
+`RemoveFiles=` runs. The JSON has `schema_version: 1` and a `features`
+object keyed by feature ID, with the validated TOML fields as values. It
+is copy only: use it to enrich features already offered by updex, never
+to discover installable features. In particular, the base is shared by all
+products; the catalogue doesn't override product-specific visibility.
+No consumer changes in this build step.
+
 ## Adding a New Sysext
 
 1. Create `mkosi.images/<name>/mkosi.conf` following the pattern above. In `Packages=`, list only packages that the build base (`base` or `gui-base`) does not ship. A postinst that runs `dpkg -i` finds the other `Depends` in the base tree.
@@ -1602,7 +1630,7 @@ finalizer for any new sysext.
 3. Wire `sysext-usr-only.sh`, `sysext-strip-product-mesa.sh` (base-built sysexts only — never a gui-base one), `sysext-required-paths.sh`, `sysext-strip-icon-cache.sh`, `sysext-no-base-owned.sh`, `sysext-upholds-guard.sh`, and `sysext-reload-manager-guard.sh` through `FinalizeScripts=`, then create `mkosi.images/<name>/required-paths.txt` listing the paths that prove the sysext is complete (main binaries, dependency payload, unit files, activation drop-in, and `usr/lib/extension-release.d/extension-release.<name>` when the sysext ships a system unit); the shared checks fail the build on `/opt` payload or a missing manifest path
 4. Add any extra files in `mkosi.images/<name>/mkosi.extra/`
 5. If configs needed in `/etc`: create `mkosi.finalize` to capture ONLY the needed paths to `/usr/share/factory/etc/` (never all of `/etc` — see Constraints), add tmpfiles.d rules
-6. Create `<name>.transfer` and `<name>.feature` in `mkosi.images/base/mkosi.extra/usr/lib/sysupdate.<name>.d/` (its own component directory — do not add to the shared `sysupdate.d/`)
+6. Create `<name>.transfer` and `<name>.feature` in `mkosi.images/base/mkosi.extra/usr/lib/sysupdate.<name>.d/` (its own component directory — do not add to the shared `sysupdate.d/`) and add `mkosi.images/<name>/feature.toml` (see [Feature copy](#feature-copy))
 7. **If the sysext ships a systemd service:** add `usr/lib/systemd/system/multi-user.target.d/10-<name>.conf` with `Upholds=<name>.service` (see [Service Activation Pattern](#service-activation-pattern-upholds) above), and ship `mkosi.extra/usr/lib/extension-release.d/extension-release.<name>` with `EXTENSION_RELOAD_MANAGER=1` (any sysext with an entry under `usr/lib/systemd/system` needs it; `sysext-reload-manager-guard.sh` fails the build without it)
 8. **If the sysext ships a desktop application:** include `sysext-strip-icon-cache.sh` in `FinalizeScripts=` (all sysexts do, per the template) and list the `.desktop` file and icon in `required-paths.txt` (see [Desktop Applications in Sysexts](#desktop-applications-in-sysexts) above)
 9. Add the sysext name to root `mkosi.conf` Dependencies list

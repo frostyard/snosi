@@ -1,0 +1,7 @@
+name = "OpenBot"
+summary = "Use AI assistants together in one desktop app"
+description = "Organize several AI assistants in one desktop workspace. Choose this if you want to work with tools such as Codex and Claude Code side by side. Noncommercial use only."
+
+[links]
+project = "https://github.com/openbot-hub/openbot"
+license = "https://github.com/openbot-hub/openbot/blob/main/LICENSE"

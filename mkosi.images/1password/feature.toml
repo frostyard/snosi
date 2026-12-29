@@ -1,0 +1,7 @@
+name = "1Password"
+summary = "Manage your 1Password vault in a desktop app"
+description = "Save and look up passwords, secure notes, and other private information in the Linux desktop app. Choose this if you use 1Password and want to manage your vault outside the browser."
+
+[links]
+documentation = "https://frostyard.org/docs/sysexts/1password/"
+project = "https://1password.com/downloads/linux"

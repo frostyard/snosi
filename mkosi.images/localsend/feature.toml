@@ -1,0 +1,6 @@
+name = "LocalSend"
+summary = "Share files with devices on the same network"
+description = "Send files to nearby devices on the same network, without a cloud service. Choose this if you want to share files with a phone or another computer running LocalSend."
+
+[links]
+project = "https://localsend.org"

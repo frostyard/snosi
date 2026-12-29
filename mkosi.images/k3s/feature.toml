@@ -1,0 +1,6 @@
+name = "K3s"
+summary = "Host or join a lightweight Kubernetes cluster"
+description = "Run Kubernetes using the smaller K3s distribution. Choose this if you want this machine to host a Kubernetes server or join an existing K3s cluster as a worker."
+
+[links]
+project = "https://docs.k3s.io/"
