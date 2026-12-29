@@ -217,14 +217,12 @@ and `lastlog` files; forky ships `lib/python/python3.14_installed`.
 Forky's `adduser` keeps account history and ID counters under
 `/var/lib/adduser`; Trixy's `adduser` has no such state. A switch preserves
 Trixy's `/var`, so the state directory from the Forky image build is not
-necessarily present on the host. Both Debian versions also take the
-transient lock `/run/adduser`. Root's CLI can create these paths on demand,
-but AccountsService's `ProtectSystem=strict` makes `/run` and `/var/lib`
-read-only. Each suite's base tmpfiles rule prepares the lock file without
-replacing it. Forky's rule also creates the state directory without seeding
-persistent state. The Trixie drop-in makes only `/run/adduser` additionally
-writable, and the Forky drop-in also allows `/var/lib/adduser`. In both suites
-the vendor unit orders startup after `systemd-tmpfiles-setup.service`.
+necessarily present on the host. Root's CLI can create it on demand, but
+AccountsService's sandbox makes `/var/lib` read-only. The Forky base tmpfiles
+rule creates only the state directory, without seeding or replacing its
+contents. The Forky drop-in makes only `/var/lib/adduser` additionally
+writable; the vendor unit starts after `systemd-tmpfiles-setup.service`.
+Trixie needs neither change.
 
 A sysext package list names the real package where a trixie name is a virtual
 package: `libasound2t64` and `libcurl3t64-gnutls` (1password, edge). On
