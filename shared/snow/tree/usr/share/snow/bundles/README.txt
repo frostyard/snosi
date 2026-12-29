@@ -1,13 +1,13 @@
 # Homebrew bundles
 
-On Snow and Snowfield, open Apps → Bundles in ChairLift to see what each
-bundle installs. Choose a bundle to install all the packages it lists.
+On Snow and Snowfield, open Apps → Bundles in ChairLift to preview the
+packages in each bundle. Installing a bundle installs the whole set.
 
 In a terminal, see the bundles on your image:
 
     ls /usr/share/snow/bundles/*.Brewfile
 
-Read the file you want to install. For example, to see the everyday tools:
+Use cat to see the full package list. For example, to see the everyday tools:
 
     cat /usr/share/snow/bundles/everyday-terminal.Brewfile
 
@@ -24,4 +24,4 @@ are not uninstalled by the image update.
 
 Use one description comment on the first line, then plain brew or cask
 entries with unqualified Homebrew names. ChairLift reads the description
-and lists the entries. Do not add taps, Ruby logic or setup commands.
+and previews the entries. Do not add taps, Ruby logic or setup commands.

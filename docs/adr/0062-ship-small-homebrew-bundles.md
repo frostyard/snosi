@@ -1,4 +1,4 @@
-# 0059 — Ship small Homebrew bundles
+# 0062 — Ship small Homebrew bundles
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
