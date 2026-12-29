@@ -21,7 +21,7 @@ fail() { printf 'not ok - %s\n' "$1" >&2; FAIL=$((FAIL + 1)); }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-ids=(1password-cli incus notesd)
+ids=(1password-cli incus nix)
 
 # A complete forky output directory as sysext-postoutput.sh leaves it: the
 # unversioned mkosi output, the versioned copy, the symlink <id> to it, the
@@ -83,16 +83,16 @@ expect "a complete forky set passes" pass "$dir" "${ids[@]}" -- \
 dir=$tmp/versions
 mkdir -p "$dir"
 : >"$dir/incus_1+2.0~rc1+r3_14_x86-64.raw"
-: >"$dir/notesd_0.6.0_14_x86-64.raw.xz"
-expect "epoch, tilde, revision and compression suffixes pass" pass "$dir" incus notesd -- \
+: >"$dir/nix_0.6.0_14_x86-64.raw.xz"
+expect "epoch, tilde, revision and compression suffixes pass" pass "$dir" incus nix -- \
     "2 versioned file(s) checked"
 
 # Mixed suites: one sysext names OS version 12 beside the forky ones.
 dir=$(case_dir mixed)
-rm "$dir/notesd_1.2.3+r1_14_x86-64.raw.zst"
-: >"$dir/notesd_1.2.3+r1_12_x86-64.raw.zst"
+rm "$dir/nix_1.2.3+r1_14_x86-64.raw.zst"
+: >"$dir/nix_1.2.3+r1_12_x86-64.raw.zst"
 expect "a _12_ file beside _14_ files is rejected" reject "$dir" "${ids[@]}" -- \
-    "notesd_1.2.3+r1_12_x86-64.raw.zst names OS version 12"
+    "nix_1.2.3+r1_12_x86-64.raw.zst names OS version 12"
 
 # A trixie (_13_) file of an expected sysext beside its forky file.
 dir=$(case_dir trixie)
@@ -102,9 +102,9 @@ expect "a _13_ file is rejected" reject "$dir" "${ids[@]}" -- \
 
 # A sysext of the forky configuration made no versioned file.
 dir=$(case_dir missing)
-rm "$dir/notesd_1.2.3+r1_14_x86-64.raw.zst"
+rm "$dir/nix_1.2.3+r1_14_x86-64.raw.zst"
 expect "a missing expected sysext is rejected" reject "$dir" "${ids[@]}" -- \
-    "no versioned file for the expected sysext 'notesd'"
+    "no versioned file for the expected sysext 'nix'"
 
 # A versioned file of a sysext that the forky configuration does not build
 # (sunshine is trixie-only).

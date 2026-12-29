@@ -226,16 +226,6 @@ jobs:
             echo "pods_version=$LATEST_PODS" >> "$GITHUB_OUTPUT"
           fi
 
-          # Check notesd (Frostnotes notes daemon; first-party release, GitHub-attested)
-          CURRENT_NOTESD=$(jq -r '.notesd.version' "$CHECKSUMS")
-          LATEST_NOTESD=$(gh_api https://api.github.com/repos/frostyard/frostnotes/releases/latest | jq -r '.tag_name' | sed 's/^v//')
-          mark_failed "notesd" "${LATEST_NOTESD}"
-          if [[ -n "$LATEST_NOTESD" && "$LATEST_NOTESD" != "null" ]] && ver_gt "$LATEST_NOTESD" "$CURRENT_NOTESD"; then
-            UPDATES="${UPDATES}notesd: $CURRENT_NOTESD -> $LATEST_NOTESD\n"
-            echo "notesd_update=true" >> "$GITHUB_OUTPUT"
-            echo "notesd_version=$LATEST_NOTESD" >> "$GITHUB_OUTPUT"
-          fi
-
           # Check Microsoft Edge Stable
           CURRENT_EDGE=$(jq -r '.["microsoft-edge-stable"].version' "$CHECKSUMS")
           LATEST_EDGE=$(curl -fsSL --max-time 120 --retry 3 --retry-delay 2 https://packages.microsoft.com/repos/edge/dists/stable/main/binary-amd64/Packages | awk '/^Package: microsoft-edge-stable$/,/^$/' | awk '/^Version:/ {print $2}' | sort -V | tail -1)
@@ -304,8 +294,6 @@ jobs:
           T3CODE_VERSION: ${{ steps.check.outputs.t3code_version }}
           PODS_UPDATE: ${{ steps.check.outputs.pods_update }}
           PODS_VERSION: ${{ steps.check.outputs.pods_version }}
-          NOTESD_UPDATE: ${{ steps.check.outputs.notesd_update }}
-          NOTESD_VERSION: ${{ steps.check.outputs.notesd_version }}
           EDGE_UPDATE: ${{ steps.check.outputs.edge_update }}
           EDGE_VERSION: ${{ steps.check.outputs.edge_version }}
           ONEPASSWORD_UPDATE: ${{ steps.check.outputs.onepassword_update }}
@@ -316,6 +304,7 @@ jobs:
           CHECKSUMS="shared/download/sysext-checksums.json"
           ATTESTATION_FAILED=""
 
+          # Shared helper for any future attested release (ADR-0024).
           # Pin a first-party release only when its GitHub build-provenance
           # attestation verifies (ADR-0024). The candidate pin (URL, SHA-256 of
           # the download, version; `.attestation` is kept) goes into a temporary
@@ -529,11 +518,6 @@ jobs:
             jq --arg u "$URL" --arg s "$SHA" --arg v "$VER" \
               '.pods.url=$u | .pods.sha256=$s | .pods.version=$v' \
               "$CHECKSUMS" > tmp.json && mv tmp.json "$CHECKSUMS"
-          fi
-
-          if [[ "$NOTESD_UPDATE" == "true" ]]; then
-            pin_attested notesd "$NOTESD_VERSION" \
-              "https://github.com/frostyard/frostnotes/releases/download/v${NOTESD_VERSION}/frostyard-notesd_${NOTESD_VERSION}_amd64.deb"
           fi
 
           if [[ "$EDGE_UPDATE" == "true" ]]; then
