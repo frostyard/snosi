@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "snosi-health integrity_error collection",
+  "correction": "A list of recognized EROFS messages is not a reliable substitute for the existing journal selector: it can miss an existing match or pick up a new one. For this fix keep the existing keyword match, exclude interrupted reads, and refrain from attributing the remaining lines to the signed system image.",
+  "evidence": "Blocking review of f1323fba and bash test/snosi-health-test.sh: cannot read erofs superblock and bogus i_mode are outside the keyword match; a failed-to-decompress line is inside it.",
+  "promoted_to": "docs/integration-contracts.md"
+}
