@@ -40,6 +40,12 @@ rm -rf /var/lib/systemd/deb-systemd-user-helper-enabled/rygel.service.dsh-also \
 mkdir -p /etc/dconf/db/local.d /etc/dconf/db/site.d
 dconf update
 
+# Extend the staged factory list without replacing the other default extensions.
+# mkosi compiles the schemas after this hook.
+desktop_defaults=/usr/share/glib-2.0/schemas/zz0-01-snowlinux-desktop.gschema.override
+sed -i "/^enabled-extensions=\\[.*\\]$/ s/]$/, 'snow-welcome@frostyard.org']/" "$desktop_defaults"
+grep -Eq "^enabled-extensions=.*'snow-welcome@frostyard.org'\\]$" "$desktop_defaults"
+
 # Remove fish desktop entry
 rm -f /usr/share/applications/fish.desktop
 
