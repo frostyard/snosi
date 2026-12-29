@@ -4,12 +4,9 @@
 #
 # Drives the real script against fixture "pristine"/"live" trees via the
 # SNOSI_ETC_DIFF_LIVE_ETC / SNOSI_ETC_DIFF_PRISTINE_ETC test-hook env vars
-# (undocumented in --help; see the script header). Setting BOTH bypasses
-# native-ab/bootc detection entirely and relaxes the EUID==0 requirement,
-# so this exercises list/diff/restore logic without root, a bind mount, or
-# an image build. Detection itself (marker file / bind mount) is not
-# covered here — that needs an actual booted image and is out of scope for
-# a static test.
+# (undocumented in --help; see the script header). Setting both bypasses
+# the pristine-root bind mount and relaxes the EUID==0 requirement, so the
+# fixtures exercise list/diff/restore logic without root or an image build.
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -313,9 +310,7 @@ elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
     SUDO=(sudo -n)
 fi
 
-if [[ -e /usr/lib/snosi/native-ab ]]; then
-    echo "ok - resolve_pristine cleanup contract # SKIP native-ab marker present on this host, can't force the bootc branch"
-elif [[ $HAVE_ROOT -eq 0 ]]; then
+if [[ $HAVE_ROOT -eq 0 ]]; then
     echo "ok - resolve_pristine cleanup contract # SKIP neither root nor passwordless sudo available"
 else
     CONTRACT_DIR="$(mktemp -d)"
@@ -342,7 +337,7 @@ else
         rc=$?
         set -e
 
-        assert_eq "resolve_pristine bootc branch exits 0" "$rc" "0"
+        assert_eq "resolve_pristine exits 0" "$rc" "0"
 
         leftover_mounts="$(grep -c 'snosi-etc-diff' /proc/mounts || true)"
         assert_eq "no leftover bind mount after run" "$leftover_mounts" "0"

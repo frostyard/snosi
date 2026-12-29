@@ -512,15 +512,10 @@ key_enroll() {
 }
 
 status() {
-    local transport sb artifact="missing" pending key_state
+    local sb artifact="missing" pending key_state
     local expected_hash="" actual_hash="" staged="none" staged_path
     local -a persisted=() applied=()
 
-    if [[ -e ${SNOSI_KARGS_NATIVE_MARKER:-/usr/lib/snosi/native-ab} ]]; then
-        transport="native A/B"
-    else
-        transport="bootc"
-    fi
     sb=$(secure_boot_state)
     read_args "$ARGS_FILE" persisted
     read_args "$APPLIED_ARGS_FILE" applied
@@ -565,7 +560,7 @@ status() {
         pending="yes"
     fi
 
-    printf 'Transport:   %s\n' "$transport"
+    printf 'Transport:   bootc\n'
     printf 'ESP:         %s\n' "$SNOSI_ESP_MOUNTPOINT"
     printf 'Secure Boot: %s\n' "$sb"
     printf 'Key:         %s\n' "$key_state"

@@ -13,9 +13,7 @@
 # (package-shipped and custom overlay alike). See
 # docs/plans/2026-07-14-bootc-native-ab-coexistence-plan.md and the phase 2
 # task report for the full methodology and the remaining flagged,
-# not-yet-fixed gap (GNOME icon-theme caches) noted below. (The aspell
-# dictionary gap flagged by that audit was since fixed by relocation — see
-# the lib/aspell* entry below.)
+# not-yet-fixed gap (GNOME icon-theme caches) noted below.
 
 # --- image-metadata: belongs to the immutable root -------------------------
 # Retain /var/lib/dpkg as install seed and persistent administrator state,
@@ -29,15 +27,8 @@ lib/dpkg*	image-metadata
 # dpkg-tracked (`dpkg -L aspell-en` lists only the static
 # /usr/lib/aspell/*.alias files), and reached at runtime through ABSOLUTE
 # /usr/lib/aspell/<dict>.rws -> /var/lib/aspell/<dict>.rws symlinks in
-# aspell's dict-dir. The trigger never reruns on a booted immutable image,
-# so the retained native-gated aspell finalize block relocates the
-# directory to /usr/lib/sysimage/aspell, and 00-snosi-aspell.conf
-# (shared/outformat/ab-root/tree) recreates the /var/lib/aspell symlink on
-# a fresh installer-created /var — without this, spell-checking silently
-# lost every dictionary on a native install (flagged as a gap by the
-# original phase 2 audit, fixed since). Same dual-shape bare-`*` glob as
-# lib/dpkg*: a native build shows the single relocation symlink, a bootc
-# build (like this one) the real populated directory.
+# aspell's dict-dir. The bootc build retains the real populated directory
+# in the image tree; the trigger does not rerun on the immutable host.
 lib/aspell*	image-metadata
 
 # --- tmpfiles: directories a shipped tmpfiles.d rule recreates -------------

@@ -5,13 +5,10 @@ set -euo pipefail
 echo "::group::Executing finalize"
 trap 'echo "::endgroup::"' EXIT
 
-# Directory-image outputs are cleaned before bootc packaging. Native disk
-# images preserve the ESP staging tree and their repart-owned mountpoints.
-if [[ ! -e /usr/lib/snosi/native-ab ]]; then
-  # shellcheck disable=SC2114
-  rm -rf /boot /home /root /srv
-  mkdir /boot /root /home /srv
-fi
+# Clean the directory image before bootc packaging.
+# shellcheck disable=SC2114
+rm -rf /boot /home /root /srv
+mkdir /boot /root /home /srv
 mkdir /sysroot
 
 # Create /nix as an empty mountpoint for the nix sysext bind-mount
@@ -54,30 +51,6 @@ ln -sf /dev/null /etc/systemd/system/systemd-sysupdate-update.timer
 # after this script. Base tmpfiles links only the identity entries to that
 # snapshot at boot. Keep the parent /var/lib/dpkg directory and mutable state
 # (especially update-alternatives) in place on existing installations.
-
-# Compiled aspell dictionaries are the same problem in miniature: the
-# aspell-autobuildhash dpkg trigger generates /var/lib/aspell/*.rws at
-# package-configure time (NOT dpkg-tracked — `dpkg -L aspell-en` lists only
-# the static /usr/lib/aspell/*.alias files) and leaves ABSOLUTE symlinks
-# /usr/lib/aspell/<dict>.rws -> /var/lib/aspell/<dict>.rws in aspell's
-# dict-dir. On a fresh installer-created /var those symlinks dangle and
-# spell-checking silently has no dictionaries. The trigger only ever reruns
-# at package-configure time — never on a booted immutable image — so the
-# compiled dictionaries belong to the immutable root: the retired native
-# path relocates them, leaving a relative symlink so the whole lookup chain
-# (dict-dir symlink -> /var/lib/aspell -> relocated file) keeps resolving.
-# The retired native tree recreated the /var/lib/aspell symlink
-# on a fresh /var. Every image has the directory (base ships the aspell.conf
-# tmpfiles rule) but only images with aspell-en installed (snow/snowfield)
-# have content in it; relocating floe's empty directory too keeps one shape
-# per output format across all products, so the shared tmpfiles rule never
-# dangles and each map classifies one shape per format.
-if [[ -e /usr/lib/snosi/native-ab ]]; then
-  mkdir -p /var/lib/aspell /usr/lib/sysimage
-  rm -rf /usr/lib/sysimage/aspell
-  mv /var/lib/aspell /usr/lib/sysimage/aspell
-  ln -sf ../../usr/lib/sysimage/aspell /var/lib/aspell
-fi
 
 # Ship no unit enablement symlinks in /etc. mkosi ran `systemctl preset-all`
 # (and `--global preset-all`) just before this script; PID 1 re-applies the
@@ -202,9 +175,6 @@ if command -v dconf >/dev/null 2>&1; then
     dconf update
 fi
 
-# Compute chunkah metadata only for directory-image outputs.
-if [[ ! -e /usr/lib/snosi/native-ab ]]; then
-
 # Compute an update-interval bucket for a deb package from its changelog.
 # Prints one of: daily, weekly, biweekly, monthly, quarterly, yearly.
 get_update_bucket() {
@@ -292,5 +262,3 @@ dpkg-query -W -f='${Package}\n' | while read -r pkgname; do
     fi
   done
 done
-
-fi
