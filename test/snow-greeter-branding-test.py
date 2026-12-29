@@ -103,6 +103,35 @@ def check_settings(buildroot, gdm_root, dconf):
         assert merged_settings() == expected, f"Administrator logo {logo} must win"
 
 
+def check_about_logo(buildroot):
+    login = buildroot / LOGO.lstrip("/")
+    shutil.copytree(TREE, buildroot, dirs_exist_ok=True, symlinks=True)
+    original = login.read_bytes()
+    icon = buildroot / "usr/share/icons/vendor/scalable/emblems/emblem-vendor.svg"
+    icon.parent.mkdir(parents=True)
+    alternatives = buildroot / "etc/alternatives"
+    alternatives.mkdir(parents=True)
+    stock_target = alternatives / "emblem-vendor-scalable"
+    stock_target.symlink_to("/usr/share/icons/desktop-base/scalable/emblems/emblem-debian.svg")
+    icon.symlink_to("/etc/alternatives/emblem-vendor-scalable")
+    finalize = FINALIZE.with_name("about-logo.finalize")
+    assert "FinalizeScripts=%D/" + str(finalize.relative_to(ROOT)) in (
+        COMPOSITION.read_text().splitlines()
+    )
+    env = dict(os.environ, BUILDROOT=str(buildroot))
+    subprocess.run([finalize], check=True, env=env)
+    assert icon.resolve(strict=True) == login.with_name("about-logo.svg")
+    assert icon.read_bytes() == original.replace(b'fill="#edf8ff"', b'fill="#168bd0"')
+    assert login.read_bytes() == original
+    assert stock_target.readlink() == Path("/usr/share/icons/desktop-base/scalable/emblems/emblem-debian.svg")
+    # Do not write through a changed packaging path.
+    icon.unlink()
+    icon.write_text("unexpected vendor logo")
+    result = subprocess.run([finalize], env=env, capture_output=True, text=True)
+    assert result.returncode == 1 and "expected the Debian vendor emblem link" in result.stderr
+    assert icon.read_text() == "unexpected vendor logo"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gdm-root", action="append", type=Path, default=[],
@@ -110,6 +139,9 @@ def main():
     parser.add_argument("--dconf", default="dconf", help="dconf executable for --gdm-root")
     args = parser.parse_args()
     check_logo_art()
+    with TemporaryDirectory(prefix="snow-about-") as tmp:
+        check_about_logo(Path(tmp))
+    print("ok - the Settings emblem uses the Snow wordmark without changing GDM or the alternatives group")
     assert "FinalizeScripts=%D/" + str(FINALIZE.relative_to(ROOT)) in (
         COMPOSITION.read_text().splitlines()
     )
