@@ -304,8 +304,8 @@ contract. Snow and Snowfield carry the Snow Plymouth theme from
 `shared/snow/tree/usr/share/plymouth/themes/snow/`. The live
 `shared/snow/tree/usr/lib/systemd/system/plymouth-start.service.d/10-wait-drm.conf`
 waits (bounded) for `/dev/dri/card0` and `/dev/fb0` so Plymouth does not
-race DRM discovery or the fbcon handoff (real root only: the initramfs
-does not carry it). The splash arguments come only from the sealed UKI
+race DRM discovery or the fbcon handoff. Snow's dracut configuration
+copies that same drop-in into the initramfs. The splash arguments come only from the sealed UKI
 command line (ADR-0033).
 
 ## Updates and publication

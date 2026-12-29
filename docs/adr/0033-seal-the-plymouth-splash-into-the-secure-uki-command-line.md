@@ -1,6 +1,6 @@
 # 0033 — Seal the Plymouth splash into the secure UKI command line
 
-- **Status:** Accepted
+- **Status:** Accepted; the Snow and Snowfield DRM/fbcon wait placement is amended by [ADR-0055](0055-wait-for-drm-before-the-first-snow-splash.md)
 - **Date:** 2026-11-09
 
 ## Context

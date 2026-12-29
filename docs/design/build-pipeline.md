@@ -399,8 +399,9 @@ signed-PCR-11 unlock policy; consult [the operator contract](../snosi-kargs.md).
 The Snow Plymouth theme and bounded DRM/fbcon barrier ship from
 `shared/snow/tree/`, including
 `shared/snow/tree/usr/lib/systemd/system/plymouth-start.service.d/10-wait-drm.conf`
-(real root only). `dracut --no-hostonly` puts Plymouth and the configured
-theme in the initramfs of every product that ships it, and the sealed
+(also included in the Snow/Snowfield initramfs via `install_items`).
+`dracut --no-hostonly` puts Plymouth and the configured theme in the
+initramfs of every product that ships it, and the sealed
 `splash` argument selects the graphical theme
 ([ADR-0033](../adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md)).
 
