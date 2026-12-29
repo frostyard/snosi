@@ -353,7 +353,9 @@ default build is identical when every forky fragment is cut down to its
 Snow, Snowfield, Sundog) carries the forky sandbox and extra trees after the
 trixie ones and no package that a trixie-matched fragment names, and that
 the forky default (sysext) build has no image that `mkosi.conf.d/trixie.conf`
-adds, such as `sunshine`. Each of its Python helpers runs through
+adds, such as `sunshine`. Both suite summaries check the scope of the
+polkit socket wants link, the shared alternatives postinst, and the Docker
+and Tailscale revision bump. Each of its Python helpers runs through
 `run_verdicts`, which fails closed: a helper that stops early (an exception or
 malformed summary JSON), reports a verdict count that differs from its lines,
 gives fewer verdicts than the minimum, or exits nonzero without a failed

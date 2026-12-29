@@ -310,6 +310,7 @@ shape under real systemd, with a negative control without the `-`.
 - dev ships `xvfb` and `xauth`, so headless GTK test suites can run under `xvfb-run` (with `dbus-run-session` from base). `required-paths.txt` asserts `/usr/bin/Xvfb`, `/usr/bin/xvfb-run` and `/usr/bin/xauth`. dev stays base-built, because Floe has no GUI closure: rather than rebasing it onto gui-base, `shared/sysext/finalize/sysext-strip-product-mesa.sh` removes the trixie Mesa runtime from its delta, so the product's own backports Mesa serves while dev is merged, also under `xvfb-run`'s llvmpipe (`SYSEXT_REVISION=5` republished it, #1318; see [Desktop-App Sysexts Build Against gui-base](#desktop-app-sysexts-build-against-gui-base-issue-781)).
 
 ### docker
+- On forky, base lacks `iptables`, so the delta carries it. The shared dev/debdev `repoint-alternatives.chroot` hook resolves its command symlinks to their `/usr` targets before the build drops `/etc`. Forky `SYSEXT_REVISION=2` republishes the corrected delta; trixie still uses base's `iptables`.
 - `usr/lib/systemd/system-preset/20-docker.preset` — Enable docker.socket + containerd (numbered below 30 so it beats the base image's `30-docker.preset` disable; presets are first-match-wins in lexical order)
 - `usr/lib/systemd/system/multi-user.target.d/10-docker.conf` — `Upholds=docker.socket containerd.service` drop-in for reliable boot activation (the socket, not docker.service — dockerd runs `-H fd://` and fails without socket-passed FDs)
 - `mkosi.finalize` — Captures `/etc/default/docker`, `/etc/docker`, `/etc/containerd` to factory defaults
@@ -594,6 +595,7 @@ feature that exists and has no effect.
 
 
 ### tailscale
+- Like Docker, the forky delta carries `iptables` and uses the shared alternatives hook. Forky `SYSEXT_REVISION=2` republishes it without changing the trixie delta.
 - `mkosi.finalize` — Captures `/etc/default/tailscaled` to factory defaults (tailscaled requires the EnvironmentFile)
 - `usr/lib/systemd/system-preset/40-tailscale.preset` — Enable tailscaled
 - `usr/lib/systemd/system/multi-user.target.d/10-tailscale.conf` — `Upholds=tailscaled.service` drop-in for reliable boot activation

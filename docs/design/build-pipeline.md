@@ -194,6 +194,7 @@ when the forky fragments are cut out. The suite-specific content today:
 | Kernel and backports | `shared/kernel/backports/trixie.conf` | `shared/kernel/backports/forky.conf` |
 | Surface firmware and mesa (Snowfield; the linux-surface packages stay shared) | `shared/kernel/surface/trixie.conf`: `trixie-backports` pins | `shared/kernel/surface/forky.conf`: the same packages from forky, with no suffix |
 | Snow and Snowfield packages | `shared/packages/snow/trixie.conf`: `libpeas-1.0-0`, `libraw23t64`, and 6 packages that forky does not ship (`libvdpau-va-gl1`, `libxatracker2`, `packagekit-tools`, `vdpau-driver-all`, `xserver-xorg-video-qxl`, `xserver-xorg-video-vmware`) | `shared/packages/snow/forky.conf`: `libpeas-1.0-1`, `libraw25`; forky's `packagekit` ships `pkgcli` in place of `pkcon`, and no image calls `pkcon` |
+| Polkit authentication helper | Polkit 126 has no helper socket unit | Polkit 128's `polkit-agent-helper.socket` is pulled in by a vendor link in `shared/suite/forky/base-tree/usr/lib/systemd/system/sockets.target.wants/` |
 | Sysext set | `mkosi.conf.d/trixie.conf` adds `sunshine` to the root `Dependencies=` | no `sunshine`: upstream publishes no forky deb, and the pinned `debiantrixie` deb depends on `libminiupnpc18`, which forky does not ship |
 | Sysext publication (`build.yml`) | the `build` job: `_13_` files, `himmelblau` from its scoped invocation (ADR-0020), manifests to `manifests/` | the `build-forky` job (`needs: build`; on a pull request it builds and checks but uploads nothing): `_14_` files after the name check, no `himmelblau` yet (a known gap), manifests to `manifests/forky/` |
 | Host-side contract and tag form (`SNOSI_BOOTC_SECURE_SUITE`, ADR-0038) | unset, empty or `trixie`: the `shared/bootc-secure/tree` contract and `^[0-9]{14}$` tags | `forky`: the forky contract copy and `^forky-[0-9]{14}$` tags; the packager requires rootfs `VERSION_CODENAME=forky`; promotion to `latest` refuses |
@@ -370,6 +371,12 @@ that deployment and only seeds history. A failed preset leaves that target
 pending for retry. Reconciliation continues with the other targets and
 still updates the manifest snapshot and removal report. See
 [ADR-0046](../adr/0046-preset-new-unit-names-on-upgrade.md).
+
+That reconciliation runs too late to start a new socket through
+`sockets.target` on the current boot. Forky ships a vendor wants link for
+`polkit-agent-helper.socket` so desktop authentication works on the first
+boot after a suite switch. Trixie has no such unit or link. This does not
+change reconciliation or ship a link in `/etc`.
 
 `check-user-tmpfiles-guard.sh` checks tracked source paths and rule contents,
 not target mappings, build output or package files. It rejects paths at or
