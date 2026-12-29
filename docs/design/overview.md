@@ -167,10 +167,8 @@ favorite. Bootc rollback selects the older launcher, command and image
 defaults without touching user settings. An explicit user command that
 names only `igloo-terminal` is not portable back to a Ptyxis image.
 
-An installed Igloo Flatpak is not removed or changed. Its export and the
-hidden native canonical launcher have the same desktop ID, so search need
-not show a separate Flatpak icon. The Snow launchers invoke the native
-executable, not `flatpak run`. For an explicit Flatpak launch, use
+An installed Igloo Flatpak is not removed or changed. The Snow launchers
+invoke the native executable, not `flatpak run`. For an explicit Flatpak launch, use
 `flatpak run org.frostyard.Igloo` after quitting native Igloo. Quit the
 Flatpak before using the native launchers again: ordinary launches can
 activate the instance that already owns `org.frostyard.Igloo` on the
