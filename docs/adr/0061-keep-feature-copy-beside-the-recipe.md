@@ -1,4 +1,4 @@
-# 0059 — Keep feature copy beside the recipe
+# 0061 — Keep feature copy beside the recipe
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

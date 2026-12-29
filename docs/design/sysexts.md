@@ -1599,7 +1599,7 @@ finalizer for any new sysext.
 
 Each shipped `.feature` has a `feature.toml` next to its
 `mkosi.images/<id>/mkosi.conf`. The recipe directory is the ID; don't
-repeat it in TOML. See [ADR-0059](../adr/0059-keep-feature-copy-beside-the-recipe.md).
+repeat it in TOML. See [ADR-0061](../adr/0061-keep-feature-copy-beside-the-recipe.md).
 
 - `name` is the display name; `summary` is a short line about what the
   extension does; `description` explains what it does and who needs it.
