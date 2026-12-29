@@ -194,7 +194,12 @@ shared file holds only suite-neutral content.
 with the forky fragments cut out. `shared/suite/forky/version-id.postinst.chroot`
 gives Debian testing `VERSION_ID="14"`. The suite-specific content (bootc
 pair and contract, dracut module names, `/var` suite maps) is listed in
-[build pipeline](docs/design/build-pipeline.md#suite-specific-content). `forky-mechanics.yml` builds forky
+[build pipeline](docs/design/build-pipeline.md#suite-specific-content). Forky
+base ships a vendor `sockets.target.wants` link for `polkit-agent-helper.socket`
+so the first boot after a switch does not wait for preset reconciliation.
+The Docker and Tailscale deltas carry iptables on forky only and share the
+dev/debdev postinst that resolves build-time `/etc/alternatives` links into
+`/usr`. `forky-mechanics.yml` builds forky
 Floe, Snow, Snowfield, Sundog and the sysexts with no publication; a failed build passes only when every apt error
 matches a row of `shared/suite/forky/known-gaps.tsv` (id, log string,
 tracking URL), and a passing build fails while a row remains.
