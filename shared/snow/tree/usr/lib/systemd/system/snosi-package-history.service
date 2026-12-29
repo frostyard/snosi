@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+[Unit]
+Description=Save the running Snow image's package list
+ConditionKernelCommandLine=composefs
+
+[Service]
+Type=oneshot
+StateDirectory=snosi-package-history
+StateDirectoryMode=0755
+ExecStart=/usr/libexec/snosi-package-history

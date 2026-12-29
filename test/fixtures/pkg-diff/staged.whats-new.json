@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "image_id": "snow",
+  "suite": "trixie",
+  "key_packages": ["linux-image-*"],
+  "notes": [{"id":"both:01234567:1","merged_at":"2026-08-14T13:00:00.000Z","suite":"both","category":"Fixed","text":"The sign-in screen shows the right keyboard layout."}]
+}

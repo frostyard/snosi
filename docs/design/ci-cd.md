@@ -142,8 +142,9 @@ The release body shows those sentences whose fragments were added after the
 previous eligible Snow release commit, including any backfill added in that
 interval. Its package sections still compare the same two Trixie SBOMs. The
 Snow image tag marker and the permissions, gates and separate Forky
-publication are unchanged. Neither the file nor the release handles a staged
-update or adds a ChairLift page.
+publication are unchanged. The [local reader contract](../integration-contracts.md#snow-whats-new-files)
+covers the running and waiting files and package history. No ChairLift page
+is built here.
 
 ### Installer publication
 
