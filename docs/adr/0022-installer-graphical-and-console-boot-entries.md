@@ -1,6 +1,6 @@
 # 0022 — Offer graphical and console entries on the installer ISO
 
-- **Status:** Accepted
+- **Status:** Accepted; the GRUB default is amended by [ADR-0052](0052-start-the-graphical-installer-by-default.md)
 - **Date:** 2026-10-26
 
 ## Context

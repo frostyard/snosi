@@ -158,18 +158,18 @@ Machines with 4.5 GiB should no longer boot any entry: all entries unpack
 the same live rootfs. The boot menu waits five seconds and then boots the
 default entry:
 
-- **Install snosi (console)**, the default, runs Firn as a terminal wizard on
-  the local display.
-- **Install snosi (graphical)** runs Firn's graphical installer on the local
-  display. It needs no GPU acceleration. On a machine with no usable display
-  it falls back to the terminal wizard, and quitting it returns to the
-  terminal wizard.
+- **Install snosi (graphical)**, the [default](adr/0052-start-the-graphical-installer-by-default.md), runs Firn's graphical
+  installer on the local display. It needs no GPU acceleration. On a machine
+  with no usable display it falls back to the terminal wizard, and quitting
+  it returns to the terminal wizard.
+- **Install snosi (console)** runs Firn as a terminal wizard on the local
+  display. Press **T** at the menu to select it.
 - **Install snosi (graphical with speech)** starts Orca with offline speech.
   Connect headphones or speakers and tap **S** repeatedly as the firmware
   starts the installer media to catch the five-second boot menu. Wait for
   the installer to speak, then use **Tab** and **Shift+Tab** to move between
-  controls. There is no speech in the boot menu itself; if you miss it,
-  reboot and try again. See [Start with speech](../shared/firn-installer/README.md#start-with-speech).
+  controls. The menu itself does not speak. If you miss it, the ordinary
+  graphical installer starts without Orca; reboot and press **S** again. See [Start with speech](../shared/firn-installer/README.md#start-with-speech).
 
 Under all entries the terminal wizard also runs on the serial console
 (`ttyS0`), so a headless machine can always be installed over serial. Run
@@ -365,15 +365,13 @@ with `_14_` on forky and `_13_` on trixie. `sunshine` and `himmelblau`
 (Microsoft Entra ID login) are built only on trixie, so on forky these features
 have no image. Do not switch a machine that needs `himmelblau` to log in.
 
-New forky images are published under `forky-<timestamp>` tags
-([ADR-0050](adr/0050-publish-forky-images-automatically.md)). Do not follow
-those tags: the publication does not boot the image, and a tag
-always names the same one. The `:forky` tag moves only when a maintainer moves it
-to an image whose signature and version were checked
-([ADR-0040](adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)). If a
-bad image is ever published under it, the tag is moved back to an earlier
-image, but that does not repair a machine that already staged or booted the bad
-image: use the rollback below on that machine.
+The publication of a new forky image moves the `:forky` tag to it when the checks
+that a trixie image must pass have passed, unless main has moved on or the tag is
+held ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). These checks do
+not boot the image, so an image can pass them and still fail on your machine. Do
+not follow a `forky-<timestamp>` tag: it always names the same image. A maintainer
+can move `:forky` back to an earlier image. That does not repair a machine that
+already staged or booted a bad image: use the rollback below on that machine.
 
 To go back to the deployment you switched from, before you make other changes:
 
@@ -402,10 +400,27 @@ sudo systemctl reboot
 `/var`, with the home directories, is shared by every deployment, so it stays
 across a switch and a rollback in both directions. An application that
 upgraded its data in `/var` or in your home directory on forky can fail to
-read that data on trixie. `/etc` is per deployment: a switch carries your
+read that data on trixie. The GNOME file index is one example: after a move
+back to trixie, `localsearch-3.service` can stop with "Database version is too
+new". Reset the index as your own user, without `sudo`, and restart the service.
+It then builds a new index; your files stay as they are:
+
+```bash
+localsearch reset --filesystem
+systemctl --user restart localsearch-3.service
+```
+
+Your files are not touched. The index is built again in the background.
+
+`/etc` is per deployment: a switch carries your
 local `/etc` changes into the new deployment, but a rollback boots the older
 deployment's `/etc`, without the changes you made after the switch. Back up
 your configuration before you switch or roll back.
+
+After a switch to forky, the notice "System configuration has drifted from the
+image" can appear although you changed nothing. Read
+`/var/lib/snosi/etc-drift.report`: if it lists nothing that you changed, you can
+close the notice.
 
 Known issue: the Debian kernels 7.2.11 to 7.2.15, 7.3.3 and 7.3.4, and the
 linux-surface kernels `7.2.15-1-surface` and `7.3.4-1-surface`, have an

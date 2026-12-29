@@ -266,6 +266,27 @@ fi
 expect_state other.service enabled
 expect_state local.service enabled
 
+# An image that starts to mask an enabled unit drops it from the manifest. The
+# old link stays and does nothing, so it alone must not report drift.
+setup masked-pcrlock system
+wants=sysinit.target.wants
+cp "$vendor/system/default.target" "$vendor/system/sysinit.target"
+unit systemd-pcrlock-make-policy.service sysinit.target
+unit other.service sysinit.target
+write_manifest "$wants/other.service" "$wants/systemd-pcrlock-make-policy.service"
+ctl preset systemd-pcrlock-make-policy.service other.service
+run
+ln -sf /dev/null "$vendor/system/systemd-pcrlock-make-policy.service"
+write_manifest "$wants/other.service"
+run
+report_removals
+if [[ -e "$legacy_dir/etc-drift.report" || -e "$legacy_dir/etc-drift.hash" ]]; then
+    echo "not ok - $scenario/$scope: the masked pcrlock unit must not report drift" >&2
+    rc=1
+else
+    echo "ok - $scenario/$scope: the masked pcrlock unit did not report drift"
+fi
+
 # A persistent failure must not block other units or the removal report,
 # nor re-enable a successfully preset unit after an administrator disables it.
 # The real preset creates the alias once the failure stops; the alias entry

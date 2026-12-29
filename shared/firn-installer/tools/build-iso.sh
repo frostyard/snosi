@@ -170,9 +170,9 @@ echo "  initrd: $(du -h "$initrd" | cut -f1)"
 #      "Install snosi (graphical with speech)" -> the same target, with
 #        firn.speech=1 to enable the reader before the first prompt.
 #      "Install snosi (console)"   -> firn-console.target: the firn TUI kiosk.
-#    The serial TUI kiosk runs under both. Console is the default, so a boot
-#    nobody touches behaves as before; the 5-second visible menu lets a user
-#    pick graphical. The hotkeys (g, s, t) boot an entry in one keypress, which
+#    The serial TUI kiosk runs under all entries. The ordinary graphical
+#    entry is first and the default after 5 seconds (ADR-0052). The hotkeys
+#    (g, s, t) boot an entry in one keypress, which
 #    test/firn-installer-ui-boot-test.sh uses through the QEMU monitor.
 #
 #    LOADING MESSAGE (snosi#1097): each entry prints a loading message with
@@ -214,7 +214,7 @@ echo "  initrd: $(du -h "$initrd" | cut -f1)"
 cat >"$WORK/grub.cfg" <<'EOF'
 set timeout=5
 set timeout_style=menu
-set default=console
+set default=graphical
 
 menuentry "Install snosi (graphical)" --id=graphical --hotkey=g {
     search --no-floppy --set=root --file /firn-installer/vmlinuz

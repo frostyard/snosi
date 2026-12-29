@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gate for .github/workflows/forky-publish.yml (ADR-0038, ADR-0039, ADR-0040,
-ADR-0041, ADR-0050).
+ADR-0041, ADR-0050, ADR-0051).
 
 The forky publish workflow signs and publishes forky test images of Floe,
 Snow, Snowfield and Sundog, all 4 on an automatic run and 1 product per
@@ -32,7 +32,10 @@ published forky test image. It must:
      the same pinned actions, minus the steps of item 2, plus one summary step
      at the end (drift guard). 1 step is added before the push: it reads the
      head of main, and when that is not the commit of the run, the push and
-     every step that needs it are skipped (ADR-0050);
+     every step that needs it are skipped (ADR-0050). The move of :forky takes
+     the place of the move of latest, after the same checks, and only when
+     FORKY_HOLD has no value and the head of main, read again, is still the
+     commit of the run (ADR-0051);
   5. skip forky-publish when promote is true, and run forky-promote only when
      it is true: main gate, native-build, only contents: read and
      packages: write (no id-token, no attestations), no expression inside a
@@ -40,10 +43,11 @@ published forky test image. It must:
      the step summary, the Cosign verification of the digest, the version
      check of that digest and the :forky move, in this order; the move is the
      only registry write, and no step names latest;
-  6. set 1 concurrency group on each writing job, made of the workflow, the
-     product and the mode (publish or promote), and 1 for the workflow, made
-     of all automatic runs, of all promotions of 1 product, or of 1 dispatch
-     that publishes. No group cancels a started job
+  6. set 1 concurrency group on each writing job, made of the workflow and the
+     product and the same for publish and promote, which both write :forky
+     (ADR-0051), and 1 for the workflow, made of all automatic runs, of all
+     promotions of 1 product, or of 1 dispatch that publishes. No group cancels
+     a started job
      (cancel-in-progress false) or replaces a waiting one (queue max): GitHub
      replaces in the order of arrival, not of the commits (ADR-0041,
      ADR-0050);
@@ -52,7 +56,7 @@ published forky test image. It must:
      trixie shares the runners, and stop a hung build before the push.
 
 It also holds the forky-freshness job of nightly-compliance.yml to its text and
-runs its script against recorded API answers (ADR-0050).
+runs its script against recorded API answers (ADR-0050, ADR-0051).
 
 The parse is line based on purpose, as in workflow-pins-test.py: CI python may
 not ship PyYAML. The self-test mutates the real workflow and requires each
@@ -100,7 +104,8 @@ PUSH_ONLY_IMAGES_IGNORES = {
     ".github/workflows/build-mechanics.yml",
 }
 PUBLISH_GROUP = "      group: ${{ github.workflow }}-${{ matrix.profile }}-publish"
-PROMOTE_GROUP = "      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote"
+PROMOTE_GROUP = "      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-publish"
+PROMOTE_NAME = "    name: forky-promote (${{ needs.select.outputs.profile }})"
 QUEUE = "      queue: max"
 NO_CANCEL = "      cancel-in-progress: false"
 RUN_CONCURRENCY = [
@@ -115,7 +120,7 @@ JOB_TIMEOUT = "    timeout-minutes: 120"
 STEP_TIMEOUT = "        timeout-minutes: 45"
 FRESHNESS_JOB = """\
   forky-freshness:
-    name: Forky images published in the last 3 days
+    name: The forky tag moved in the last 3 days
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -127,7 +132,7 @@ FRESHNESS_JOB = """\
         with:
           persist-credentials: false
 
-      - name: Require a recent automatic publication of each product
+      - name: Require a recent move of the forky tag of each product
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./shared/bootc-secure/ci/check-forky-freshness.sh
@@ -231,6 +236,41 @@ OMITTED_STEPS = [
     "Upload snow tag artifact",
 ]
 SUMMARY_STEP = "Record the forky test image"
+PUBLISH_PERMISSIONS = [
+    "      contents: read", "      packages: write", "      id-token: write", "      attestations: write",
+]
+# In forky-publish these 3 steps take the place of LATEST_STEP (ADR-0051). None
+# of their conditions names a status function, so Actions' default success gate
+# stays.
+MOVE_HEAD_STEP = "Read the head of main before the move of forky"
+MOVE_HEAD_KEYS = [
+    "        id: before_move",
+    "        if: vars.FORKY_HOLD == '' && steps.head.outputs.current == 'true'",
+]
+HELD_STEP = "Keep the forky tag, held by FORKY_HOLD"
+HELD_STEP_CODE = [
+    "        if: vars.FORKY_HOLD != '' && steps.head.outputs.current == 'true'",
+    "        id: held",
+    '        run: echo "::notice::the forky tag did not move, held by FORKY_HOLD"',
+]
+SUMMARY_ENV = [
+    "          CURRENT: ${{ steps.head.outputs.current }}",
+    "          HELD: ${{ steps.held.outcome }}",
+    "          MOVED: ${{ steps.move.outcome }}",
+]
+IF_MOVES = "        if: steps.resolve.outputs.previous != steps.resolve.outputs.digest"
+FORKY_STEP = "Promote validated digest to forky"
+FORKY_STEP_CODE = [
+    "        if: steps.before_move.outputs.current == 'true'",
+    "        id: move",
+    "        env:",
+    "          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}",
+    "          DIGEST: ${{ steps.push.outputs.digest }}",
+    "        run: |",
+    '          AUTH_FILE="${DOCKER_CONFIG:-$HOME/.docker}/config.json"',
+    "          ./shared/bootc-secure/ci/promote-forky-image.sh \\",
+    '            "$IMAGE" "$DIGEST" "$AUTH_FILE"',
+]
 # Steps whose text differs from secure-build on purpose: the forky build, the
 # forky tag and 14-digit version, the suite under sudo, and comments that
 # named latest. Every other shared step must be byte-identical to secure-build,
@@ -382,7 +422,7 @@ def check_concurrency(lines: list[str]) -> list[str]:
         found = code(block(job, job.index("    concurrency:"), 4)) if "    concurrency:" in job else []
         if found != [group, QUEUE, NO_CANCEL]:
             errors.append(
-                f"{name} must hold exactly 1 concurrency group per product and mode (ADR-0041, ADR-0050):\n"
+                f"{name} must hold exactly the concurrency group of its product (ADR-0050, ADR-0051):\n"
                 f"  expected {[group, QUEUE, NO_CANCEL]}\n  actual   {found}"
             )
     return errors
@@ -462,19 +502,28 @@ jq -r --arg url "${url#actions/}" "if has(\$url) then .[\$url] else error(\"HTTP
 """
 
 
+# The log of a job from recorded answers; an unknown URL fails.
+CURL_STUB = r"""#!/bin/bash
+url=${*: -1}
+[[ $* == "-fsSL --retry 3 -H @- "* && $(cat) == "Authorization: Bearer token" ]] || { echo "curl stub: $*" >&2; exit 64; }
+jq -er --arg url "${url#https://api.github.com/repos/frostyard/snosi/actions/}" '.[$url] // error("HTTP 500 " + $url)' "$GH_ANSWERS"
+"""
+
+
 def run_with_gh(script: str, answers: dict, env: dict | None = None) -> tuple[int, str]:
     """Run a bash script with recorded GitHub answers: status and all output."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        (root / "gh").write_text(GH_STUB)
-        (root / "gh").chmod(0o755)
+        for name, stub in (("gh", GH_STUB), ("curl", CURL_STUB)):
+            (root / name).write_text(stub)
+            (root / name).chmod(0o755)
         (root / "answers").write_text(json.dumps(answers))
         for name in ("output", "summary"):
             (root / name).touch()
         result = subprocess.run(
             ["bash", "-c", script],
             env={
-                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GH_ANSWERS": str(root / "answers"),
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GH_ANSWERS": str(root / "answers"), "GH_TOKEN": "token",
                 "GITHUB_OUTPUT": str(root / "output"),
                 "GITHUB_STEP_SUMMARY": str(root / "summary"), "GITHUB_REPOSITORY": "frostyard/snosi", **(env or {}),
             },
@@ -505,16 +554,6 @@ def head_errors(script: str) -> list[str]:
     return errors
 
 
-def record_errors(script: str) -> list[str]:
-    """The run summary never claims a publication that did not happen."""
-    errors = []
-    for current, expected, never in (("true", "- Digest: `i@d`", "Not published"), ("false", "- Not published", "Digest"), ("", "- Not published", "Digest")):
-        status, text = run_with_gh(script, {}, {"IMAGE": "i", "TAG": "t", "DIGEST": "d", "CURRENT": current})
-        if status != 0 or expected not in text or never in text:
-            errors.append(f"{SUMMARY_STEP}: current={current!r} must say {expected!r}; status {status}: {text}")
-    return errors
-
-
 def freshness_errors(script: str) -> list[str]:
     now = datetime.datetime.now(datetime.timezone.utc)
 
@@ -526,47 +565,103 @@ def freshness_errors(script: str) -> list[str]:
 
     answers: dict = {}
 
-    def run(ident: int, products: list[str], done: str, created: str = "", event: str = "push", branch: str = "main",
-            conclusion: str = "success", updated: str = "") -> dict:
-        last = [
-            {"name": "Build Image", "conclusion": "success", "completed_at": done},
-            {"name": LAST_CURRENT, "conclusion": conclusion, "completed_at": done},
-        ]
-        jobs = [{"name": "select", "steps": [{"name": SELECT_STEP, "conclusion": "success", "completed_at": done}]}]
-        jobs += [{"name": f"{JOB} ({p}, Some Image)", "conclusion": "success", "steps": last} for p in products]
-        jobs += [{"name": PROMOTE_JOB, "steps": []}]
-        answers[f"runs/{ident}/jobs?filter=all&per_page=100"] = {"jobs": jobs}
-        return {"id": ident, "event": event, "head_branch": branch, "created_at": created or done, "updated_at": updated or done}
+    def run(ident: int, products: list[str], done: str, created: str = "", branch: str = "main", back: bool = False,
+            conclusion: str = "success", updated: str = "", held: str = "skipped") -> dict:
+        move = {"name": MOVE_STEP if back else FORKY_STEP, "conclusion": conclusion, "completed_at": done}
+        push = {"name": "Push immutable version tag", "conclusion": "success", "completed_at": done}
+        hold = {"name": HELD_STEP, "conclusion": held, "completed_at": done}
+        answers[f"runs/{ident}/jobs?filter=all&per_page=100"] = {"jobs": [
+            {"name": "select", "id": ident, "steps": [{"name": SELECT_STEP, "conclusion": "success", "completed_at": done}]},
+            {"name": JOB, "steps": []},
+            *({"name": f"{PROMOTE_JOB} ({p})" if back else f"{JOB} ({p}, Some Image)", "id": ident, "steps": [push, move, hold]} for p in products),
+        ]}
+        return {"id": ident, "head_branch": branch, "created_at": created or done, "updated_at": updated or done}
+
+    def old_promotion(ident: int, product: str, done: str, previous: str = "sha256:old", log: bool = True) -> dict:
+        """A run from before ADR-0051: the job name has no product, its log has."""
+        move = {"name": MOVE_STEP, "conclusion": "success", "completed_at": done}
+        answers[f"runs/{ident}/jobs?filter=all&per_page=100"] = {"jobs": [{"id": ident, "name": PROMOTE_JOB, "steps": [move]}]}
+        env = {"IMAGE": f"ghcr.io/frostyard/{product}", "PREVIOUS": previous, "DIGEST": "sha256:new"}
+        if log:
+            answers[f"jobs/{ident}/logs"] = "\n".join(
+                [f"{done} \x1b[36;1m  echo \"$IMAGE $PREVIOUS\"\x1b[0m", *(f"{done}   {key}: {value}" for key, value in env.items()), f"{done} ##[endgroup]"])
+        return {"id": ident, "head_branch": "main", "created_at": done, "updated_at": done}
 
     hour, old = ago(hours=1), ago(days=4)
     cases = [
-        ("1 run published all 4", [[run(1, PRODUCTS, hour)]], []),
-        ("a rerun of an old run published today", [[run(2, PRODUCTS, hour, created=ago(days=20))]], []),
-        ("the publication is on the second page", [
+        ("1 run moved all 4", [[run(1, PRODUCTS, hour)]], []),
+        ("a rerun of an old run moved them today", [[run(2, PRODUCTS, hour, created=ago(days=20))]], []),
+        ("the move is on the second page", [
             [run(n, [], hour) for n in range(100, 110)], [run(3, PRODUCTS, ago(days=2))]], []),
         ("a run that failed for 1 product and a later one of it", [
             [run(4, ["sundog"], hour), run(5, ["floe", "snow", "snowfield"], ago(hours=9))]], []),
-        ("1 product is missing", [[run(6, ["floe", "snow", "snowfield"], hour)], []], ["sundog"]),
-        ("only failed jobs", [[run(7, PRODUCTS, hour, conclusion="failure")], []], PRODUCTS),
-        ("main moved on during each build", [[run(14, PRODUCTS, hour, conclusion="skipped")], []], PRODUCTS),
-        ("main moved on before each build", [[run(8, [], hour)], []], PRODUCTS),
-        ("only a dispatch", [[run(9, PRODUCTS, hour, event="workflow_dispatch")], []], PRODUCTS),
-        ("another branch", [[run(10, PRODUCTS, hour, branch="test")], []], PRODUCTS),
-        ("published 4 days ago", [[run(11, PRODUCTS, old)], []], PRODUCTS),
-        ("published 4 days ago in a run that changed today", [[run(12, PRODUCTS, old, updated=hour)], []], PRODUCTS),
+        ("3 products moved and 1 was moved back to an old image today", [
+            [run(6, ["snow"], hour, back=True), run(7, ["floe", "snowfield", "sundog"], hour)]], []),
+        ("1 product is missing", [[run(8, ["floe", "snow", "snowfield"], hour)], []], ["sundog"]),
+        ("published, but main moved on before the move", [[run(9, PRODUCTS, hour, conclusion="skipped")], []], PRODUCTS),
+        ("dispatches to the image that the tag already has", [
+            [run(20, PRODUCTS, hour, back=True, conclusion="skipped")], []], PRODUCTS),
+        ("a promotion from before ADR-0051", [[old_promotion(40, "snow", hour)], []], ["floe", "snowfield", "sundog"]),
+        ("one of them to the image that the tag already had", [[old_promotion(41, "snow", hour, "sha256:new")], []], PRODUCTS),
+        ("one of them 4 days ago, whose log is not read", [[old_promotion(42, "snow", old, log=False) | {"updated_at": hour}], []], PRODUCTS),
+        ("published, but the move failed", [[run(10, PRODUCTS, hour, conclusion="failure")], []], PRODUCTS),
+        ("main moved on before each build", [[run(11, [], hour)], []], PRODUCTS),
+        ("another branch", [[run(12, PRODUCTS, hour, branch="test")], []], PRODUCTS),
+        ("moved 4 days ago", [[run(13, PRODUCTS, old)], []], PRODUCTS),
+        ("moved 4 days ago in a run that changed today", [[run(14, PRODUCTS, old, updated=hour)], []], PRODUCTS),
         ("no run at all", [[]], PRODUCTS),
-        ("the search ends at runs that nobody can rerun", [[run(13, PRODUCTS, ago(days=40))]], PRODUCTS),
+        ("the search ends at runs that nobody can rerun", [[run(15, PRODUCTS, ago(days=40))]], PRODUCTS),
     ]
     errors = []
     for name, pages, missing in cases:
         served = {**answers, **{page(n): {"workflow_runs": runs} for n, runs in enumerate(pages, 1)}}
         status, text = run_with_gh(script, served)
-        found = [p for p in PRODUCTS if f"has published forky {p} since" in text]
+        found = [
+            p for p in PRODUCTS
+            if re.search(rf"::error::{p}:forky has not moved for 3 days .*: see the forky-publish.yml runs\n", text)
+        ]
         if found != missing or (status != 0) != bool(missing) or "HTTP 500" in text:
             errors.append(f"{FRESHNESS.name}: {name}: must report {missing}; status {status}: {text}")
+    for name, done, reason in (("a hold", hour, f"held by FORKY_HOLD at {hour}"), ("a hold 4 days ago", old, "see the forky-publish.yml runs")):
+        runs = [run(30, PRODUCTS, done, conclusion="skipped", held="success"), run(31, ["snow"], hour)]
+        status, text = run_with_gh(script, {**answers, page(1): {"workflow_runs": runs}, page(2): {"workflow_runs": []}})
+        if status == 0 or text.count(f": {reason}\n") != 3 or "snow:forky has not" in text:
+            errors.append(f"{FRESHNESS.name}: {name} must say {reason!r} of all but snow; status {status}: {text}")
+    unread = [old_promotion(43, "snow", hour, log=False)]
+    status, text = run_with_gh(script, {**answers, page(1): {"workflow_runs": unread}, page(2): {"workflow_runs": []}})
+    if status == 0 or "HTTP 500" not in text:
+        errors.append(f"{FRESHNESS.name}: an unreadable log must fail; status {status}: {text}")
     status, text = run_with_gh(script, {})
     if status == 0 or "HTTP 500" not in text:
         errors.append(f"{FRESHNESS.name}: an API error must fail; status {status}: {text}")
+    return errors
+
+
+def record_errors(script: str) -> list[str]:
+    """The run summary says what was published and what happened to :forky."""
+    cases = [
+        ("true", "success", "skipped", "- Moved `i:forky` to this digest"),
+        ("true", "skipped", "success", "`i:forky` did not move: held by FORKY_HOLD"),
+        ("true", "skipped", "skipped", "`i:forky` did not move: main moved on after the push"),
+        ("false", "skipped", "skipped", "- Not published: main moved on"),
+        ("", "skipped", "skipped", "- Not published: main moved on"),
+    ]
+    errors = []
+    for current, moved, held, expected in cases:
+        env = {"IMAGE": "i", "TAG": "t", "DIGEST": "d", "CURRENT": current, "MOVED": moved, "HELD": held}
+        status, text = run_with_gh(script, {}, env)
+        published = current == "true"
+        if status != 0 or expected not in text or (text.count("i:forky`"), "Digest" in text) != (int(published), published):
+            errors.append(f"{SUMMARY_STEP}: {env} must say {expected!r}; status {status}: {text}")
+    return errors
+
+
+def promote_record_errors(script: str) -> list[str]:
+    errors = []
+    for previous, expected in (("old", "- Moved `i:forky`: `old` -> `d`"), ("none", "- Moved `i:forky`: `none` -> `d`"), ("d", "`i:forky` did not move: it already has `d`")):
+        status, text = run_with_gh(script, {}, {"IMAGE": "i", "DIGEST": "d", "PREVIOUS": previous})
+        if status != 0 or expected not in text or text.count("i:forky") != 1:
+            errors.append(f"{RECORD_STEP}: previous {previous!r} must say {expected!r}; status {status}: {text}")
     return errors
 
 
@@ -748,6 +843,8 @@ def check_promote(lines: list[str], publish: list[str] | None) -> list[str]:
         errors.append(f"{PROMOTE_JOB} job if must require inputs.promote")
     if "    needs: select" not in job:
         errors.append(f"{PROMOTE_JOB} job must declare needs: select")
+    if PROMOTE_NAME not in job:
+        errors.append(f"{PROMOTE_JOB} must be named for its product, which 2 scripts read: {PROMOTE_NAME.strip()}")
     if "    environment: native-build" not in job:
         errors.append(f"{PROMOTE_JOB} job must run in environment native-build")
     try:
@@ -811,6 +908,9 @@ def check_promote(lines: list[str], publish: list[str] | None) -> list[str]:
         (MOVE_STEP, MOVE_COMMAND, [RESOLVED_DIGEST]),
     ):
         step = by_name.get(name, [])
+        gates = [line for line in step if re.match(r"^        ['\"]?(?:if|continue-on-error)['\"]?\s*:", line)]
+        if gates != ([IF_MOVES] if name == MOVE_STEP else []):
+            errors.append(f"{name} must be skipped only when nothing moves; found {gates}")
         if command not in ncommands(step):
             errors.append(f"{name} must run {command}")
         for line in env:
@@ -840,7 +940,9 @@ def check_promote(lines: list[str], publish: list[str] | None) -> list[str]:
     return errors
 
 
-def latest_promotion_errors(images_steps: list[tuple[str, list[str]]]) -> list[str]:
+def latest_promotion_errors(
+    images_steps: list[tuple[str, list[str]]], move: str = LATEST_STEP, where: str = "build-images.yml secure-build"
+) -> list[str]:
     # ADR-0045: only promote after the immutable digest and its attachments
     # have passed every check. Keep Actions' default success() gate: a custom
     # `if` can skip a required check or run the promotion despite a failure.
@@ -855,16 +957,17 @@ def latest_promotion_errors(images_steps: list[tuple[str, list[str]]]) -> list[s
         "Sign SBOM",
         "Attest build provenance",
         "Re-verify key signature after attestation",
-        LATEST_STEP,
+        move,
     ]
     if [name for name, _ in images_steps if name in required] != required:
-        return ["build-images.yml secure-build must run push, signing, validation and attestation before promoting latest, in order"]
+        return [f"{where} must run push, signing, validation and attestation before {move!r}, in order"]
     names = [name for name, _ in images_steps]
     return [
-        f"build-images.yml {name!r} must use the default success gate, found {line.strip()!r}"
-        for name, step in images_steps[names.index(required[0]) : names.index(LATEST_STEP) + 1]
+        f"{where} {name!r} must use the default success gate, found {line.strip()!r}"
+        for name, step in images_steps[names.index(required[0]) : names.index(move) + 1]
         for line in step
         if re.match(r"^        ['\"]?(?:if|continue-on-error)['\"]?\s*:", line)
+        and move == LATEST_STEP
     ]
 
 
@@ -900,6 +1003,9 @@ def check(forky_text: str, images_text: str) -> list[str]:
     if SELECTED not in condition_terms(job):
         errors.append(f"{JOB} job if must require {SELECTED}, so a run that main has moved on from builds nothing")
     errors += check_independence(job)
+    permissions = block(job, job.index("    permissions:"), 4) if "    permissions:" in job else []
+    if permissions != PUBLISH_PERMISSIONS:
+        errors.append(f"{JOB} permissions must be exactly {PUBLISH_PERMISSIONS}; found {permissions}")
     errors += check_promote(lines, job)
     if "    needs: select" not in job:
         errors.append(f"{JOB} job must declare needs: select")
@@ -987,23 +1093,39 @@ def check(forky_text: str, images_text: str) -> list[str]:
         return errors
     images_steps = steps(images_job)
     errors += latest_promotion_errors(images_steps)
+    # ADR-0051: the same checks, in the same order, gate the move of :forky.
+    errors += latest_promotion_errors(forky_steps, FORKY_STEP, JOB)
+    # Their conditions are checked below, step by step.
+    errors += head_step_errors(job, MOVE_HEAD_STEP, MOVE_HEAD_KEYS)
+    for name, expected in ((FORKY_STEP, FORKY_STEP_CODE), (HELD_STEP, HELD_STEP_CODE)):
+        if (found := [line for line in code(by_name.get(name, [])) if line.strip()][1:]) != expected:
+            errors.append(f"{name!r} must be exactly:\n  expected {expected}\n  actual   {found}")
+    movers = [name for name, step in forky_steps if any("promote-forky-image.sh" in line for line in code(step))]
+    if movers != [FORKY_STEP]:
+        errors.append(f"only {FORKY_STEP!r} may move :forky in {JOB}; found {movers}")
     for omitted in OMITTED_STEPS:
         if omitted not in dict(images_steps):
             errors.append(f"build-images.yml secure-build no longer has the omitted step {omitted!r}; update this test")
-    expected = [name for name, _ in images_steps if name not in OMITTED_STEPS] + [SUMMARY_STEP]
-    if FIRST_CURRENT in expected:
-        expected.insert(expected.index(FIRST_CURRENT), PUSH_HEAD_STEP)
+    expected = [
+        added
+        for name, _ in images_steps
+        if name == LATEST_STEP or name not in OMITTED_STEPS
+        for added in {
+            LATEST_STEP: [MOVE_HEAD_STEP, FORKY_STEP, HELD_STEP],
+            FIRST_CURRENT: [PUSH_HEAD_STEP, FIRST_CURRENT],
+        }.get(name, [name])
+    ] + [SUMMARY_STEP]
     actual = [name for name, _ in forky_steps]
     if actual != expected:
         errors.append(
-            "step names differ from build-images.yml secure-build minus the omitted steps, plus the summary step:\n"
+            "step names differ from build-images.yml secure-build with the move of :forky for latest, minus the omitted steps, plus the summary step:\n"
             f"  expected {expected}\n  actual   {actual}"
         )
     # ADR-0050: the check directly before the push, and the push and all that
     # needs its digest only when it passed. secure-build has no such condition.
     errors += head_step_errors(job, PUSH_HEAD_STEP, PUSH_HEAD_KEYS)
-    if CURRENT_ENV not in by_name.get(SUMMARY_STEP, []):
-        errors.append(f"{SUMMARY_STEP!r} must set {CURRENT_ENV.strip()}")
+    if by_name.get(SUMMARY_STEP, [])[2:5] != SUMMARY_ENV:
+        errors.append(f"{SUMMARY_STEP!r} must set {[line.strip() for line in SUMMARY_ENV]}")
     current: list[tuple[str, list[str]]] = []
     if FIRST_CURRENT in actual and LAST_CURRENT in actual:
         current = forky_steps[actual.index(FIRST_CURRENT) : actual.index(LAST_CURRENT) + 1]
@@ -1170,6 +1292,37 @@ def self_test(forky_text: str, images_text: str) -> int:
         "push of version": sub(f'push-immutable-image.sh "$IMAGE" "{TAG}"', f'push-immutable-image.sh "$IMAGE" "{VERSION}"'),
         "verify of version": sub(f"          VERSION_TAG: {TAG}", f"          VERSION_TAG: {VERSION}"),
         "summary step removed": sub(f"      - name: {SUMMARY_STEP}\n", "      - name: Something else\n"),
+        # ADR-0051: the move of :forky.
+        "no automatic move": sub(f"      - name: {FORKY_STEP}\n", "      - name: Something else\n"),
+        "move before the last check": lambda t: _swap_steps(
+            t, "Re-verify key signature after attestation", FORKY_STEP
+        ),
+        "move despite a failed check": sub("if: steps.before_move", "if: always() && steps.before_move"),
+        "move without a hold": sub("vars.FORKY_HOLD == '' && ", ""),
+        "a hold that needs the value true": sub("vars.FORKY_HOLD == ''", "vars.FORKY_HOLD != 'true'"),
+        "a move that ignores the check": sub("        if: steps.before_move.outputs.current == 'true'\n", ""),
+        "a move that goes by the check before the push": sub("steps.before_move.outputs.current", "steps.head.outputs.current"),
+        "no check before the move": sub(f"      - name: {MOVE_HEAD_STEP}\n", "      - name: Something else\n"),
+        "a check before the move that cannot fail": sub(
+            f"      - name: {MOVE_HEAD_STEP}\n", f"      - name: {MOVE_HEAD_STEP}\n        continue-on-error: true\n"
+        ),
+        "a check before the move that a hold does not skip": sub(MOVE_HEAD_KEYS[1], IF_CURRENT),
+        "a hold that leaves no trace": sub(f"      - name: {HELD_STEP}\n", "      - name: Something else\n"),
+        "a trace without a hold": sub("if: vars.FORKY_HOLD != '' && ", "if: "),
+        "a summary that does not know of the hold": sub("          HELD: ${{ steps.held.outcome }}\n", ""),
+        "a summary that does not know of the move": sub("          MOVED: ${{ steps.move.outcome }}\n", ""),
+        "a dispatch that moves nothing counts as a move": sub(IF_MOVES + "\n", ""),
+        "a dispatch that a hold stops": sub(IF_MOVES, "        if: vars.FORKY_HOLD == ''"),
+        "promote job without its product in the name": sub(PROMOTE_NAME + "\n", ""),
+        "publish job that can cancel runs": sub("      contents: read\n      packages: write\n", "      actions: write\n      contents: read\n      packages: write\n"),
+        "move of another digest": sub(
+            "        id: move\n        env:\n          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}\n          DIGEST: ${{ steps.push.outputs.digest }}",
+            "        id: move\n        env:\n          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}\n          DIGEST: ${{ steps.version.outputs.tag }}",
+        ),
+        "a failed check that does not stop the job": sub(
+            "      - name: Re-verify key signature after attestation\n",
+            "      - name: Re-verify key signature after attestation\n        continue-on-error: true\n",
+        ),
         # ADR-0041, ADR-0050: 1 concurrency group per product and per mode.
         "automatic runs that do not take turns": sub("&& 'automatic' ||", "&& github.sha ||"),
         "promotions that do not take turns as whole runs": sub("inputs.promote && format('promote-{0}', inputs.profile) || ", ""),
@@ -1212,8 +1365,8 @@ def self_test(forky_text: str, images_text: str) -> int:
         "publish group without the mode": sub(
             PUBLISH_GROUP, "      group: ${{ github.workflow }}-${{ matrix.profile }}"
         ),
-        "promote group shared with publish": sub(
-            PROMOTE_GROUP, "      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-publish"
+        "promote group apart from publish": sub(
+            PROMOTE_GROUP, "      group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-promote"
         ),
         "publish that cancels in progress": sub(NO_CANCEL, "      cancel-in-progress: true"),
         "promote that cancels in progress": sub_last(NO_CANCEL, "      cancel-in-progress: true"),
@@ -1320,15 +1473,27 @@ def self_test(forky_text: str, images_text: str) -> int:
     freshness_cases = {
         "reads only the first page": ("page++)); do", "page=99)); do"),
         "goes by the creation time": ("! $updated < $since", "! $created < $since"),
-        "goes by the time of the run, not of the check": ("[[ ! $completed < $since ]] || continue", ""),
-        "counts a job that published nothing": (' && $step == "$PUBLISHED"', ""),
-        "counts a skipped or failed check": ('select(.conclusion == "success") | ', ""),
-        "counts a dispatch": ("$event != workflow_dispatch && ", ""),
+        "goes by the time of the run, not of the move": ("[[ ! $completed < $since ]] || continue", ""),
+        "counts a skipped or failed move": ('select(.conclusion == "success") | ', ""),
+        "counts a publication without a move": (' && $step == "$FORWARD"', ""),
+        "does not count a move back": ("forky-promote ($product)", "never"),
+        "does not know the old name of the job": ("$job != forky-promote ||", "$job != never ||"),
+        "counts an old promotion that moved nothing": (" && previous != digest", ""),
+        "does not say that it is held": ('reason="held by FORKY_HOLD at ${held[$product]}"', "true"),
+        "does not find the hold": ('$step == "$HELD"', "$step == never"),
         "counts another branch": ("$branch == main && ", ""),
         "never fails": ("        rc=1\n", ""),
         "reads runs that nobody can rerun": ("    [[ ! $last < $oldest ]] || break\n", ""),
     }
+    record_cases = {
+        "the summary does not name the hold": ("held by FORKY_HOLD", "it is not newer"),
+        "the summary mistakes a hold for a newer commit": ("$HELD == success", "$HELD == true"),
+        "the summary claims a publication": ("$CURRENT != true", "$CURRENT == never"),
+    }
+    promote_record = step_script(forky_text.splitlines(), RECORD_STEP, PROMOTE_JOB)
+    promote_record_cases = {"a move to the same image": ('$PREVIOUS == "$DIGEST"', "$PREVIOUS == never")}
     for text, checker, mutations in (
+        (promote_record, promote_record_errors, promote_record_cases),
         (script, select_run_errors, script_cases),
         (head, head_errors, head_cases),
         (record, record_errors, record_cases),
@@ -1418,7 +1583,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         elif not check(_mutate_promote_cosign_release(alt_forky), alt_images):
             print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an alternate pin", file=sys.stderr)
             failures += 1
-    extra = (script_cases, head_cases, record_cases, freshness_cases, nightly_cases, gate_cases)
+    extra = (script_cases, head_cases, record_cases, promote_record_cases, freshness_cases, nightly_cases, gate_cases)
     return len(cases) + sum(map(len, extra)) + 7 if failures == 0 else -failures
 
 
