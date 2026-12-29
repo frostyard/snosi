@@ -417,6 +417,11 @@ local `/etc` changes into the new deployment, but a rollback boots the older
 deployment's `/etc`, without the changes you made after the switch. Back up
 your configuration before you switch or roll back.
 
+After a switch to forky, the notice "System configuration has drifted from the
+image" can appear although you changed nothing. Read
+`/var/lib/snosi/etc-drift.report`: if it lists nothing that you changed, you can
+close the notice.
+
 Known issue: the Debian kernels 7.2.11 to 7.2.15, 7.3.3 and 7.3.4, and the
 linux-surface kernels `7.2.15-1-surface` and `7.3.4-1-surface`, have an
 upstream btrfs fs-verity defect: the kernel logs `FILE CORRUPTED` lines that a
