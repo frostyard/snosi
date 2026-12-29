@@ -2,7 +2,7 @@
   {
     "family": "bootc",
     "name": "snow",
-    "description": "GNOME desktop with backports kernel",
+    "description": "GNOME desktop with newer Debian kernel",
     "ref": "ghcr.io/frostyard/snow:latest",
     "cosign_pub_key": "/usr/lib/snosi/cosign.pub",
     "default_groups": [
@@ -38,7 +38,7 @@
   {
     "family": "bootc",
     "name": "floe",
-    "description": "Headless server with podman and backports kernel",
+    "description": "Headless server with podman and newer Debian kernel",
     "ref": "ghcr.io/frostyard/floe:latest",
     "cosign_pub_key": "/usr/lib/snosi/cosign.pub",
     "default_groups": [
@@ -50,7 +50,7 @@
   {
     "family": "bootc",
     "name": "sundog",
-    "description": "KDE Plasma desktop with backports kernel",
+    "description": "KDE Plasma desktop with newer Debian kernel",
     "ref": "ghcr.io/frostyard/sundog:latest",
     "cosign_pub_key": "/usr/lib/snosi/cosign.pub",
     "default_groups": [

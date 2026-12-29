@@ -330,10 +330,11 @@ Each bootc product also has a forky stream: the same composition, built on
 Debian testing (forky, `VERSION_ID` 14) instead of trixie
 ([ADR-0037](adr/0037-build-forky-as-a-second-suite.md)). It is a preview: trixie
 stays the default, and forky has no support claim. Debian testing changes every
-day, so a forky image can break where the trixie image does not. Forky Snow, Floe and Sundog carry the Debian
-testing kernel, which can regress on your hardware before Debian fixes it;
-Snowfield carries the linux-surface kernel on both suites, which can regress
-too. Snowfield is untested on Surface hardware on both suites.
+day, so a forky image can break where the trixie image does not. Forky Snow,
+Floe and Sundog carry the Debian testing kernel. Their trixie images can
+also carry that kernel when it is newer than the trixie-backports kernel.
+Snowfield carries the linux-surface kernel and is untested on Surface
+hardware on both suites.
 
 Switch a running system to the forky stream of its product with
 `snosi-stream`, then reboot
@@ -451,9 +452,11 @@ image" can appear although you changed nothing. Read
 `/var/lib/snosi/etc-drift.report`: if it lists nothing that you changed, you can
 close the notice.
 
-Known issue: the Debian kernels 7.2.11 to 7.2.15, 7.3.3 and 7.3.4, and the
-linux-surface kernels `7.2.15-1-surface` and `7.3.4-1-surface`, have an
-upstream btrfs fs-verity defect: the kernel logs `FILE CORRUPTED` lines that a
-re-read corrects ([#1130](https://github.com/frostyard/snosi/issues/1130)).
-Check the running version with `uname -r`: the defect depends on the kernel
-version, not the stream the machine follows.
+Known issue: an upstream btrfs fs-verity defect can log `FILE CORRUPTED`
+lines that a re-read corrects ([#1130](https://github.com/frostyard/snosi/issues/1130)).
+It was also reproduced on Debian 7.3.5 ([#1386](https://github.com/frostyard/snosi/issues/1386)).
+Debian lists the fix in 7.3.8-1. Trixie builds of Snow, Floe and Sundog
+exclude Debian kernel versions 7.2.11–7.2.15 and 7.3.3–7.3.7.
+The linux-surface kernels `7.2.15-1-surface` and `7.3.4-1-surface` are also
+affected. Check the running version with `uname -r`: the defect depends
+on the kernel version, not the stream the machine follows.

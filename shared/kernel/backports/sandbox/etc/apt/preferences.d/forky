@@ -1,0 +1,37 @@
+# Trixie Snow, Floe and Sundog only. This replaces the secure composition's
+# low-priority Forky pin. Keep its existing systemd and wsdd exceptions, but
+# never satisfy a new dependency from Forky outside those and the kernel chain.
+Package: src:systemd:any wsdd
+Pin: release o=Debian,n=forky
+Pin-Priority: 50
+
+# #1130: btrfs fs-verity false corruption reports, fixed in Debian 7.3.8-1.
+# First matching specific pin wins: exclude 7.2.11–7.2.15 and 7.3.3–7.3.7.
+Package: linux-image-amd64 /^linux-(image|base|binary|modules)-[0-9].*-amd64$/ linux-base-amd64 linux-modules-amd64
+Pin: version /^([0-9]+:)?(7\.2\.1[1-5]|7\.3\.[3-7])([+~-]|$)/
+Pin-Priority: -1
+
+# The signed amd64 image needs the exact-version base, binary and module
+# packages, including the base/modules metapackages. At equal priority APT
+# picks the newer Debian version. Do not raise linux-base itself from Forky.
+Package: linux-image-amd64 /^linux-(image|base|binary|modules)-[0-9].*-amd64$/ linux-base-amd64 linux-modules-amd64
+Pin: release o=Debian,n=forky
+Pin-Priority: 990
+
+Package: linux-image-amd64 /^linux-(image|base|binary|modules)-[0-9].*-amd64$/ linux-base-amd64 linux-modules-amd64
+Pin: release o=Debian Backports,n=trixie-backports
+Pin-Priority: 990
+
+# Do not fall through to an image from any other suite if both are absent.
+Package: linux-image-amd64 /^linux-(image|base|binary|modules)-[0-9].*-amd64$/ linux-base-amd64 linux-modules-amd64
+Pin: version *
+Pin-Priority: -1
+
+# Both suites' kernels can use the backported unversioned linux-base (>= 4.17~).
+Package: linux-base
+Pin: release o=Debian Backports,n=trixie-backports
+Pin-Priority: 500
+
+Package: *
+Pin: release n=forky
+Pin-Priority: -1

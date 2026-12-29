@@ -225,6 +225,13 @@ jobs:
             --image-version "${{ steps.version.outputs.tag }}" \
             build
 
+      - name: Refuse a kernel downgrade from latest
+        if: matrix.profile != 'snowfield'
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
+          PROFILE: ${{ matrix.profile }}
+        run: sudo bash ./shared/kernel/backports/check-published-kernel.sh "$IMAGE" "output/$PROFILE"
+
       - name: Install Snow notes
         if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
         env:
