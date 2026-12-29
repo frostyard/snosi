@@ -62,4 +62,13 @@ assert contract["installer"] == {
 }
 PY
 
+# The contract unlocks with the signed PCR 11 policy and no pcrlock policy. No
+# preset names systemd-pcrlock-make-policy.service, so systemd would enable it,
+# and it can fail at every boot after a move between trixie and forky.
+mask="$root/shared/bootc-secure/tree/usr/lib/systemd/system/systemd-pcrlock-make-policy.service"
+[[ -L $mask && $(readlink "$mask") == /dev/null ]] || {
+    echo "bootc secure tree must mask systemd-pcrlock-make-policy.service with a /dev/null symlink" >&2
+    exit 1
+}
+
 echo "Bootc secure image contract validation passed"

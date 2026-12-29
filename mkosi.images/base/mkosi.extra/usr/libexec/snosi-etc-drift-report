@@ -30,6 +30,8 @@ trap 'rm -f "$tmp"' EXIT
 
 if [[ -s "$PRESET_REMOVALS" ]]; then
     while IFS= read -r line; do
+        # The image masks this unit, so the old enablement link does nothing.
+        [[ "$line" == 'system sysinit.target.wants/systemd-pcrlock-make-policy.service' ]] && continue
         # Bazaar no longer has a login unit. Its old global Wants link is
         # inert; don't notify about this intentional retirement.
         [[ "$line" == 'user graphical-session.target.wants/bazaar.service' ]] && continue
