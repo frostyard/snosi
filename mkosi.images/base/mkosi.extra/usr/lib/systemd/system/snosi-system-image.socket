@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# The Varlink interface org.frostyard.SystemImage (ADR-0054). The link in
+# sockets.target.wants turns it on, so it has no [Install] section. Masking it
+# does not end the calls that it already accepted: to turn the interface off on
+# a host, follow "Turning it off on a host" in the document below.
+[Unit]
+Description=System Image Update Socket (Varlink)
+Documentation=https://github.com/frostyard/snosi/blob/main/docs/specs/system-image-varlink.md
+# The gate of bootc-update-stage.service. Here too, so that a client gets no
+# socket, not a connection that closes at once.
+ConditionKernelCommandLine=composefs
+
+[Socket]
+ListenStream=/run/frostyard/org.frostyard.SystemImage
+DirectoryMode=0755
+# Every user may connect; polkit decides who may update.
+SocketMode=0666
+FileDescriptorName=varlink
+Accept=yes
+AcceptFileDescriptors=no
+MaxConnections=64
+MaxConnectionsPerSource=16

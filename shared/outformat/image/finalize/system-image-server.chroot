@@ -1,0 +1,29 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+#
+# Build guard for snosi-system-image@.service (ADR-0054), which runs
+# `updex system-image-server`. frostyard-updex is the newest APT version at
+# build time, so an old mirror or cache could give one without that command,
+# and a later updex could drop it: the socket would then accept connections
+# and answer nothing. mkosi runs this inside every OCI image.
+set -euo pipefail
+
+readonly UPDEX_FLOOR=2.7.0
+
+fail() {
+    printf 'system-image-server: %s\n' "$*" >&2
+    exit 1
+}
+
+required="requires installed frostyard-updex >= $UPDEX_FLOOR"
+package=$(dpkg-query -W -f='${db:Status-Status} ${Version}' frostyard-updex) || fail "$required"
+read -r status version <<<"$package"
+[[ $status == installed && -n $version ]] || fail "$required"
+dpkg --compare-versions "$version" ge "$UPDEX_FLOOR" ||
+    fail "frostyard-updex $version is older than $UPDEX_FLOOR"
+
+# The command is hidden, so the main help does not list it.
+help=$(updex system-image-server --help 2>&1) ||
+    fail "frostyard-updex $version has no system-image-server command: $help"
+
+printf 'system-image-server: frostyard-updex %s has the command\n' "$version"

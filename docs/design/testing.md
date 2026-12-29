@@ -114,6 +114,9 @@ dpkg-status gate that blocks OCI publication when `frostyard-nbc` is installed.
 `test/updex-timer-guard-test.sh` fixtures the `updex-timer.finalize` build
 guard (updex's update timer and `updex-suite-switch.service` must ship and be
 in the enablement manifest), its composition wiring and the base preset lines.
+`test/system-image-socket-test.sh` checks the units, polkit actions and updex
+build guard of `org.frostyard.SystemImage` (ADR-0054). It does not start the
+socket or ask polkit: that needs a booted image.
 `test/snosi-health-timer-guard-test.sh` does the same for
 `snosi-health-timer.finalize` (the timer, the service, `/usr/bin/snosi-health`
 and the manifest entry). `test/snosi-health-test.sh` drives the collector
