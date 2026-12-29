@@ -5,9 +5,12 @@
 set -eu
 export LC_ALL=C
 
-deb=$(/usr/bin/awk '$0 == "Status: install ok installed" { n++ } END { print n+0 }' /usr/lib/sysimage/dpkg/status)
-refs=$(/usr/bin/flatpak list --columns=ref)
-flatpak=$(printf '%s\n' "$refs" | /usr/bin/awk 'NF { n++ } END { print n+0 }')
+deb=$(/usr/bin/awk '$0 == "Status: install ok installed" { n++ } END { print n+0 }' /usr/lib/sysimage/dpkg/status 2>/dev/null) || deb='?'
+if refs=$(/usr/bin/flatpak list --columns=ref 2>/dev/null); then
+    flatpak=$(printf '%s\n' "$refs" | /usr/bin/awk 'NF { n++ } END { print n+0 }') || flatpak='?'
+else
+    flatpak='?'
+fi
 
 # Count installed formulae/casks, not taps or multiple versions of a formula.
 brew=0
@@ -15,4 +18,4 @@ for pkg in /home/linuxbrew/.linuxbrew/Cellar/* /home/linuxbrew/.linuxbrew/Caskro
     [ ! -d "$pkg" ] || brew=$((brew + 1))
 done
 
-printf '%s deb, %s Flatpak, %s Homebrew\n' "$deb" "$flatpak" "$brew"
+printf '%s deb %s Flatpak %s brew\n' "$deb" "$flatpak" "$brew"
