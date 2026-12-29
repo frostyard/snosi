@@ -516,11 +516,12 @@ update path: `bootc-update-stage.timer` for images (next reboot),
 A row of core's repository baseline (ADR-0071) is done only when its whole
 rule holds, not only its check; a known gap is a follow-up issue, named in
 the PR's row table.
-`README.md` names no kernel suite: `shared/kernel/backports/trixie.conf`
-selects the newer kernel from trixie-backports and Forky for trixie
-Snow, Floe and Sundog; `forky.conf` selects the native Forky kernel for
-that stream. Snowfield has its own linux-surface kernel. Naming a suite
-in the README would go stale when that selection moves.
+`README.md` names no kernel suite: `shared/kernel/backports/mkosi.conf`
+requests `linux-image-amd64` for Snow, Floe and Sundog on both suites.
+On Trixie, `shared/kernel/backports/trixie.conf` adds the APT policy that
+selects the newer eligible kernel from trixie-backports and Forky; on Forky,
+APT uses its native candidate. Snowfield has its own linux-surface kernel.
+Naming a suite in the README would go stale when that selection moves.
 A snosi ADR links another repository's gate or schedule (a lab gate, a soak,
 an APT withdrawal) and never states it as snosi's; when a plan changes an
 accepted ADR's consequence, a new ADR amends it (ADR-0031).
