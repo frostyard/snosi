@@ -469,7 +469,9 @@ substitute for live Firn install, update or rollback evidence. See
   `.github/workflows/build-images.yml`; after the images publish, its
   `release` job (`github.event_name == 'push'` only) counts the day's
   releases and runs `shared/bootc-secure/ci/create-github-release.sh` with
-  the changelog from `frostyard/changelog-generator`. A `build` repository
+  the [Snow notes](changelog.d/README.md) and the package diff from
+  `frostyard/changelog-generator`. Snow and Snowfield install the matching
+  suite’s notes before packaging on both suites ([ADR-0057](docs/adr/0057-ship-whats-new-with-snow.md)). A `build` repository
   dispatch builds and publishes the images but creates no GitHub release.
 - Who tags: that workflow only. Agents never tag, push tags or release.
 - Version rule: the build date plus the next free daily counter `N`.

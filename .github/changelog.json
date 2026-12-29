@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "streams": [
+    {
+      "name": "both",
+      "directory": "changelog.d/both",
+      "scope": [
+        "mkosi.images/base/**",
+        "mkosi.images/gui-base/**",
+        "shared/snow/**",
+        "shared/composition/snow/**",
+        "shared/desktop/**",
+        "shared/kernel/**",
+        "shared/packages/snow/**",
+        "shared/packages/bootc/**",
+        "shared/bootc-secure/tree/**",
+        "shared/snosi-report/tree/**",
+        "shared/outformat/image/finalize/**",
+        "shared/bootc-secure/finalize/**",
+        "shared/composition/*.finalize",
+        "shared/security/no-private-keys.finalize",
+        "flatpaks/snow.json",
+        "mkosi.profiles/snow/**",
+        "mkosi.profiles/snowfield/**"
+      ],
+      "ignore": [
+        "**/*.md",
+        "**/docs/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/testdata/**"
+      ]
+    },
+    {
+      "name": "trixie",
+      "directory": "changelog.d/trixie",
+      "scope": [
+        "shared/suite/trixie/**"
+      ],
+      "ignore": [
+        "**/*.md",
+        "**/docs/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/testdata/**"
+      ]
+    },
+    {
+      "name": "forky",
+      "directory": "changelog.d/forky",
+      "scope": [
+        "shared/suite/forky/**"
+      ],
+      "ignore": [
+        "**/*.md",
+        "**/docs/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/testdata/**",
+        "shared/suite/forky/floe.conf",
+        "shared/suite/forky/floe-tree/**",
+        "shared/suite/forky/classify-build.sh",
+        "shared/suite/forky/check-sysext-names.sh",
+        "shared/suite/forky/known-gaps.tsv",
+        "shared/suite/forky/sandbox/etc/apt/sources.list.d/tailscale.sources"
+      ]
+    }
+  ]
+}

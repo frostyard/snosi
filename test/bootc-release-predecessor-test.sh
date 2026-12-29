@@ -20,22 +20,24 @@ cat >"$state/bin/gh" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$PREDECESSOR_FIXTURE_STATE/commands"
-[[ $1 == api && $2 == --paginate && $3 == /repos/frostyard/snosi/releases && $4 == --jq && $5 == '.[].body // ""' ]]
+[[ $1 == api && $2 == --paginate && $3 == /repos/frostyard/snosi/releases && $4 == --jq ]]
 [[ ${PREDECESSOR_FIXTURE_CASE:-} != github-pagination-failure ]] || exit 76
-printf '%s\n' '<!-- native-ab-tag: 20260731130000 -->'
-if [[ ${PREDECESSOR_FIXTURE_CASE:-} == reject-same-and-newer ]]; then
-    printf '%s\n' '<!-- snow-tag: 20260731120000 -->'
-fi
-printf '%s\n' '<!-- snow-tag: 20260731114513 -->'
-case ${PREDECESSOR_FIXTURE_CASE:-} in
-    skip-incomplete-newer-marker|skip-missing-tag|skip-discovery-failure|skip-malformed-discovery|malformed-resolve-digest)
-        printf '%s\n' '<!-- snow-tag: 20260731110000 -->'
-        ;;
-esac
-cat <<'BODIES'
-<!-- snow-tag: 20260727175908 -->
-<!-- snow-tag: 20260720120000 -->
-BODIES
+release() { jq -cn --arg tag "$1" --arg body "$2" '{tag_name: $tag, body: $body}'; }
+{
+    release native-ab-10 '<!-- snow-tag: 20260731125900 -->'
+    release 2026-07-31.5 '<!-- native-ab-tag: 20260731130000 -->'
+    if [[ ${PREDECESSOR_FIXTURE_CASE:-} == reject-same-and-newer ]]; then
+        release 2026-07-31.4 '<!-- snow-tag: 20260731120000 -->'
+    fi
+    release 2026-07-31.3 '<!-- snow-tag: 20260731114513 -->'
+    case ${PREDECESSOR_FIXTURE_CASE:-} in
+        skip-incomplete-newer-marker|skip-missing-tag|skip-discovery-failure|skip-malformed-discovery|malformed-resolve-digest)
+            release 2026-07-31.2 '<!-- snow-tag: 20260731110000 -->'
+            ;;
+    esac
+    release 2026-07-27.1 $'## Notes\n\n<!-- snow-tag: 20260727175908 -->'
+    release 2026-07-20.1 '<!-- snow-tag: 20260720120000 -->'
+} | jq -s | jq -r "$5"
 EOF
 
     cat >"$state/bin/oras" <<'EOF'
@@ -127,7 +129,7 @@ run_failure() { # case
     [[ ! -e $output ]] || fail "$case_name wrote output after failed pagination"
 }
 
-expected=$'previous=20260727175908\ncurrent=20260731114513'
+expected=$'previous=20260727175908\ncurrent=20260731114513\nprevious_release=2026-07-27.1'
 run_success newest-released-complete "$expected"
 run_success skip-incomplete-newer-marker "$expected"
 run_success skip-missing-tag "$expected"
