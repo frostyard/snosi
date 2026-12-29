@@ -8,7 +8,7 @@ Sundog have VM fresh-install PASS evidence (lab runs
 `bootc-only-iso-install-54wr4` and `-fjrk8`, minideb, 2026-10-24/25; the
 earlier Sundog `boot:no_report` was a lab-harness race,
 [#1123](https://github.com/frostyard/snosi/issues/1123)).
-The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.14.0;
+The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.14.1;
 the graphical session runs `firn-gui --kiosk` under cage. Keep
 `Environment=LP_NUM_THREADS=0` in `firn-gui.service`: llvmpipe workers can
 finish after virtio-gpu copies the frame, leaving the display stale. The
