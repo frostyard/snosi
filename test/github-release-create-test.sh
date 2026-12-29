@@ -25,6 +25,8 @@ OTHER_SHA='2222222222222222222222222222222222222222'
 DEFAULT_BRANCH='main'
 NOTES_FILE="$work/changelog.md"
 printf '# notes\n' >"$NOTES_FILE"
+JSON_FILE="$work/snow.whats-new.json"
+printf '{}\n' >"$JSON_FILE"
 
 mkdir -p "$work/bin"
 cat >"$work/bin/gh" <<'STUB'
@@ -130,8 +132,8 @@ chmod +x "$work/bin/contents_payload"
 LAST_STATUS=0
 LAST_STATE=''
 
-run_case() { # case-name job-token fallback-token tag sha notes-file
-    local name=$1 job=$2 fallback=$3 tag=$4 sha=$5 notes=$6 state status=0
+run_case() { # case-name job-token fallback-token tag sha notes-file [json-file]
+    local name=$1 job=$2 fallback=$3 tag=$4 sha=$5 notes=$6 json=${7:-$JSON_FILE} state status=0
     state="$work/state-$name"
     mkdir -p "$state"
     : >"$state/calls"
@@ -148,7 +150,7 @@ run_case() { # case-name job-token fallback-token tag sha notes-file
         GH_TOKEN="$job" \
         FALLBACK_TOKEN="$fallback" \
         PATH="$work/bin:$PATH" \
-        "$SCRIPT" "$REPOSITORY" "$tag" "$TITLE" "$sha" "$notes" "$DEFAULT_BRANCH" \
+        "$SCRIPT" "$REPOSITORY" "$tag" "$TITLE" "$sha" "$notes" "$DEFAULT_BRANCH" "$json" \
         >"$state/stdout" 2>"$state/stderr" || status=$?
     LAST_STATUS=$status
     LAST_STATE=$state
@@ -177,6 +179,7 @@ run_case job-ok "$MARKER_JOB_TOKEN" "$MARKER_FALLBACK_TOKEN" "$TAG" "$TARGET_SHA
 if [[ $LAST_STATUS -eq 0 ]] &&
     [[ $(create_count "$LAST_STATE") -eq 1 ]] &&
     ! uses_fallback "$LAST_STATE" &&
+    grep -Fq "create $TAG $JSON_FILE --repo" "$LAST_STATE/creates" &&
     verifies_called "$LAST_STATE"; then
     pass 'job token creates the release and the tag is verified'
 else
@@ -188,6 +191,7 @@ run_case diff-with-fallback "$MARKER_JOB_TOKEN" "$MARKER_FALLBACK_TOKEN" "$TAG" 
 if [[ $LAST_STATUS -eq 0 ]] &&
     [[ $(create_count "$LAST_STATE") -eq 2 ]] &&
     uses_fallback "$LAST_STATE" &&
+    grep -Fq "token=fallback arguments=release create $TAG $JSON_FILE --repo" "$LAST_STATE/creates" &&
     grep -Fq '::warning::' "$LAST_STATE/stderr" &&
     grep -Fq 'tree-target' "$LAST_STATE/stderr" &&
     grep -Fq 'tree-branch' "$LAST_STATE/stderr"; then
@@ -266,6 +270,8 @@ run_case bad-sha "$MARKER_JOB_TOKEN" "$MARKER_FALLBACK_TOKEN" "$TAG" 'HEAD' "$NO
 [[ $LAST_STATUS -ne 0 ]] && [[ ! -s "$LAST_STATE/calls" ]] || bad_arguments+='bad-sha '
 run_case missing-notes "$MARKER_JOB_TOKEN" "$MARKER_FALLBACK_TOKEN" "$TAG" "$TARGET_SHA" "$work/absent-notes.md"
 [[ $LAST_STATUS -ne 0 ]] && [[ ! -s "$LAST_STATE/calls" ]] || bad_arguments+='missing-notes '
+run_case missing-json "$MARKER_JOB_TOKEN" "$MARKER_FALLBACK_TOKEN" "$TAG" "$TARGET_SHA" "$NOTES_FILE" "$work/absent.json"
+[[ $LAST_STATUS -ne 0 ]] && [[ ! -s "$LAST_STATE/calls" ]] || bad_arguments+='missing-json '
 if [[ -z $bad_arguments ]]; then
     pass 'invalid tag, commit and notes file fail before any gh call'
 else

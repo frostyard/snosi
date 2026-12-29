@@ -193,6 +193,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node for Snow notes
+        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install: true
+          install_args: node
+          cache: true
 
       - name: Check mkosi package duplicates
         run: ./check-duplicate-packages.sh
@@ -215,6 +224,12 @@ jobs:
             --dependency=base \
             --image-version "${{ steps.version.outputs.tag }}" \
             build
+
+      - name: Install Snow notes
+        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: scripts/install-whats-new.sh "$PROFILE" "output/$PROFILE"
 
       - name: Check sysupdate vendor keyring
         # systemd-container/forky overwrites the base keyring; the built tree
@@ -639,6 +654,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node for Snow notes
+        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install: true
+          install_args: node
+          cache: true
 
       - name: Check mkosi package duplicates
         run: ./check-duplicate-packages.sh
@@ -661,6 +685,12 @@ jobs:
             --dependency=base \
             --image-version "${{ steps.version.outputs.tag }}" \
             build
+
+      - name: Install Snow notes
+        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: scripts/install-whats-new.sh "$PROFILE" "output/$PROFILE"
 
       - name: Check sysupdate vendor keyring
         # systemd-container/forky overwrites the base keyring; the built tree
@@ -779,6 +809,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Install ORAS
         if: steps.current.outputs.tag != ''
@@ -803,7 +834,7 @@ jobs:
           ./shared/bootc-secure/ci/resolve-snow-release-predecessor.sh \
             "$GITHUB_REPOSITORY" "$IMAGE" "$CURRENT" "$GITHUB_OUTPUT"
 
-      - name: Generate changelog
+      - name: Generate package changes
         id: changelog
         if: steps.current.outputs.tag != '' && steps.versions.outputs.skip != 'true'
         uses: frostyard/changelog-generator@7bd6be9ecc9ab8297d73fdc1f1925f727c6bdeb9 # main 2026-04-09
@@ -811,14 +842,24 @@ jobs:
           image: ghcr.io/${{ github.repository_owner }}/snow
           previous-tag: ${{ steps.versions.outputs.previous }}
           current-tag: ${{ steps.versions.outputs.current }}
-          output-file: changelog.md
+          output-file: package-changes.md
 
-      - name: Record image tag in release notes
+      - name: Set up Node for Snow notes
+        if: steps.current.outputs.tag != '' && steps.versions.outputs.skip != 'true'
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install: true
+          install_args: node
+          cache: true
+
+      - name: Render Snow release notes
         if: steps.current.outputs.tag != '' && steps.versions.outputs.skip != 'true'
         env:
           CURRENT: ${{ steps.versions.outputs.current }}
+          PREVIOUS_RELEASE: ${{ steps.versions.outputs.previous_release }}
         run: |
-          printf '\n<!-- snow-tag: %s -->\n' "$CURRENT" >> changelog.md
+          node scripts/whats-new.mjs release --base "$PREVIOUS_RELEASE" --version "$CURRENT" \
+            --packages package-changes.md --json-output snow.whats-new.json > changelog.md
 
       - name: Compute release tag and title
         id: release-meta
@@ -852,4 +893,4 @@ jobs:
           TAG: ${{ steps.release-meta.outputs.tag }}
           TITLE: ${{ steps.release-meta.outputs.title }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: ./shared/bootc-secure/ci/create-github-release.sh "$GITHUB_REPOSITORY" "$TAG" "$TITLE" "$GITHUB_SHA" changelog.md "$DEFAULT_BRANCH"
+        run: ./shared/bootc-secure/ci/create-github-release.sh "$GITHUB_REPOSITORY" "$TAG" "$TITLE" "$GITHUB_SHA" changelog.md "$DEFAULT_BRANCH" snow.whats-new.json
