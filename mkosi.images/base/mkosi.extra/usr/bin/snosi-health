@@ -622,31 +622,11 @@ collect_tpm() {
 }
 
 # S6 integrity_error --------------------------------------------------------
-# Match Linux EROFS read and corruption diagnostics, not mount probes or
-# unsupported formats. The message stems come from fs/erofs in Linux 7.3.8
-# and 7.3.11; see docs/integration-contracts.md.
+# Linux EROFS prints read errnos as %d or %pe. Skip exact interruption
+# tokens at the errno position, not e.g. -40.
 read -r -d '' JQ_INTEGRITY <<'JQ' || true
-def erofs_prefix: "^erofs(?: \\(device [^)]+\\))?: ";
-def erofs_read_failure:
-    test(erofs_prefix + "(?:failed to read (?:inode (?:meta|payload) block |inline data )"
-         + "|failed to readdir of logical block |cannot read erofs superblock(?:$|: )"
-         + "|read error |readahead error at folio )");
-def erofs_corruption:
-    test(erofs_prefix + "(?:invalid (?:checksum |sb_extslots |ishare xattr prefix id |fast symlink size "
-         + "|de\\[0\\]\\.nameoff |h_shared_count |(?:lz4|lzma|deflate) cfgs,)"
-         + "|corrupted dir block |bogus (?:i_mode |dirent |xattr ibody |lookback distance |CBLKCNT )"
-         + "|negative i_size |compressed inode \\(nid [0-9]+\\) is invalid in a plain filesystem"
-         + "|rootino\\(nid [0-9]+\\) is not a directory"
-         + "|(?:ztailpacking )?inline data across blocks |unknown type [0-9]+ @ lcn "
-         + "|per-inode big pcluster without sb feature |big pcluster head1/2 of compact indexes should be consistent "
-         + "|inconsistent algorithmtype |too much compressed data |not enough plain data on disk "
-         + "|failed to decompress \\([^)]+\\) (?:corrupted compressed data|invalid compressed data"
-         + "|unexpected end of stream|compressed data start not found|insufficient space for decompressed data"
-         + "|Data corruption detected|Restored data doesn\u0027t match checksum|-(?:5|74|117|EIO|EBADMSG|EUCLEAN)) @ pa )");
-# %d and %pe print errnos differently. Filter exact interruption tokens at
-# the errno position, not e.g. -40.
 def erofs_interrupted_read:
-    erofs_read_failure
+    test("^erofs(?: \\(device [^)]+\\))?: (?:failed to read|cannot read|read error|readahead error)")
     and test(" -(?:4|85|51[2346]|EINTR|ERESTART(?:SYS|NOINTR|NOHAND|_RESTARTBLOCK)?)(?:$| @ )");
 JQ
 
@@ -664,9 +644,12 @@ collect_integrity() {
         # Overlayfs digest warnings name only a dentry, not a device or mount.
         # Neither message identifies the system tree.
         def subsystem:
-          if test("^fs-verity(?: \\(|: )") then "fs-verity"
+          if test("^fs-verity \\(") then "fs-verity"
           elif test("^device-mapper: verity") and test("corrupt|error|fail|mismatch"; "i") then "dm-verity"
-          elif erofs_corruption or (erofs_read_failure and (erofs_interrupted_read | not)) then "other"
+          # Keep the existing EROFS keyword match; do not add or replace
+          # candidates based on the device or on a list of kernel messages.
+          elif test("^erofs[: ]") and test("corrupt|error|fail|invalid"; "i")
+            and (erofs_interrupted_read | not) then "other"
           elif test("^overlayfs: (lower file .* (has (no|the wrong) fs-verity digest|failed to load fs-verity info)|metacopy file .* has no digest specified)$")
             then "other"
           else null end;

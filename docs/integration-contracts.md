@@ -260,14 +260,16 @@ collector's inputs are other contracts:
 comparison against the signed image. Its v1 schema is unchanged:
 
 - `fs-verity` and `dm-verity` name the verifier, not the system image.
-- Only recognized EROFS read and corruption diagnostics count. A mount
-  probe (such as `cannot find valid erofs superblock`), an unsupported
-  feature, an allocation failure, or an interrupted read
-  (`EINTR`/`ERESTART*`) is not counted.
-  EROFS read or corruption errors (including `EUCLEAN` and `EIO`) and
-  overlayfs digest failures count as `other`; their messages do not
-  establish a link to the running system tree. The original messages are
-  kept in the private details file.
+- EROFS keeps the existing match: a line starting with `erofs:` or
+  `erofs ` must contain `corrupt`, `error`, `fail` or `invalid` (case
+  insensitive). Matching read diagnostics with `EINTR` (`-4`) or an
+  `ERESTART*` code are excluded. As before, `cannot find valid erofs
+  superblock`, `unsupported i_format`, `bogus i_mode` and
+  `cannot read erofs superblock: -EIO` do not match. The filter does not
+  catch all damage and a match does not prove damage. The remaining
+  matches and overlayfs digest failures count as `other`; their messages
+  do not establish a link to the running system tree. The original
+  messages are kept in the private details file.
 - The collector does not emit any new `composefs` records today. That v1
   value remains readable for history and is reserved for positively
   attributed system-tree errors, not inferred from a driver name.

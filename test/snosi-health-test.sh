@@ -854,7 +854,7 @@ setup_fixture
 cp "$FIXTURES/integrity/probes.json" "$FIX/kernel.json"
 shift_times "$FIX/kernel.json"
 collect
-check "S6: an EROFS mount probe, unsupported features and allocation failure are not integrity errors" \
+check "S6: the EROFS match does not expand to mount probes or diagnostics without the existing keywords" \
     test "$(count_of '.kind == "integrity_error"')" -eq 0
 
 setup_fixture
@@ -871,11 +871,11 @@ shift_times "$FIX/kernel.json"
 collect
 check "S6: EROFS and overlayfs failures stay visible without blaming composefs" \
     detail_is '.kind == "integrity_error"' '{"subsystem":"other","count":"2-10"}'
-check "S6: details retain both EROFS devices, EUCLEAN, EIO and the digest warning" \
+check "S6: details retain directory corruption, EUCLEAN, EIO, decompression and digest warnings" \
     test "$(jq -r '.problems[] | select(.kind == "integrity_error") | .messages[]' "$DETAILS")" = \
          "$(jq -r '.MESSAGE' "$FIX/kernel.json")"
 check "S6: no device name or digest warning reaches the report fields" \
-    bash -c '! grep -qE "loop14p1|0:42|wrong fs-verity digest" "$1"' _ "$PROBLEMS"
+    bash -c '! grep -qE "loop14p1|loop20|0:42|wrong fs-verity digest" "$1"' _ "$PROBLEMS"
 check "S6: unattributed errors still validate under v1" validate_problems
 
 # Seed output from a previous boot: one proven false record and one
