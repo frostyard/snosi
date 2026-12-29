@@ -360,7 +360,11 @@ still enable a known unit that the administrator disabled. Direct preset
 targets that systemd reports as masked are skipped. It keeps history, the
 last manifest, and the removal list in `/etc/snosi/preset-reconcile/`, so
 bootc carries them forward with the enablement links during an upgrade and
-uses the older copies on rollback. Removed links stay, and `snosi-etc-drift-report` reports them, except links that it skips because they have no effect, such as the removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`).
+uses the older copies on rollback. Removed links stay, and
+`snosi-etc-drift-report` reports them, except known inert links such as the
+removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`)
+and the two global wants links for GNOME Keyring units masked on Trixie Snow
+and Snowfield.
 
 Without a deployment-local snapshot, reconciliation uses the legacy
 snapshot and removal report in `/var/lib/snosi` if present, without updating
