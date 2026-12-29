@@ -54,8 +54,6 @@ pull our images under our policy.
   until an administrator stops `snosi-system-image@*.service`.
 - When the client leaves after the start, the run continues, and nobody gets its
   result. The journal and `/run/snosi` remain.
-- polkit keeps an `upgrade` permission for the calling process. A program that
-  stays open can start another update in that time without a question.
 - An updex release that drops or renames the command stops image builds.
 
 ## Alternatives considered
