@@ -20,7 +20,7 @@
 # tests. docs/design/testing.md describes both.
 NODE_MAJOR := $(shell node -p "process.versions.node.split('.')[0]" 2>/dev/null)
 
-.PHONY: verify check ci
+.PHONY: verify check ci changelog-check test-changelog
 
 verify:
 	@if ! command -v node >/dev/null 2>&1; then echo "FAIL: make verify requires Node.js 22 or later (mise install)"; exit 1; fi
@@ -29,6 +29,7 @@ verify:
 	node scripts/check-template.mjs
 	./scripts/shellcheck.sh
 	node --test test/*.test.mjs
+	$(MAKE) --no-print-directory test-changelog
 	python3 ./test/policy-as-code-test.py
 	python3 ./test/risk-paths-test.py
 	python3 ./test/pr-triage-dispatch-test.py
@@ -44,6 +45,13 @@ verify:
 	python3 ./test/docs-firn-install-test.py
 	python3 ./test/snow-greeter-branding-test.py
 	python3 ./test/retirement-plan-test.py
+
+changelog-check:
+	@if [ -z "$(BASE)" ]; then echo "changelog-check requires BASE=<ref>"; exit 2; fi
+	node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --strict
+
+test-changelog:
+	node --test scripts/test-changelog.mjs
 
 check: verify
 

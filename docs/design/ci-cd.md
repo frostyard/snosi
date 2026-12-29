@@ -118,6 +118,35 @@ job. Every packaging lane stamps the
 product's `org.frostyard.core-flatpaks` label and checks it on the packaged
 image before any push ([core Flatpak sets](../integration-contracts.md#core-flatpak-sets)).
 
+### Snow What’s new
+
+[ADR-0057](../adr/0057-ship-whats-new-with-snow.md) defines the
+[fragment workflow](../../changelog.d/README.md). After mkosi produces the
+Snow or Snowfield directory, the build host uses the checkout’s complete Git
+history to install `/usr/share/frostyard/<IMAGE_ID>.whats-new.json` (0644)
+before packaging, so the signed image contains the notes. This works the
+same way for Trixie and Forky and does not put Git or Node in the image.
+A raw `mkosi build` is just the directory build; use `just snow` or
+`just snowfield` to include the notes in a local Trixie build.
+
+The JSON object has `schema_version: 1`, `image_id`, `suite`, `key_packages`
+(package name globs) and `notes`. Each note has a stable string `id`, UTC
+`merged_at` timestamp, `suite` (`both`, `trixie` or `forky`), `category` and
+plain `text`. Notes are newest first and at most 90 days old at build time.
+The file in a Snow image includes only its suite and `both`. In the public
+`snow.whats-new.json` attachment, the top-level suite is `all` and the notes
+retain their individual suite labels. The attachment is a rolling window,
+not a claim that a matching Forky build was published on every Trixie release.
+
+The release body shows those sentences whose fragments were added after the
+previous eligible Snow release commit, including any backfill added in that
+interval. Its package sections still compare the same two Trixie SBOMs. The
+Snow image tag marker and the permissions, gates and separate Forky
+publication are unchanged. Neither the file nor the release handles a staged
+update or adds a ChairLift page.
+
+### Installer publication
+
 `build-installer-iso.yml` retains the scripts at `shared/native-ab/publish/`
 and the mkosi pin helpers at `shared/native-ab/ci/`. `native` in their names
 and in `isos/native/v1/` does not mean an A/B product. The ISO's published

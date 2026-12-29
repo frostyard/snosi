@@ -1,4 +1,4 @@
-# 0057 — Do not infer composefs from kernel warnings
+# 0058 — Do not infer composefs from kernel warnings
 
 - **Status:** Proposed
 - **Date:** 2026-12-29
