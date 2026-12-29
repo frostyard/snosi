@@ -75,6 +75,7 @@ states intent; the categories below hold the record.
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available
 - [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** base ships the socket, units and polkit actions of `org.frostyard.SystemImage`; one method, `Upgrade`, runs the unchanged stager through `updex system-image-server`; image builds need `frostyard-updex` 2.7.0 or later
+- [adr/0056-ship-whats-new-with-snow.md](adr/0056-ship-whats-new-with-snow.md) — **Accepted:** ship the same suite-aware notes in Snow images and GitHub releases
 
 ### Design
 

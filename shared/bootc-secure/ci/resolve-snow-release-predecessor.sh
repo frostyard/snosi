@@ -20,15 +20,15 @@ for command in gh oras jq; do
     command -v "$command" >/dev/null || { echo "Error: missing $command" >&2; exit 1; }
 done
 
-if ! release_bodies=$(gh api --paginate "/repos/$REPOSITORY/releases" --jq '.[].body // ""'); then
+if ! releases=$(gh api --paginate "/repos/$REPOSITORY/releases" --jq '
+    .[] | select(.tag_name | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+$")) |
+    [.tag_name, ((.body // "") | scan("<!-- snow-tag: ([0-9]{14}) -->")[0])] | @tsv'); then
     echo "Error: failed to enumerate GitHub releases" >&2
     exit 1
 fi
 
-while IFS= read -r marker; do
-    tag=${marker#<!-- snow-tag: }
-    tag=${tag% -->}
-    [[ $tag < $CURRENT ]] || continue
+while IFS=$'\t' read -r release tag; do
+    [[ $release =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$ && $tag =~ ^[0-9]{14}$ && $tag < $CURRENT ]] || continue
 
     if ! digest=$(oras resolve "$IMAGE:$tag"); then
         echo "Warning: failed to resolve released Snow tag $tag" >&2
@@ -51,9 +51,9 @@ while IFS= read -r marker; do
         continue
     fi
 
-    printf 'previous=%s\ncurrent=%s\n' "$tag" "$CURRENT" >"$OUTPUT"
+    printf 'previous=%s\ncurrent=%s\nprevious_release=%s\n' "$tag" "$CURRENT" "$release" >"$OUTPUT"
     exit 0
-done < <(grep -oE '<!-- snow-tag: [0-9]{14} -->' <<<"$release_bodies")
+done <<<"$releases"
 
 printf 'skip=true\n' >"$OUTPUT"
 echo "Warning: no prior released Snow tag with a Syft SBOM was found; skipping release" >&2

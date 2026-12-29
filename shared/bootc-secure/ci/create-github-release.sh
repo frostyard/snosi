@@ -10,7 +10,7 @@
 # FALLBACK_TOKEN (the WORKFLOW_PAT secret). Every other failure fails the job.
 set -euo pipefail
 
-usage='Usage: create-github-release.sh REPOSITORY TAG TITLE TARGET_SHA NOTES_FILE DEFAULT_BRANCH'
+usage='Usage: create-github-release.sh REPOSITORY TAG TITLE TARGET_SHA NOTES_FILE DEFAULT_BRANCH JSON_FILE'
 
 REPOSITORY=${1:?$usage}
 TAG=${2:?$usage}
@@ -18,6 +18,7 @@ TITLE=${3:?$usage}
 TARGET_SHA=${4:?$usage}
 NOTES_FILE=${5:?$usage}
 DEFAULT_BRANCH=${6:?$usage}
+JSON_FILE=${7:?$usage}
 
 for command in gh jq; do
     command -v "$command" >/dev/null || {
@@ -38,6 +39,9 @@ done
 [[ -f $NOTES_FILE && -r $NOTES_FILE ]] || {
     echo "Error: release notes file is not readable: $NOTES_FILE" >&2; exit 1;
 }
+[[ -f $JSON_FILE && -r $JSON_FILE ]] || {
+    echo "Error: release JSON file is not readable: $JSON_FILE" >&2; exit 1;
+}
 [[ $DEFAULT_BRANCH =~ ^[A-Za-z0-9._/-]+$ ]] || {
     echo "Error: invalid default branch: $DEFAULT_BRANCH" >&2; exit 1;
 }
@@ -56,7 +60,7 @@ show_stderr() { # file
 
 create_release() { # token
     local status=0
-    GH_TOKEN=$1 gh release create "$TAG" \
+    GH_TOKEN=$1 gh release create "$TAG" "$JSON_FILE" \
         --repo "$REPOSITORY" \
         --target "$TARGET_SHA" \
         --title "$TITLE" \

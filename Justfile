@@ -21,9 +21,11 @@ sysexts: ensure-mkosi
 
 snow: ensure-mkosi
     sudo PATH="$PATH" {{just}} _snow
+    scripts/install-whats-new.sh snow output/snow
 
 snowfield: ensure-mkosi
     sudo PATH="$PATH" {{just}} _snowfield
+    scripts/install-whats-new.sh snowfield output/snowfield
 
 sundog: ensure-mkosi
     sudo PATH="$PATH" {{just}} _sundog
