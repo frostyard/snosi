@@ -298,10 +298,11 @@ opens a review PR when the source version advances; `test/check-forky-systemd-te
 guards its systemd consumers and four recheck obligations (the fourth,
 "snosi-health systemd-cryptsetup text", rechecks the v262 texts that
 `snosi-health` parses). Snow/Snowfield's
-`wsdd` is the deliberate non-systemd Forky exception (absent from Trixie),
-also tracked by this sentinel. Its updates require checking the Python floor,
-the Trixie dependency solve, and GVfs discovery; never select `wsdd/forky`
-to promote its Python dependencies.
+`wsdd` is one deliberate non-systemd Forky exception (absent from Trixie).
+The signed Debian kernel chain is another, scoped to trixie Snow, Floe and
+Sundog. The sentinel also tracks `wsdd`; its updates require checking the
+Python floor, the Trixie dependency solve, and GVfs discovery. Never select
+`wsdd/forky` to promote its Python dependencies.
 
 The secure bootc CLI `snosi-kargs` writes a signed global cmdline addon to
 the ESP; arguments are append-only, measured into PCR 12 and excluded from

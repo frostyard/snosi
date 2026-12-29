@@ -43,9 +43,9 @@
 # The steps of forky-publish are those of build-images.yml secure-build, in
 # the same order, with the same signing key, signature policy, SBOM and
 # provenance, with the move of `:forky` in the place of the latest promotion,
-# and minus the R2 manifests and the release tag record. 3 steps are added: 2
-# read the head of main, before the push and before the move, and 1 records a
-# hold.
+# and minus the trixie-only kernel downgrade guard, the R2 manifests and the
+# release tag record. 3 steps are added: 2 read the head of main, before the
+# push and before the move, and 1 records a hold.
 # test/forky-publish-workflow-test.py holds the two step lists together and
 # holds forky-promote to ADR-0040.
 name: Publish forky test images (no latest)

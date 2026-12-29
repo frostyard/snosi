@@ -77,10 +77,12 @@ the kernel chain and the existing systemd-family and `wsdd` exceptions. The
 Forky stream and Snowfield's linux-surface kernel are unchanged.
 
 If Debian publishes an incomplete backports chain, the build fails closed.
-A reviewed fallback can remove the backports kernel-chain preference and
-restore the pre-#1544 `linux-image-amd64/forky` selector in the trixie
-fragment, leaving the plain selector in the forky fragment and keeping the
-other pins. Before packaging for publication, `build-images.yml` compares the
+For a reviewed fallback to the pre-#1544 selector, remove the backports
+kernel-chain preference but keep the other pins. In `shared/kernel/backports/`,
+remove `linux-image-amd64` from the shared `mkosi.conf`, add
+`linux-image-amd64/forky` to `trixie.conf`, and restore the plain
+`linux-image-amd64` in `forky.conf`.
+Before packaging for publication, `build-images.yml` compares the
 built Debian kernel package version with that product's current `:latest`
 snapshot. A lower version fails unless the exact product and version pair
 are approved in `shared/kernel/backports/allowed-downgrades`. An unreadable
