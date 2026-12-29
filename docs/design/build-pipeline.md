@@ -104,9 +104,11 @@ Image builds have four phases, in order:
    `shared/scripts/common-postinst.sh`, and the product's setup prepare
    os-release, package inventory and service state. Before dracut, the shared
    `shared/scripts/os-release-links.sh` sets and checks the four public links
-   on the rootfs, so dracut and later UKI assembly both pick up Frostyard URLs.
-   The base and installer run the same hook in the finalize phase. The kernel
-   postinstall builds the initramfs through `shared/kernel/scripts/build-initramfs.sh`:
+   on the rootfs. Forky's dracut copies them into `initrd-release`; Trixie's
+   dracut leaves URLs out of that file. UKI assembly embeds the corrected
+   rootfs os-release on both suites. The base and installer run the same hook
+   in the finalize phase. The kernel postinstall builds the initramfs through
+   `shared/kernel/scripts/build-initramfs.sh`:
    dracut 106 can exit 0 with no libc and no dynamic loader in the
    initramfs when its temporary directory is named `dracut.ko*`
    ([dracut-ng 5c53a810](https://github.com/dracut-ng/dracut-ng/commit/5c53a810bbc983efeaec17d88ac06a697059a201),

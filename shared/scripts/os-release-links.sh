@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Set only public links on the build root. On bootc products run this before
-# dracut copies the links to initrd-release; ukify later embeds the rootfs copy
-# as .osrel. The base and installer rootfs need only the finalize hook.
+# Set only public links on the build root. Run before Forky's dracut copies
+# links to initrd-release (Trixie's dracut omits them). On both suites, ukify
+# embeds the rootfs copy as .osrel. The base and installer use the finalize hook.
 set -euo pipefail
 
 root=${BUILDROOT:?}
