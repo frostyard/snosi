@@ -201,8 +201,7 @@ to the system binary without moving machine data. If it fails, fix the
 reported problem and retry before removing the cask. A successful run can
 leave some menu entries unchanged. Look in
 `${XDG_DATA_HOME:-$HOME/.local/share}/applications` for nsl `.desktop` files
-whose `Exec` or `TryExec` still points to a Homebrew nsl path. Refresh those
-entries with `/usr/bin/nsl app add -m NAME APP` before removing the cask.
+whose `Exec` or `TryExec` still points to a Homebrew nsl path.
 Once the handoff succeeds for every affected user, remove just the nsl cask:
 
 ```sh
@@ -210,6 +209,7 @@ brew uninstall --cask frostyard/tap/nsl
 ```
 
 Open a new terminal and confirm `command -v nsl` reports `/usr/bin/nsl`.
+Then refresh those entries with `nsl app add -m NAME APP`.
 The [nsl handoff guide](https://frostyard.github.io/nsl/getting-started/install/#switch-from-homebrew-to-a-system-install)
 explains how to refresh skipped entries and SSH configuration, and how to
 restore the cask and refresh launchers if a rollback drops the system binary.
