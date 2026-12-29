@@ -50,7 +50,10 @@ depend on the installed fonts. Trixie and Forky GDM compile this file via
 logo override. Administrators can set `logo` under `[org/gnome/login-screen]`
 in the same file (use `logo=''` to hide it). Bootc carries locally edited
 files forward on update, even if the edit was to another greeter setting.
-No login policy changes.
+No login policy changes. GNOME Settings uses a separate, package-configured
+vendor emblem for its About page: Snow replaces that one link in the image
+with the existing wordmark outlines tinted for both light and dark Settings.
+Other Debian vendor-logo alternatives are unchanged.
 
 Snow and Snowfield support the screen-reader switches in both GDM and the
 GNOME session. Their package set explicitly supplies the AT-SPI accessibility
