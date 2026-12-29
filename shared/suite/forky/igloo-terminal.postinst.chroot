@@ -1,0 +1,4 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+exec /usr/bin/python3 "$SRCDIR/shared/suite/forky/igloo-terminal.py" "$@"

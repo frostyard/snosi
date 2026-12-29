@@ -120,7 +120,7 @@ image before any push ([core Flatpak sets](../integration-contracts.md#core-flat
 
 ### Snow What’s new
 
-[ADR-0056](../adr/0056-ship-whats-new-with-snow.md) defines the
+[ADR-0057](../adr/0057-ship-whats-new-with-snow.md) defines the
 [fragment workflow](../../changelog.d/README.md). After mkosi produces the
 Snow or Snowfield directory, the build host uses the checkout’s complete Git
 history to install `/usr/share/frostyard/<IMAGE_ID>.whats-new.json` (0644)

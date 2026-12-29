@@ -145,6 +145,36 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 [`snosi-kargs`](../snosi-kargs.md) signs a global ESP addon measured into PCR
 12, outside signed-PCR-11 LUKS unlock policy.
 
+## Snow terminal
+
+Snow and Snowfield use the native Igloo package on Forky and keep Ptyxis
+on Trixie ([ADR-0056](../adr/0056-use-igloo-on-forky-snow.md)). On Forky,
+**Terminal** in app search and the dock, Logomenu's Terminal and Bold Brew
+items, the Bold Brew launcher and the factory Ctrl+Alt+T shortcut lead
+to native Igloo. Files offers the packaged Igloo action for the current
+folder or a single selected folder if it has a local filesystem path. This
+includes mounted network folders exposed through GVfs FUSE; the action
+is absent for locations without a local path.
+An existing custom shortcut list suppresses the factory list; shortcuts
+that already call `ptyxis` still work through the command alias.
+Replacing Ptyxis also drops its `xdg-terminal-exec` dependency from the
+Forky image; Igloo still provides the separate `x-terminal-emulator`
+alternative.
+
+The dock keeps the desktop ID `org.gnome.Ptyxis.desktop` on both suites,
+so it need not rewrite an explicit pin to that ID or re-pin an unpinned
+favorite. Bootc rollback selects the older launcher, command and image
+defaults without touching user settings. An explicit user command that
+names only `igloo-terminal` is not portable back to a Ptyxis image.
+
+An installed Igloo Flatpak is not removed or changed. The Snow launchers
+invoke the native executable, not `flatpak run`. For an explicit Flatpak launch, use
+`flatpak run org.frostyard.Igloo` after quitting native Igloo. Quit the
+Flatpak before using the native launchers again: ordinary launches can
+activate the instance that already owns `org.frostyard.Igloo` on the
+session bus instead of starting the other build. This is coexistence on
+disk, not supported concurrent use of two independent Igloo instances.
+
 ## Snow GTK theme
 
 Snow and Snowfield ship the Snow theme, built only from the colour tokens of

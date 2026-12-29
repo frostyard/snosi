@@ -80,6 +80,12 @@ candidate for `frostyard-chairlift`; `first-login.finalize` rejects a package
 older than 0.19.0, the first release that recognizes both Thunderbird IDs.
 The first-login trigger test checks the shipped list and package floor, not
 ChairLift's installed-app detection.
+On Forky only, Snow and Snowfield ship native Igloo
+(`frostyard-igloo-terminal`) and explicitly select `python3-nautilus` to
+load its Files provider. Keep the Ptyxis desktop ID and command alias
+deployment-owned, not migrated in user settings, so an update and rollback
+resolve the same pins and old custom launch commands. Trixie still selects
+Ptyxis ([ADR-0056](docs/adr/0056-use-igloo-on-forky-snow.md)).
 Snow and Snowfield ship the Snow GTK theme
 (`shared/snow/tree/usr/share/themes/Snow/`, ADR-0034), whose colours are
 only core's design tokens (sha256-pinned copy
@@ -464,7 +470,7 @@ substitute for live Firn install, update or rollback evidence. See
   releases and runs `shared/bootc-secure/ci/create-github-release.sh` with
   the [Snow notes](changelog.d/README.md) and the package diff from
   `frostyard/changelog-generator`. Snow and Snowfield install the matching
-  suite’s notes before packaging on both suites ([ADR-0056](docs/adr/0056-ship-whats-new-with-snow.md)). A `build` repository
+  suite’s notes before packaging on both suites ([ADR-0057](docs/adr/0057-ship-whats-new-with-snow.md)). A `build` repository
   dispatch builds and publishes the images but creates no GitHub release.
 - Who tags: that workflow only. Agents never tag, push tags or release.
 - Version rule: the build date plus the next free daily counter `N`.
