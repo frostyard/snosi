@@ -1,4 +1,4 @@
-# 0058 — Keep local package history and staged notes
+# 0059 — Keep local package history and staged notes
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

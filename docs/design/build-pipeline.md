@@ -65,7 +65,9 @@ optional package-manager profile's `dnf5`, `zypper` and distribution-image
 package managers. `ToolsTreePackages=systemd-tpm` still supplies ukify's PCR
 signer explicitly. `test/suite-isolation-test.sh` resolves both Trixie and Forky
 and rejects a tools-tree selection that restores `dnf5` or drops
-`systemd-tpm`. Network retry/timeouts need both trees.
+`systemd-tpm`. Both sandboxes set APT retries and timeouts and disable HTTP
+pipelining (also used by HTTPS) so connection drops can be retried. These
+APT settings are build-only and are not copied into images.
 
 Snow, Snowfield and Sundog install `fprintd` and `libpam-fprintd` for desktop
 fingerprint authentication. The shared desktop tmpfiles rule creates

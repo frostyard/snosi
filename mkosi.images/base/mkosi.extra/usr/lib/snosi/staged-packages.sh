@@ -13,7 +13,7 @@
 #   $RUN_DIR/staged-packages -> staged-packages.<14-digit>       # native
 #   $RUN_DIR/staged-packages.<id>/identity      # exactly one of digest=/version=
 #   $RUN_DIR/staged-packages.<id>/packages.txt  # exact bytes from the staged image
-#   $RUN_DIR/staged-packages.<id>/whats-new.json # optional Snow notes (ADR-0058)
+#   $RUN_DIR/staged-packages.<id>/whats-new.json # optional Snow notes (ADR-0059)
 #
 # The backing name never contains a colon (bootc uses "sha256-" + 64 hex, not
 # "sha256:"). identity uses the SAME exclusive invariant as update-staged:

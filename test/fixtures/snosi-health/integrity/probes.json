@@ -1,0 +1,7 @@
+{"__REALTIME_TIMESTAMP":"1793862100000000","PRIORITY":"3","MESSAGE":"erofs (device sdb1): cannot find valid erofs superblock"}
+{"__REALTIME_TIMESTAMP":"1793862200000000","PRIORITY":"3","MESSAGE":"erofs (device 0:42): file-backed mounts cannot be applied to stacked fses"}
+{"__REALTIME_TIMESTAMP":"1793862300000000","PRIORITY":"3","MESSAGE":"erofs (device sdb1): unidentified incompatible feature 80000000, please upgrade kernel"}
+{"__REALTIME_TIMESTAMP":"1793862400000000","PRIORITY":"3","MESSAGE":"erofs (device sdb1): blkszbits 17 isn't supported"}
+{"__REALTIME_TIMESTAMP":"1793862500000000","PRIORITY":"3","MESSAGE":"erofs (device 0:42): unsupported i_format 32 of nid 16017657"}
+{"__REALTIME_TIMESTAMP":"1793862600000000","PRIORITY":"3","MESSAGE":"erofs (device 0:42): bogus i_mode (170000) @ nid 16017657"}
+{"__REALTIME_TIMESTAMP":"1793862700000000","PRIORITY":"3","MESSAGE":"erofs: cannot read erofs superblock: -EIO"}

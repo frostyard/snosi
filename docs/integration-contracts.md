@@ -149,7 +149,7 @@ and the CLI warns/skips the diff without masking ordinary update status.
 
 ## Snow What's new files
 
-[ADR-0058](adr/0058-keep-local-package-history-and-staged-notes.md) defines
+[ADR-0059](adr/0059-keep-local-package-history-and-staged-notes.md) defines
 this read-only contract for ChairLift on Snow and Snowfield. It needs no
 network access. The root-owned data files are mode `0644`, with the runtime
 sidecar and history directories mode `0755`.
@@ -290,6 +290,47 @@ collector's inputs are other contracts:
   fields validated by core's spec rule 4), and this boot's
   systemd-cryptsetup and kernel lines. The systemd-cryptsetup texts are
   systemd v262's; the Forky sentinel PR body asks for a recheck.
+
+#### Kernel storage and verification records
+
+`integrity_error` summarizes warning-or-worse kernel diagnostics, not a
+comparison against the signed image. Its v1 schema is unchanged:
+
+- `fs-verity` and `dm-verity` name the verifier, not the system image.
+- EROFS keeps the existing match: a line starting with `erofs:` or
+  `erofs ` must contain `corrupt`, `error`, `fail` or `invalid` (case
+  insensitive). Matching read diagnostics with `EINTR` (`-4`) or an
+  `ERESTART*` code are excluded. As before, `cannot find valid erofs
+  superblock`, `unsupported i_format`, `bogus i_mode` and
+  `cannot read erofs superblock: -EIO` do not match. The filter does not
+  catch all damage and a match does not prove damage. The remaining
+  matches and overlayfs digest failures count as `other`; their messages
+  do not establish a link to the running system tree. The original
+  messages are kept in the private details file.
+- The collector does not emit any new `composefs` records today. That v1
+  value remains readable for history and is reserved for positively
+  attributed system-tree errors, not inferred from a driver name.
+- After updating, the next successful collection (hourly or
+  `sudo systemctl start snosi-health.service`) removes a legacy single-
+  occurrence, single-line `composefs` record if its only saved line is an
+  interrupted EROFS read. This works across a reboot. Older aggregates
+  without conclusive details age out normally (90 days from last seen).
+
+Both [Trixie backports' Linux 7.3.8](https://sources.debian.org/src/linux/7.3.8-1~bpo13%2B1/)
+and [Forky's Linux 7.3.11](https://sources.debian.org/src/linux/7.3.11-1/)
+emit `erofs (device <id>): failed to read inode meta block (nid: <n>): <errno>`
+(`fs/erofs/inode.c`, `super.c`). For corruption an EROFS message can instead
+say `bogus i_mode (<mode>) @ nid <n>` without printing the returned
+`-EFSCORRUPTED` (`-EUCLEAN`). Bootc 1.17.5 and composefs-rs 0.10.0
+mount the file-backed EROFS metadata layer detached and pass it by fd to
+overlayfs. EROFS logs the lower layer's anonymous major:minor, not the
+`composefs:<digest>` root overlay source that mountinfo exposes.
+A loop device such as `loop14p1` is not that file-backed layer. The
+overlayfs warning `lower file '<name>' has the wrong fs-verity digest`
+(`fs/overlayfs/util.c`, returns `-EIO`) names no device. A data or image
+file's fs-verity failure can report `fs-verity (<backing device>, inode <n>):
+FILE CORRUPTED!` (`fs/verity/init.c`, `verify.c`); that does not identify
+which overlay, if any, was reading the file.
 
 `test/snosi-health-test.sh` validates the output against a pinned byte copy
 of core's `v1.json` (`test/fixtures/snosi-health/schema/`) with

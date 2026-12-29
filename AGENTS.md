@@ -363,7 +363,7 @@ optional Snow notes in the same readable sidecar; their absence or a copy
 failure never blocks staging. Snow and Snowfield also start
 `snosi-package-history.service` from a vendor wants link on the first boot
 of an update. It keeps ten frozen package lists under
-`/var/lib/snosi-package-history` ([ADR-0058](docs/adr/0058-keep-local-package-history-and-staged-notes.md),
+`/var/lib/snosi-package-history` ([ADR-0059](docs/adr/0059-keep-local-package-history-and-staged-notes.md),
 [reader contract](docs/integration-contracts.md#snow-whats-new-files)).
 Base also ships `org.frostyard.SystemImage`, the Varlink interface that lets a
 program without root start the stager
