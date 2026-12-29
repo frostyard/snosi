@@ -41,6 +41,7 @@ verify:
 	./test/snosi-stream-test.sh
 	./test/package-history-test.sh
 	./test/snow-boot-menu-name-test.sh
+	./test/os-release-links-test.sh
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/docs-bootc-switch-test.py
 	python3 ./test/docs-firn-install-test.py
