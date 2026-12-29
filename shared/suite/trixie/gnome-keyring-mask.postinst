@@ -1,0 +1,14 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+: "${BUILDROOT:?BUILDROOT must name the assembled image}"
+
+# Debian #1035061: on 48.0, starting the daemon before PAM can leave a
+# newly created login keyring unpublished for the whole first session.
+# Mask both packaged units after dpkg and before mkosi presets. A disable
+# preset alone cannot stop activation via links carried forward in /etc.
+# Leave PAM, XDG autostart, D-Bus activation and the agent units alone.
+# Remove this workaround when trixie retires or Debian ships the fix there.
+for suffix in socket service; do
+    ln -sfnT /dev/null "$BUILDROOT/usr/lib/systemd/user/gnome-keyring-daemon.$suffix"
+done

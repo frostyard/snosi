@@ -120,6 +120,7 @@ snosi-kargs-test.sh	ci	validate.yml
 snosi-stream-test.sh	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
 snow-gtk-theme-test.py	ci	validate.yml
+snow-keyring-mask-test.py	ci	validate.yml
 socat-package-test.sh	ci	validate.yml
 suite-isolation-test.sh	ci	validate.yml
 suite-sysexts-test.sh	ci	validate.yml

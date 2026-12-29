@@ -718,6 +718,9 @@ jobs:
           MKOSI: mkosi
         run: ./test/suite-isolation-test.sh
 
+      - name: Test trixie Snow keyring masks and presets
+        run: python3 ./test/snow-keyring-mask-test.py
+
       - name: Validate the forky known-gap classifier
         run: ./test/forky-known-gaps-test.sh
 

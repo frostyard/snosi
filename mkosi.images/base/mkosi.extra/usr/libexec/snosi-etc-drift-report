@@ -33,6 +33,10 @@ if [[ -s "$PRESET_REMOVALS" ]]; then
         # Bazaar no longer has a login unit. Its old global Wants link is
         # inert; don't notify about this intentional retirement.
         [[ "$line" == 'user graphical-session.target.wants/bazaar.service' ]] && continue
+        # Trixie Snow masks both vendor units so PAM can start the keyring.
+        # The wants links carried forward on upgrade are inert, not drift.
+        [[ "$line" == 'user graphical-session-pre.target.wants/gnome-keyring-daemon.service' ||
+           "$line" == 'user sockets.target.wants/gnome-keyring-daemon.socket' ]] && continue
         [[ -n "$line" ]] && printf 'P\t%s\n' "$line" >> "$tmp"
     done < "$PRESET_REMOVALS"
 fi
