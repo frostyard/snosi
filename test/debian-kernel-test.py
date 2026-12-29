@@ -63,6 +63,11 @@ def test_apt(tmp, backports_version, forky_version, expected):
         )
     sources = tmp / "sources.list"
     sources.write_text("".join(f"deb [trusted=yes] {tmp.as_uri()} {suite} main\n" for suite in suites))
+    # APT reads APT_CONFIG before the system fragments. Do not inherit the
+    # runner's acquisition, cache or hook settings for this local fixture.
+    config = tmp / "apt.conf"
+    config.write_text('Dir::Etc::parts "/dev/null";\nDir::Etc::main "/dev/null";\n')
+    env = dict(os.environ, APT_CONFIG=str(config), LC_ALL="C")
     (tmp / "lists/partial").mkdir(parents=True)
     opts = [
         "-o", "APT::Architecture=amd64", "-o", "APT::Architectures=amd64",
@@ -72,21 +77,25 @@ def test_apt(tmp, backports_version, forky_version, expected):
         "-o", "Dir::Etc::preferencesparts=/dev/null", "-o", "Dir::State::status=/dev/null",
         "-o", f"Dir::State::lists={tmp / 'lists'}", "-o", f"Dir::Cache={tmp}",
     ]
-    update = run("apt-get", *opts, "update")
+
+    def apt(command, *args):
+        return run(command, *opts, *args, env=env)
+
+    update = apt("apt-get", "--error-on=any", "update")
     assert update.returncode == 0, update.stdout + update.stderr
-    solve = run("apt-get", *opts, "-s", "--no-install-recommends", "install", "linux-image-amd64")
-    assert solve.returncode == 0, solve.stdout + solve.stderr
+    solve = apt("apt-get", "-s", "--no-install-recommends", "install", "linux-image-amd64")
+    assert solve.returncode == 0, update.stdout + update.stderr + solve.stdout + solve.stderr
     assert f"Inst linux-image-amd64 ({expected} " in solve.stdout, solve.stdout
     assert "Inst linux-base (4.17~bpo13+1 " in solve.stdout, solve.stdout
     assert "Inst dracut (106-6 " in solve.stdout, solve.stdout
-    solve = run("apt-get", *opts, "-s", "install", "linux-headers-amd64")
+    solve = apt("apt-get", "-s", "install", "linux-headers-amd64")
     assert solve.returncode != 0, solve.stdout
-    policy = run("apt-cache", *opts, "policy", "linux-image-amd64")
+    policy = apt("apt-cache", "policy", "linux-image-amd64")
     assert policy.returncode == 0, policy.stderr
     for suffix, abi in (("-1~bpo13+1", "+deb13"), ("-1", "+deb14")):
         for version in BLOCKED_KERNELS:
             assert f"{version}{suffix} -1" in policy.stdout, policy.stdout
-            solve = run("apt-get", *opts, "-s", "install", f"linux-image-{version}{abi}-amd64")
+            solve = apt("apt-get", "-s", "install", f"linux-image-{version}{abi}-amd64")
             assert solve.returncode != 0, solve.stdout
     print(f"ok - APT chose {expected} and kept ancillary packages out of Forky")
 
