@@ -24,6 +24,9 @@ people who want a desktop or server that installs and updates as one image.
 The sysexts add optional software to any image; the
 [sysext design](docs/design/sysexts.md) lists them.
 
+Snow and Snowfield include [nsl for Linux machines](docs/design/overview.md#linux-machines-with-nsl).
+If you already use the Homebrew copy, [switch before removing the cask](docs/design/overview.md#switch-from-homebrew).
+
 ## Install
 
 Download the Firn installer, check it, and follow the
