@@ -160,8 +160,8 @@ default entry:
 
 - **Install snosi (graphical)**, the [default](adr/0052-start-the-graphical-installer-by-default.md), runs Firn's graphical
   installer on the local display. It needs no GPU acceleration. On a machine
-  with no usable display it falls back to the terminal wizard, and quitting
-  it returns to the terminal wizard.
+  with no usable display it falls back to the terminal wizard. You can also
+  select **Use the console installer** from the graphical installer.
 - **Install snosi (console)** runs Firn as a terminal wizard on the local
   display. Press **T** at the menu to select it.
 - **Install snosi (graphical with speech)** starts Orca with offline speech.
@@ -183,6 +183,10 @@ the screen can then stay blank for a short time. Wait; the boot did not fail.
 The installer downloads the system image. Plug in an Ethernet cable with
 internet access, or connect to Wi-Fi before you continue.
 
+On the graphical installer's **Welcome** page, Firn checks the connection.
+If you're offline, it checks again on its own. Select **Check again** to retry
+now. This does not check whether the image you choose can be downloaded.
+
 If you need Wi-Fi and are using the live installer on the local display:
 
 1. Press **Ctrl+Alt+F2** to open a text console. Log in as `root`.
@@ -198,10 +202,12 @@ Once you are connected, install with Firn:
 2. Select the target disk by its path, model, serial, size, and transport.
    Firn refuses the installer medium, mounted or ambiguous disks, and targets
    that cannot hold the selected bootc installation.
-3. Choose the filesystem and explicitly choose encryption, TPM unlock, and MOK
-   enrollment settings offered for the detected hardware.
-4. Configure hostname, locale, timezone, keyboard, optional SSH keys, the first
-   user and groups, and optional system Flatpaks.
+3. Choose the filesystem and the encryption and Secure Boot settings offered
+   for your hardware. In Firn 0.14.1, the graphical installer starts with
+   **No encryption**. Choose an encryption option on **Security** if you want it.
+4. Set the hostname, locale, time zone, keyboard, and first user and groups.
+   Add SSH keys and system Flatpaks if you want them. On the graphical
+   installer's **Region** page, type a city name in **Time zone** and pick a match.
 5. Review the generated recipe. Confirm erasure by typing the exact target-disk
    path; a mismatch aborts before destructive work.
 6. Wait for payload verification and installation to finish. If Firn displays
@@ -212,31 +218,54 @@ Once you are connected, install with Firn:
 
 ### Complete MOK enrollment
 
-If Secure Boot was enabled and MOK enrollment was selected, MokManager displays
-a blue screen during the first boot:
+If Secure Boot is on and you chose to enroll snosi's key, the blue MokManager
+menu opens without a countdown on the first boot with Firn 0.14.1.
+Answer it right away: if you wait, the machine can restart on its own and
+lose the request. If you see a countdown on an older installer, press a key
+before it ends.
 
-1. If it shows a countdown, press a key before it expires. If it shows the
-   menu at once, answer it right away: a restart at the menu loses the request.
-2. Select **Enroll MOK**.
-3. Select **Continue**, then **Yes**.
-4. Enter the one-time MOK password chosen in Firn.
+1. Select **Enroll MOK**.
+2. Select **Continue**, then **Yes**.
+3. Enter the one-time MOK password you set in Firn.
+4. Select **Reboot**.
 
-The machine reboots again and starts Snosi. Missing or rejecting enrollment
-leaves the MOK-signed stage untrusted while Secure Boot is enforced: the
-machine stops at "Verification failed: (0x1A) Security Violation".
+If you miss the menu and see "Verification failed: (0x1A) Security Violation",
+[recover the enrollment](#recover-from-a-missed-mok-enrollment).
 
 ### Recover from a missed MOK enrollment
 
-You do not need to install again, and Secure Boot can stay on.
+You do not need to install again or turn off Secure Boot.
 
-Request the enrollment again from an installer USB drive that you
+Firn 0.14.1 saves `snosi-secure-boot-key.cer` on the EFI System Partition.
+You can enroll it without the installer USB drive or the one-time password:
+
+1. At "Security Violation", select **OK**. Press a key if you see a countdown.
+   If asked for an existing MokManager password, enter it.
+2. Select **Enroll key from disk**, then **EFI-SYSTEM**, then
+   `snosi-secure-boot-key.cer`.
+3. Select **View key 0**. The file name alone is not enough: compare the
+   fingerprint with snosi's:
+
+   ```text
+   E6 E0 44 C0 19 2C 2B DA A5 D9 A0 CB 7D 57 25 14 49 7B 49 49
+   ```
+
+4. If it does not match, stop. Do not enroll the key. If it matches, press a
+   key to go back and select **Continue**, **Yes**, then **Reboot**.
+
+See [Firn 0.14.1's Secure Boot guide](https://github.com/frostyard/firn/blob/v0.14.1/site/content/guides/secure-boot.md#recover-from-a-missed-enrollment)
+for more help with the key menu.
+
+#### Use a verified installer USB drive
+
+If you used an older installer or the key file is missing, request enrollment
+again from an installer USB drive that you
 [downloaded and verified](#download-and-verify-firn):
 
 1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no
    password.
 2. Run these commands. `mokutil --import` asks for a new one-time password;
-   `--timeout -1` removes the 10-second countdown from the blue screen. We
-   saw a test VM restart by itself after about 5 minutes there.
+   `--timeout -1` removes the 10-second countdown from the blue screen.
 
    ```bash
    openssl x509 -in /usr/lib/snosi/mok.crt -outform DER -out /tmp/snosi.cer
