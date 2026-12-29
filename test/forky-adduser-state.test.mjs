@@ -14,7 +14,6 @@ function directives(path) {
     .filter((line) => line && !line.startsWith("#"));
 }
 
-// suite-isolation-test.sh checks that the tree resolves only on Forky.
 // The paths must exist before starting accounts-daemon, but tmpfiles must
 // never replace the in-use lock or seed, overwrite, or age account state.
 test("Forky base prepares the transient lock and persistent state directory", () => {
