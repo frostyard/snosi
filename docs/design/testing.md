@@ -128,6 +128,9 @@ Every reportable record validates against the vendored core `v1.json`
 username, unit instance or boot ID reaches `problems.json`; it also checks
 modes, the cursor, the boot-scoped counts, pruning, the static unit
 contract, user-UID entries that S5 must ignore, carried updex entries,
+S6 EROFS interruptions versus storage damage (including an unrelated loop
+device and an unattributed overlayfs digest mismatch), legacy false-record
+cleanup,
 same-second and out-of-order journal entries, and the commit transaction: a
 stop before `COMMIT`, after it, or after each rename (a test-only fault
 hook), after which the next run gives the same problems as a run with no

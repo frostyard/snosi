@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Forky bootc hosts need both names; sg may be a symlink to newgrp.
+set -euo pipefail
+
+status=0
+for tool in /usr/bin/sg /usr/bin/newgrp; do
+    if [[ ! -f $tool || ! -x $tool ]]; then
+        echo "group-tools: missing executable $tool (expected from util-linux-extra)" >&2
+        status=1
+    fi
+done
+exit "$status"
