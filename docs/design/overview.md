@@ -175,6 +175,46 @@ activate the instance that already owns `org.frostyard.Igloo` on the
 session bus instead of starting the other build. This is coexistence on
 disk, not supported concurrent use of two independent Igloo instances.
 
+## Linux machines with nsl
+
+Snow and Snowfield include `/usr/bin/nsl` on Trixie and Forky
+([ADR-0063](../adr/0063-ship-nsl-in-snow-and-snowfield.md)).
+nsl updates with the image; no `apt install` or Homebrew install is needed
+on these images. Run `/usr/bin/nsl doctor` to check access to the host's VM
+devices and [create a machine](https://frostyard.github.io/nsl/getting-started/first-machine/).
+On Forky you can also open machines in Igloo (shown as **Terminal**).
+Trixie's built-in Ptyxis does not have nsl integration.
+
+### Switch from Homebrew
+
+If you already installed nsl with Homebrew, it can still come first on PATH.
+Run `/usr/bin/nsl doctor` to check both copies. Save your work and close
+machine shells and windows. As each affected user, in your normal desktop
+session with the same nsl state and XDG settings as before, run:
+
+```sh
+/usr/bin/nsl migrate-to-system
+```
+
+It stops the user's nsl VMs and helpers and repoints matching menu entries
+to the system binary without moving machine data. If it fails, fix the
+reported problem and retry before removing the cask. A successful run can
+leave some menu entries unchanged. Look in
+`${XDG_DATA_HOME:-$HOME/.local/share}/applications` for nsl `.desktop` files
+whose `Exec` or `TryExec` still points to a Homebrew nsl path.
+Once the handoff succeeds for every affected user, remove just the nsl cask:
+
+```sh
+brew uninstall --cask frostyard/tap/nsl
+```
+
+Open a new terminal and confirm `command -v nsl` reports `/usr/bin/nsl`.
+Then refresh those entries with `nsl app add -m NAME APP`.
+The [nsl handoff guide](https://frostyard.github.io/nsl/getting-started/install/#switch-from-homebrew-to-a-system-install)
+explains how to refresh skipped entries and SSH configuration, and how to
+restore the cask and refresh launchers if a rollback drops the system binary.
+Homebrew itself and the nsl cask remain available.
+
 ## Snow GTK theme
 
 Snow and Snowfield ship the Snow theme, built only from the colour tokens of
