@@ -222,8 +222,15 @@ in a nondefault `XDG_DATA_HOME` before Orca starts, and
 `FIRN_SCREEN_READER=1` for the Firn child only.
 The ordinary route retains Wayland. The fixtures also check audio startup
 order, inherited descriptor cleanup, and that a stubborn dispatcher cannot
-hold up Cage exit. They do not exercise actual rendering, password speech,
-audible output, or LVM behavior on real disks.
+hold up Cage exit. The restart test in `test/firn-installer-session-test.py`
+runs the real supervisor with fake Cage and Firn processes. It checks the
+US default, the switch to `de:nodeadkeys`, a normal return to US and a US
+retry when the new session fails before it is ready. It checks that dummy
+wizard state reaches the replacement process without entering captured
+logs, and that each Cage gets a fresh runtime directory which is removed
+on exit. These fixtures do not exercise real key events, rendering, audible
+speech, or LVM behavior on real disks. Prove account sign-in and US disk
+unlock and MokManager entry on the combined ISO separately.
 The removed native install live mode is not a bootc proof.
 `test/firn-gui-scope-test.sh` keeps `frostyard-firn-gui`, Firn's
 disk-erasing graphical installer, on the ISO: outside `shared/firn-installer/`

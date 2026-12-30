@@ -117,8 +117,13 @@ A clean exit (Quit or Close) or three crashes within the 60-second start
 window also hand tty1 to the TUI. firn-gui runs as root under cage, so it
 skips pkexec. GTK 4 can draw on the CPU. The ISO does not explicitly
 include Mesa's Vulkan drivers; do not assume GPU acceleration.
-The ordinary entry runs `cage -d -s -- /usr/bin/firn-gui --kiosk`; both
-graphical entries use Firn's fullscreen kiosk mode without window controls.
+Both graphical entries start Cage through the keyboard supervisor
+`firn-gui-keyboard.py`. The ordinary entry runs Firn directly inside Cage
+with `--kiosk`; the speech entry runs the speech launcher inside Cage in
+its own D-Bus session. The supervisor starts Cage with English (US) and
+relaunches it with the requested XKB layout when Firn asks, passing wizard
+choices over a private socket without writing them to disk. Both entries
+use Firn's fullscreen kiosk mode without window controls.
 `firn-gui.service` sets `Environment=LP_NUM_THREADS=0` for both entries to
 avoid a race between llvmpipe workers and virtio-gpu frame copies. In the
 reported virtio-gpu comparison, 36 of 40 screens stayed stale without the
