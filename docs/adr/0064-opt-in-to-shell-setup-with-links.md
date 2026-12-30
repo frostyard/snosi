@@ -26,8 +26,8 @@ profile for this feature. The loader and shell manager may ship independently.
 
 ## Consequences
 
-Shell setup is off by default. On a new shell, a missing executable, missing
-snippet or dangling link is a no-op. Sort order is part of the contract:
+Shell setup is off by default. On a new shell, a missing executable or missing
+snippet is a no-op. Sort order is part of the contract:
 prompt first, environment/history hooks late. The file picker takes Ctrl+T;
 Homebrew's Bash key file also uses Ctrl+Z to switch editing modes and adds
 an internal redraw binding. Atuin takes Ctrl+R, or `/` in vi command mode
