@@ -40,6 +40,22 @@ build checkout and supply the `/usr/bin/firn-gui` symlink to
 FIRN_SRC=/path/to/firn just firn-installer
 ```
 
+## Keyboard layouts on the live ISO
+
+`firn-gui-session` supervises Cage via `firn-gui-keyboard.py`. It starts
+Cage in English (US). Firn and the supervisor negotiate a restart over the
+`FIRN_KEYBOARD_SOCKET_V1` Unix socket, inside the unit's private runtime
+area. Only the socket address and the XKB keymap identifiers are exported.
+The supervisor holds the answers in memory and passes them directly to the
+next Firn process; a normal exit still hands tty1 to the console. The speech
+entry starts a fresh bus, audio stack and Orca for every compositor.
+
+On the local terminal, Firn can use `ckbcomp` and `loadkeys` to load the
+account layout, then restore English (US). Serial and SSH clients map their
+own keys. Disk unlock and MokManager remain English (US); this does not
+change the installed image's startup files. Both Firn packages must be at a
+release that supports keyboard switching before the ISO ships this feature.
+
 ## The product catalog is snosi's
 
 `catalog.json` ships to `/etc/firn/catalog.json`, which firn reads as a

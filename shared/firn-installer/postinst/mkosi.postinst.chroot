@@ -80,7 +80,8 @@ fi
 # The graphical entry's frontend and compositor: Packages=frostyard-firn-gui
 # and Packages=cage (or a `just _firn-gui-binary` dev build of firn-gui).
 # Without them the graphical entry would only ever fall back to the TUI.
-for f in /usr/libexec/firn-gui/firn-gui /usr/bin/firn-gui /usr/bin/cage; do
+for f in /usr/libexec/firn-gui/firn-gui /usr/bin/firn-gui /usr/bin/cage \
+    /usr/bin/ckbcomp /usr/bin/loadkeys /usr/lib/firn/firn-gui-keyboard.py; do
     [[ -e "$f" ]] || {
         echo "ERROR: $f missing -- the graphical boot entry needs it (see shared/firn-installer/mkosi.conf)" >&2
         exit 1

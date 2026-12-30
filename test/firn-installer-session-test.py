@@ -56,6 +56,8 @@ class SessionTest(unittest.TestCase):
         shebang, body = (SESSION / name).read_text().split("\n", 1)
         return self.install(name, shebang + "\n" + body.replace(
             "/usr/bin/", str(self.path) + "/").replace(
+                str(self.path / "python3"), "/usr/bin/python3").replace(
+                "/usr/lib/firn/firn-gui-keyboard.py", str(SESSION / "firn-gui-keyboard.py")).replace(
                 "/proc/cmdline", str(self.path / "cmdline")))
 
     def test_ordinary_and_speech_boot_routes(self):
@@ -75,6 +77,24 @@ class SessionTest(unittest.TestCase):
                 result = subprocess.run([launcher], env=self.env, timeout=3,
                                         check=True, text=True, capture_output=True)
                 self.assertEqual(json.loads(result.stdout), expected)
+
+    def test_restart_round_trip(self):
+        launcher = self.launcher("firn-gui-session")
+        (self.path / "cmdline").write_text("quiet\n")
+        env = {**self.env, "KEYBOARD_TEST": "1", "XKB_DEFAULT_LAYOUT": "ru"}
+        for fail in ("0", "1"):
+            with self.subTest(failed_relaunch=fail):
+                (self.path / "step").unlink(missing_ok=True)
+                (self.path / "generations").unlink(missing_ok=True)
+                result = subprocess.run([launcher], env={**env, "KEYBOARD_TEST_FAIL": fail},
+                                        timeout=8, check=True, text=True, capture_output=True)
+                self.assertEqual(result.stdout.splitlines(), ["us::pc105", "de:nodeadkeys:pc105", "us::pc105"])
+                # The dummy choices are round-tripped by the child but must
+                # not appear in a stream captured by the systemd journal.
+                self.assertNotIn("private-choice", result.stdout + result.stderr)
+                paths = (self.path / "generations").read_text().splitlines()
+                self.assertEqual(len(set(paths)), 3)
+                self.assertEqual(list((self.path / "runtime").iterdir()), [])
 
     def start_speech(self, **kwargs):
         p = subprocess.Popen([self.launcher("firn-gui-speech")], env=self.env,
@@ -186,7 +206,41 @@ if name in ("gdbus", "orca", "firn-gui"):
     record.rename(state / f"{name}.json")
 if name in ("ls", "udevadm", "gdbus"):
     sys.exit(0)
-if name in ("dbus-run-session", "cage"):
+if name == "cage" and os.environ.get("KEYBOARD_TEST"):
+    address = os.environ["FIRN_KEYBOARD_SOCKET_V1"]
+    def exchange(request):
+        with socket.socket(socket.AF_UNIX) as c:
+            c.connect(address)
+            c.sendall(request)
+            c.shutdown(socket.SHUT_WR)
+            with c.makefile("rb") as response:
+                return response.read()
+    layout, variant, model = (os.environ[k] for k in
+        ("XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT", "XKB_DEFAULT_MODEL"))
+    print(f"{layout}:{variant}:{model}")
+    with (state / "generations").open("a") as log:
+        log.write(os.environ["XDG_RUNTIME_DIR"] + "\\n")
+    fail = os.environ.get("KEYBOARD_TEST_FAIL") == "1"
+    if fail and layout == "de":
+        sys.exit(1)  # Cage failed before the new window opened
+    prior = exchange(b"restore\\n")
+    assert exchange(b"restore\\n") == b"no", "choices cannot be read twice in one generation"
+    assert exchange(b"ready\\n") == b"ok"
+    step = state / "step"
+    if not step.exists():
+        assert prior == b"us\\n"
+        assert exchange(b"check custom\\n") == b"no"
+        assert exchange(b"check de:missing-variant-for-test\\n") == b"no"
+        assert exchange(b"check fr\\n") == b"ok"
+        assert exchange(b"switch de:nodeadkeys\\nprivate-choice") == b"ok"
+        step.touch()
+    elif layout == "de":
+        assert prior == b"de:nodeadkeys\\nprivate-choice"
+        assert exchange(b"switch us\\nprivate-choice") == b"ok"
+    else:
+        assert prior == (b"fallback-us\\nprivate-choice" if fail else b"us\\nprivate-choice")
+    assert not any("private-choice" in value for value in os.environ.values())
+elif name in ("dbus-run-session", "cage"):
     print(json.dumps([os.environ.get("NO_AT_BRIDGE"), os.environ.get("GDK_BACKEND"),
                       os.environ.get("FIRN_SCREEN_READER"), sys.argv]))
 elif name == "pipewire":

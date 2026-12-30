@@ -274,7 +274,7 @@ if [[ $(grep -F 'LP_NUM_THREADS' <<< "$service") != 'Environment=LP_NUM_THREADS=
     exit 1
 fi
 
-grep -Fqx 'exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk' \
+grep -Fqx 'exec /usr/bin/python3 /usr/lib/firn/firn-gui-keyboard.py /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk' \
     "$root/shared/firn-installer/tree/usr/lib/firn/firn-gui-session" || {
     echo 'Firn ISO graphical session must run firn-gui --kiosk under cage' >&2
     exit 1

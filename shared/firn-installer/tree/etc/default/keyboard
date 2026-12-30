@@ -1,0 +1,6 @@
+# Live media default. Firn changes only the running VT map, not this file.
+XKBMODEL="pc105"
+XKBLAYOUT="us"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
