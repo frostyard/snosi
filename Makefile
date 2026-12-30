@@ -7,7 +7,7 @@
 #                its Node tests, the repository policy tests, the ADR-0018
 #                retirement guard, the forky tag promotion fixtures, the
 #                snosi-stream fixtures, the Snow boot title test, the preset
-#                vendor pin test, and the Snow greeter branding test. It runs
+#                vendor pin test, and the Snow branding tests. It runs
 #                ShellCheck through scripts/shellcheck.sh, the same script
 #                that validate.yml runs. It does not change the checkout.
 #                test/cosign-format-test.py downloads the pinned Cosign, so it
@@ -46,6 +46,7 @@ verify:
 	python3 ./test/docs-bootc-switch-test.py
 	python3 ./test/docs-firn-install-test.py
 	python3 ./test/snow-greeter-branding-test.py
+	python3 ./test/snow-avatar-test.py
 	python3 ./test/retirement-plan-test.py
 	python3 ./test/feature-catalog-test.py
 
