@@ -33,6 +33,24 @@ and without Incus, and recheck other base consumers separately.
 
 Sysexts are overlay images that extend the immutable base OS by adding files under `/usr`. They are distributed as EROFS images and managed by systemd-sysext at runtime and systemd-sysupdate for downloads.
 
+## Feature apps in GNOME search
+
+Snow and Snowfield publish same-ID symlinks for new desktop entries in the
+live `/usr` merge. GLib watches `/usr/share/applications` by inode, so an
+extension mount can replace that directory without invalidating GNOME's
+index. The aliases live in `/run/snow-feature-launchers/applications`,
+created by tmpfiles before login and appended to the session's XDG data
+search path after the existing paths. Base desktop IDs are recorded at image
+build time and aren't aliased.
+
+`snow-feature-launchers.service` scans at startup and waits for mount-change
+notifications from `/proc/self/mountinfo`. CLI and service activations that
+reach the host `/usr` mount wake the same watcher. An enable or disable
+preference alone changes nothing. The watcher removes only symlinks whose
+inodes match its private records, and never replaces an existing entry.
+`/run` starts clean even when rolling back to an image without the watcher.
+A watcher failure is logged and retried independently of boot and activation.
+
 ## Constraints
 
 1. **Only `/usr`** — Sysexts can only provide files under `/usr`. They cannot directly modify `/etc` or `/var`.

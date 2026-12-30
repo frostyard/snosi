@@ -46,6 +46,7 @@ verify:
 	python3 ./test/docs-bootc-switch-test.py
 	python3 ./test/docs-firn-install-test.py
 	python3 ./test/snow-greeter-branding-test.py
+	python3 ./test/snow-feature-launchers-test.py
 	python3 ./test/retirement-plan-test.py
 	python3 ./test/feature-catalog-test.py
 

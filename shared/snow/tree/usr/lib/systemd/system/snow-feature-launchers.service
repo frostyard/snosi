@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep Snow feature apps discoverable in desktop search
+After=systemd-sysext.service systemd-tmpfiles-setup.service
+
+[Service]
+# Stay in the host mount namespace and do not wait for a first scan at boot.
+Type=simple
+ExecStart=/usr/libexec/snow-feature-launchers
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
