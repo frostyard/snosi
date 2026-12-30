@@ -24,6 +24,13 @@ people who want a desktop or server that installs and updates as one image.
 The sysexts add optional software to any image; the
 [sysext design](docs/design/sysexts.md) lists them.
 
+On Snow and Snowfield, run `fastfetch` to see the Snow snowflake and a
+local system summary, including disk usage for `/var` and currently merged
+system extensions. The default leaves out IP addresses and does not run
+when a terminal opens. The Debian and Homebrew versions both read
+`/etc/xdg/fastfetch/config.jsonc` only if a personal config such as
+`~/.config/fastfetch/config.jsonc` does not take precedence.
+
 ## Install
 
 Download the Firn installer, check it, and follow the
