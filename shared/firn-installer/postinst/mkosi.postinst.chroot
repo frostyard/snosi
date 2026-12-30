@@ -86,7 +86,8 @@ fi
 # The graphical entry's frontend and compositor: Packages=frostyard-firn-gui
 # and Packages=cage (or a `just _firn-gui-binary` dev build of firn-gui).
 # Without them the graphical entry would only ever fall back to the TUI.
-for f in /usr/libexec/firn-gui/firn-gui /usr/bin/firn-gui /usr/bin/cage; do
+for f in /usr/libexec/firn-gui/firn-gui /usr/bin/firn-gui /usr/bin/cage \
+    /usr/bin/ckbcomp /usr/bin/loadkeys /usr/lib/firn/firn-gui-keyboard.py; do
     [[ -e "$f" ]] || {
         echo "ERROR: $f missing -- the graphical boot entry needs it (see shared/firn-installer/mkosi.conf)" >&2
         exit 1
@@ -108,9 +109,9 @@ compgen -G '/usr/lib/*-linux-gnu/espeak-ng-data/phondata' >/dev/null || {
 # firn-gui dlopens its native libraries, so neither apt nor the dynamic
 # linker checks them at build time. Missing GLib/GTK/Cairo libraries make it
 # exit at start, and a missing Pango makes it draw no text at all, with no
-# error. Firn 0.14.1 uses GTK 4.14+ (GDK is part of libgtk-4). Also check
-# the existing GTK 3 payload retained in this bump (#1471). The Packages=
-# block in mkosi.conf supplies the sonames.
+# error. Firn's graphical frontend uses GTK 4.14+ (GDK is part of libgtk-4).
+# Also check the existing GTK 3 payload retained when Firn moved to GTK 4
+# (#1471). The Packages= block in mkosi.conf supplies the sonames.
 for so in libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 \
     libgdk-3.so.0 libgtk-3.so.0 libgtk-4.so.1 libcairo.so.2 \
     libgdk_pixbuf-2.0.so.0 libpango-1.0.so.0 libpangocairo-1.0.so.0 \

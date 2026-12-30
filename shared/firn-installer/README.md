@@ -13,8 +13,8 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.14.1` and
-`Packages=frostyard-firn-gui=0.14.1` from [Frostyard APT's trixie main
+`mkosi.conf` installs `Packages=frostyard-firn=0.15.1` and
+`Packages=frostyard-firn-gui=0.15.1` from [Frostyard APT's trixie main
 component](https://repository.frostyard.org/debian/dists/trixie/main/binary-amd64/Packages.gz).
 CI needs no sibling Firn checkout. The two pins select the same release;
 its graphical frontend uses GTK 4 and provides `--kiosk`. The postinst
@@ -39,6 +39,22 @@ build checkout and supply the `/usr/bin/firn-gui` symlink to
 # worktree users must point it at a real checkout:
 FIRN_SRC=/path/to/firn just firn-installer
 ```
+
+## Keyboard layouts on the live ISO
+
+`firn-gui-session` supervises Cage via `firn-gui-keyboard.py`. It starts
+Cage in English (US). Firn and the supervisor negotiate a restart over the
+`FIRN_KEYBOARD_SOCKET_V1` Unix socket, inside the unit's private runtime
+area. Only the socket address and the XKB keymap identifiers are exported.
+The supervisor holds the answers in memory and passes them directly to the
+next Firn process; a normal exit still hands tty1 to the console. It sets a
+fresh `XDG_RUNTIME_DIR` for each Cage process. The speech entry also starts
+a fresh bus, audio stack and Orca for every compositor.
+
+On the local terminal, Firn can use `ckbcomp` and `loadkeys` to load the
+account layout, then restore English (US). Serial and SSH clients map their
+own keys. Disk unlock and MokManager remain English (US); this does not
+change the installed image's startup files.
 
 ## The product catalog is snosi's
 
@@ -112,8 +128,13 @@ A clean exit (Quit or Close) or three crashes within the 60-second start
 window also hand tty1 to the TUI. firn-gui runs as root under cage, so it
 skips pkexec. GTK 4 can draw on the CPU. The ISO does not explicitly
 include Mesa's Vulkan drivers; do not assume GPU acceleration.
-The ordinary entry runs `cage -d -s -- /usr/bin/firn-gui --kiosk`; both
-graphical entries use Firn's fullscreen kiosk mode without window controls.
+Both graphical entries start Cage through the keyboard supervisor
+`firn-gui-keyboard.py`. The ordinary entry runs Firn directly inside Cage
+with `--kiosk`; the speech entry runs the speech launcher inside Cage in
+its own D-Bus session. The supervisor starts Cage with English (US) and
+relaunches it with the requested XKB layout when Firn asks, passing wizard
+choices over a private socket without writing them to disk. Both entries
+use Firn's fullscreen kiosk mode without window controls.
 `firn-gui.service` sets `Environment=LP_NUM_THREADS=0` for both entries to
 avoid a race between llvmpipe workers and virtio-gpu frame copies. In the
 reported virtio-gpu comparison, 36 of 40 screens stayed stale without the

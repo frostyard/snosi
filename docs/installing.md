@@ -192,7 +192,7 @@ choose **Open Wi-Fi** to connect with the keyboard layout you chose. Quit the
 Wi-Fi tool to return to the installer.
 
 For any other installer on the local display (graphical, or terminal without
-a **Network** step, including Firn 0.14.1 and 0.15.0):
+a **Network** step):
 
 1. If graphical **Welcome** shows a `firn-wifi` command, choose your keyboard
    layout there first. Press **Ctrl+Alt+F2** to open a text console and log in
@@ -212,8 +212,9 @@ Once you are connected, install with Firn:
    Firn refuses the installer medium, mounted or ambiguous disks, and targets
    that cannot hold the selected bootc installation.
 3. Choose the filesystem and the encryption and Secure Boot settings offered
-   for your hardware. In Firn 0.14.1, the graphical installer starts with
-   **No encryption**. Choose an encryption option on **Security** if you want it.
+   for your hardware. With Firn 0.15.1, the graphical installer turns on disk
+   encryption when it detects a TPM 2.0. Older media can start with
+   **No encryption** even with a TPM. You can change the setting on **Security**.
 4. Set the hostname, locale, time zone, and first user and groups. If you did
    not choose a keyboard on Welcome, choose it when the installer asks. Add
    SSH keys and system Flatpaks if you want them. On the graphical installer's
@@ -229,7 +230,7 @@ Once you are connected, install with Firn:
 ### Complete MOK enrollment
 
 If Secure Boot is on and you chose to enroll snosi's key, the blue MokManager
-menu opens without a countdown on the first boot with Firn 0.14.1.
+menu opens without a countdown on the first boot when you install with current media.
 Answer it right away: if you wait, the machine can restart on its own and
 lose the request. If you see a countdown on an older installer, press a key
 before it ends.
@@ -246,7 +247,7 @@ If you miss the menu and see "Verification failed: (0x1A) Security Violation",
 
 You do not need to install again or turn off Secure Boot.
 
-Firn 0.14.1 saves `snosi-secure-boot-key.cer` on the EFI System Partition.
+The installer saves `snosi-secure-boot-key.cer` on the EFI System Partition.
 You can enroll it without the installer USB drive or the one-time password:
 
 1. At "Security Violation", select **OK**. Press a key if you see a countdown.
@@ -263,7 +264,7 @@ You can enroll it without the installer USB drive or the one-time password:
 4. If it does not match, stop. Do not enroll the key. If it matches, press a
    key to go back and select **Continue**, **Yes**, then **Reboot**.
 
-See [Firn 0.14.1's Secure Boot guide](https://github.com/frostyard/firn/blob/v0.14.1/site/content/guides/secure-boot.md#recover-from-a-missed-enrollment)
+See [Firn's Secure Boot guide](https://github.com/frostyard/firn/blob/v0.15.1/site/content/guides/secure-boot.md#recover-from-a-missed-enrollment)
 for more help with the key menu.
 
 #### Use a verified installer USB drive

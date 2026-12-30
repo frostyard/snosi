@@ -43,8 +43,8 @@ if grep -Eq '(^|[[:space:]])firn\.speech=1([[:space:]]|$)' /proc/cmdline; then
     # ends with Cage; systemd cleans up all remaining processes in the unit.
     unset NO_AT_BRIDGE
     export XDG_SESSION_TYPE=wayland
-    exec /usr/bin/dbus-run-session -- /usr/bin/cage -d -s -- /usr/lib/firn/firn-gui-speech
+    exec /usr/bin/python3 /usr/lib/firn/firn-gui-keyboard.py /usr/bin/dbus-run-session -- /usr/bin/cage -d -s -- /usr/lib/firn/firn-gui-speech
 fi
 
 export NO_AT_BRIDGE=1
-exec /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk
+exec /usr/bin/python3 /usr/lib/firn/firn-gui-keyboard.py /usr/bin/cage -d -s -- /usr/bin/firn-gui --kiosk
