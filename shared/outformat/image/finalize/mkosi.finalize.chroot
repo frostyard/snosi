@@ -201,14 +201,11 @@ get_update_bucket() {
     return 1
   fi
 
+  # One date call for all lines. It skips a line that it cannot parse, but it
+  # reads an empty one as today, so grep drops those.
   local epochs=()
-  local d epoch
-  while IFS= read -r d; do
-    [[ -z "$d" ]] && continue
-    if epoch=$(date -d "$d" +%s 2>/dev/null); then
-      epochs+=("$epoch")
-    fi
-  done <<< "$raw_dates"
+  local d
+  mapfile -t epochs < <(grep . <<< "$raw_dates" | date -f - +%s 2>/dev/null)
 
   if (( ${#epochs[@]} < 2 )); then
     echo "Not enough changelog history to determine update bucket"
@@ -256,12 +253,18 @@ dpkg-query -W -f='${Package}\n' | while read -r pkgname; do
     echo "Could not determine update bucket, using default update-interval"
     bucket=""
   fi
-  dpkg -L "$pkgname" | while read -r filepath; do
-    if [[ -f "$filepath" ]]; then
-      setfattr -n user.component -v "$pkgname" "$filepath" || true
-      if [[ -n "$bucket" ]]; then
-        setfattr -n user.update-interval -v "$bucket" "$filepath" || true
-      fi
-    fi
-  done
+  # One setfattr call for all files of the package: a process for each file and
+  # attribute took 3 minutes on Snow. The packages stay in order, so the last
+  # package that lists a path still names it, and a path that takes no
+  # attribute still stops nothing.
+  listing=$(dpkg -L "$pkgname")
+  files=()
+  while read -r filepath; do
+    [[ ! -f "$filepath" ]] || files+=("$filepath")
+  done <<< "$listing"
+  (( ${#files[@]} )) || continue
+  printf '%s\0' "${files[@]}" | xargs -0 setfattr -n user.component -v "$pkgname" -- || true
+  if [[ -n "$bucket" ]]; then
+    printf '%s\0' "${files[@]}" | xargs -0 setfattr -n user.update-interval -v "$bucket" -- || true
+  fi
 done

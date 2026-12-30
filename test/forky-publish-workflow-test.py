@@ -202,8 +202,12 @@ SELECT_JSON = "'$matrix + [{profile: $profile, description: $description}]')"
 SELECT_EVENT_ENV = "          EVENT_NAME: ${{ github.event_name }}"
 CURRENT_ENV = "          CURRENT: ${{ steps.head.outputs.current }}"
 # The rule of ADR-0050: publish only while the commit of the run is the head of
-# main. The same script runs before the builds and right before the push.
+# main. The same script runs before the builds and right before the push, and,
+# to end an outdated job early (ADR-0066), at the start of each product's job
+# and before the packaging.
 SELECT_HEAD_STEP = "Read the head of main before the builds"
+BUILD_HEAD_STEP = "Read the head of main before the build"
+PACKAGE_HEAD_STEP = "Read the head of main before the packaging"
 PUSH_HEAD_STEP = "Read the head of main before the push"
 HEAD_STEP_CODE = [
     "        env:",
@@ -218,7 +222,14 @@ HEAD_STEP_CODE = [
     '          echo "- This run: \\`$GITHUB_SHA\\`; head of main: \\`$head\\`" >> "$GITHUB_STEP_SUMMARY"',
 ]
 SELECT_HEAD_KEYS = ["        id: head", "        if: ${{ !inputs.promote }}"]
-PUSH_HEAD_KEYS = ["        id: head"]
+BUILD_HEAD_KEYS = ["        id: before_build"]
+IF_BUILDS = "        if: steps.before_build.outputs.current == 'true'"
+PACKAGE_HEAD_KEYS = ["        id: before_package", IF_BUILDS]
+IF_PACKAGES = "        if: steps.before_package.outputs.current == 'true'"
+PUSH_HEAD_KEYS = ["        id: head", IF_PACKAGES]
+# The first step that only a packaged image needs: it writes the signing keys.
+FIRST_PACKAGED = "Materialize protected bootc signing credentials"
+CLEANUP_STEP = "cleanup build output"
 # The second line of the push and of every step that needs its digest.
 IF_CURRENT = "        if: steps.head.outputs.current == 'true'"
 FIRST_CURRENT, LAST_CURRENT = "Push immutable version tag", "Re-verify key signature after attestation"
@@ -972,6 +983,24 @@ def latest_promotion_errors(
     ]
 
 
+def unguard(name: str, step: list[str], images_step: list[str], guard: str) -> list[str]:
+    """Require guard on the step, beside the condition that the step has in
+    secure-build, then take it off for the comparison with that step. A step
+    that always runs there always runs here."""
+    condition = re.compile(r"^        ['\"]?(?:if|continue-on-error)['\"]?\s*:")
+    own = [line for line in images_step if condition.match(line)]
+    if own == ["        if: always()"]:
+        wanted = own
+    elif own:
+        wanted = [f"{guard} && ({own[0].removeprefix('        if: ')})"]
+    else:
+        wanted = [guard]
+    if [line for line in step if condition.match(line)] != wanted:
+        return [f"step {name!r} must have only the condition {wanted[0].strip()!r}"]
+    step[:] = [restored for line in step for restored in (own if line == wanted[0] else [line])]
+    return []
+
+
 def check(forky_text: str, images_text: str) -> list[str]:
     errors: list[str] = []
     lines = forky_text.splitlines()
@@ -1107,12 +1136,13 @@ def check(forky_text: str, images_text: str) -> list[str]:
     for omitted in OMITTED_STEPS:
         if omitted not in dict(images_steps):
             errors.append(f"build-images.yml secure-build no longer has the omitted step {omitted!r}; update this test")
-    expected = [
+    expected = [BUILD_HEAD_STEP] + [
         added
         for name, _ in images_steps
         if name == LATEST_STEP or name not in OMITTED_STEPS
         for added in {
             LATEST_STEP: [MOVE_HEAD_STEP, FORKY_STEP, HELD_STEP],
+            FIRST_PACKAGED: [PACKAGE_HEAD_STEP, FIRST_PACKAGED],
             FIRST_CURRENT: [PUSH_HEAD_STEP, FIRST_CURRENT],
         }.get(name, [name])
     ] + [SUMMARY_STEP]
@@ -1135,6 +1165,16 @@ def check(forky_text: str, images_text: str) -> list[str]:
             errors.append(f"step {name!r} must have only the condition {IF_CURRENT.strip()!r}")
         step[:] = [line for line in step if line != IF_CURRENT]
     images_by_name = dict(images_steps)
+    # ADR-0066: an outdated job skips the build, the keys and the packaging too.
+    errors += head_step_errors(job, BUILD_HEAD_STEP, BUILD_HEAD_KEYS)
+    errors += head_step_errors(job, PACKAGE_HEAD_STEP, PACKAGE_HEAD_KEYS)
+    if actual == expected:
+        packaging, push = actual.index(PACKAGE_HEAD_STEP), actual.index(PUSH_HEAD_STEP)
+        early = [(IF_BUILDS, item) for item in forky_steps[1:packaging]]
+        early += [(IF_PACKAGES, item) for item in forky_steps[packaging + 1 : push]]
+        early += [(IF_BUILDS, item) for item in forky_steps if item[0] == CLEANUP_STEP]
+        for guard, (name, step) in early:
+            errors += unguard(name, step, images_by_name[name], guard)
     for name, step in forky_steps:
         if name in images_by_name:
             forky_uses = [line.strip() for line in step if line.strip().startswith("uses:")]
@@ -1347,6 +1387,31 @@ def self_test(forky_text: str, images_text: str) -> int:
             f"      - name: {PUSH_HEAD_STEP}\n", f"      - name: {PUSH_HEAD_STEP}\n        continue-on-error: true\n"
         ),
         "a check long before the push": lambda t: _swap_steps(t, PUSH_HEAD_STEP, "Build Image"),
+        # ADR-0066: an outdated job ends early.
+        "no check before the build": sub(f"      - name: {BUILD_HEAD_STEP}\n", "      - name: Something else\n"),
+        "no check before the packaging": sub(f"      - name: {PACKAGE_HEAD_STEP}\n", "      - name: Something else\n"),
+        "a check before the build that cannot fail": sub(
+            f"      - name: {BUILD_HEAD_STEP}\n", f"      - name: {BUILD_HEAD_STEP}\n        continue-on-error: true\n"
+        ),
+        "a check after the build": lambda t: _swap_steps(t, BUILD_HEAD_STEP, "Build Image"),
+        "a build that ignores the check": sub(f"      - name: Build Image\n{IF_BUILDS}\n", "      - name: Build Image\n"),
+        "a build despite a failed step": sub(
+            f"      - name: Build Image\n{IF_BUILDS}\n", f"      - name: Build Image\n{IF_BUILDS.replace('if: ', 'if: always() && ')}\n"
+        ),
+        "signing keys for an outdated commit": sub(f"      - name: {FIRST_PACKAGED}\n{IF_PACKAGES}\n", f"      - name: {FIRST_PACKAGED}\n"),
+        "a packaging that goes by the check before the build": sub(
+            f"      - name: Package image\n{IF_PACKAGES}\n", f"      - name: Package image\n{IF_BUILDS}\n"
+        ),
+        "a check that turns off a smoke test": sub(
+            f"      - name: Refuse images containing frostyard-nbc\n{IF_PACKAGES}\n",
+            "      - name: Refuse images containing frostyard-nbc\n        if: false\n",
+        ),
+        "Snow notes on every product": sub(f"{IF_BUILDS} && (matrix.profile == 'snow' || matrix.profile == 'snowfield')", IF_BUILDS),
+        "signing keys that a failed job keeps": sub(
+            "      - name: Remove protected bootc signing credentials\n        if: always()\n",
+            f"      - name: Remove protected bootc signing credentials\n{IF_PACKAGES}\n",
+        ),
+        "a push without the check before the packaging": sub(f"        id: head\n{IF_PACKAGES}\n", "        id: head\n"),
         "a push that ignores the check": sub(f"      - name: {FIRST_CURRENT}\n{IF_CURRENT}\n", f"      - name: {FIRST_CURRENT}\n"),
         "a signature that ignores the check": sub(
             f"      - name: Sign SBOM\n{IF_CURRENT}\n", "      - name: Sign SBOM\n        if: always()\n"

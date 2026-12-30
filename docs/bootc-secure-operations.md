@@ -126,9 +126,10 @@ and Sundog from main: all 4 on an automatic run, on a push that starts
 product, no `forky-publish.yml` run has passed the step that moves `:forky` for 3 days,
 `forky-freshness` in `nightly-compliance.yml` fails and names the product: open
 the latest runs to see at which step they stopped, or, when the message says
-`held by FORKY_HOLD`, see if the hold is still needed. The steps before the push
-and before the move read the head of main. When that is not the commit of the
-run, the push or the move is skipped. Do not run an old run again: dispatch a new
+`held by FORKY_HOLD`, see if the hold is still needed. Each job reads the
+head of main at its start, before the packaging, before the push and before the
+move. When that is not the commit of the run, the rest of the job or the move is
+skipped. Do not run an old run again: dispatch a new
 one. Do not cancel a publish job that has started: a cancel between push and
 signature can leave an unsigned tag. The workflow runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the

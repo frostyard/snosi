@@ -73,6 +73,8 @@ forky-sysext-names-test.sh	ci	validate.yml
 forky-publish-workflow-test.py	ci	validate.yml
 mkosi-build-retry-test.sh	ci	validate.yml
 mkosi-build-retry-wiring-test.py	ci	validate.yml
+recompress-new-sysexts-test.sh	ci	validate.yml
+sysext-build-inputs-test.py	ci	validate.yml
 system-image-socket-test.sh	ci	validate.yml
 var-audit-suite-map-test.sh	ci	validate.yml
 frostyard-apt-image-component-test.sh	ci	build-images.yml,validate.yml

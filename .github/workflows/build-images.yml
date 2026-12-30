@@ -598,6 +598,12 @@ jobs:
           path: snow-tag.txt
           retention-days: 1
 
+      - name: Show disk space (end)
+        # Before the cleanup, with every image still in the storage: this shows
+        # whether this job needs the disk cleanup above (ADR-0066).
+        if: always()
+        run: sudo df -h
+
       - name: cleanup build output
         run: |
           sudo -E mkosi clean
@@ -623,11 +629,6 @@ jobs:
     steps:
       - name: Show disk space (before)
         run: sudo df -h
-
-      - name: Free Disk Space (Ubuntu)
-        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
-        with:
-          tool-cache: true
 
       - name: Mount BTRFS for podman storage
         uses: ublue-os/container-storage-action@dc1f4c8f17b672069e921f001132f7cf98a423a6 # main 2026-02-11
@@ -773,6 +774,10 @@ jobs:
               fi
             done
           '
+
+      - name: Show disk space (end)
+        if: always()
+        run: sudo df -h
 
       - name: cleanup build output
         if: always()
