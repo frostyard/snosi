@@ -539,12 +539,50 @@ jobs:
           ./test/check-no-nbc-package.sh "$status_file"
           echo '- Package inventory: frostyard-nbc not installed.' >> "$GITHUB_STEP_SUMMARY"
 
+      # The dependency updater edits one version line per workflow.
+      - name: Download Syft (attempt 1)
+        if: steps.before_package.outputs.current == 'true'
+        id: syft-attempt-1
+        continue-on-error: true
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: &syft-inputs
+          syft-version: v1.58.0
+
+      - name: Wait before retrying Syft
+        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-1.outcome == 'failure')
+        run: sleep 10
+
+      - name: Download Syft (attempt 2)
+        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-1.outcome == 'failure')
+        id: syft-attempt-2
+        continue-on-error: true
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: *syft-inputs
+
+      - name: Wait before the final Syft attempt
+        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-2.outcome == 'failure')
+        run: sleep 10
+
+      - name: Download Syft (attempt 3)
+        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-2.outcome == 'failure')
+        id: syft-attempt-3
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: *syft-inputs
+
       - name: Setup Syft
         if: steps.before_package.outputs.current == 'true'
         id: setup-syft
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          syft-version: v1.58.0
+        env:
+          SYFT_CMD: >-
+            ${{ (steps.syft-attempt-1.outcome == 'success' && steps.syft-attempt-1.outputs.cmd) ||
+                (steps.syft-attempt-2.outcome == 'success' && steps.syft-attempt-2.outputs.cmd) ||
+                steps.syft-attempt-3.outputs.cmd }}
+        run: |
+          if [[ ! -x "$SYFT_CMD" ]]; then
+            echo "::error::Syft download did not return an executable command"
+            exit 1
+          fi
+          printf 'cmd=%s\n' "$SYFT_CMD" >> "$GITHUB_OUTPUT"
 
       - name: Generate SBOM
         if: steps.before_package.outputs.current == 'true'

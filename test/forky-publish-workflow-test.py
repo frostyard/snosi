@@ -987,7 +987,16 @@ def unguard(name: str, step: list[str], images_step: list[str], guard: str) -> l
     """Require guard on the step, beside the condition that the step has in
     secure-build, then take it off for the comparison with that step. A step
     that always runs there always runs here."""
-    condition = re.compile(r"^        ['\"]?(?:if|continue-on-error)['\"]?\s*:")
+    # Only the first two Syft downloads may fail without stopping the job.
+    soft_fail = re.compile(r"^        ['\"]?continue-on-error['\"]?\s*:")
+    wanted_soft_fail = (
+        ["        continue-on-error: true"]
+        if name in {"Download Syft (attempt 1)", "Download Syft (attempt 2)"} else []
+    )
+    if any([line for line in s if soft_fail.match(line)] != wanted_soft_fail for s in (step, images_step)):
+        return [f"step {name!r} has unexpected continue-on-error settings"]
+
+    condition = re.compile(r"^        ['\"]?if['\"]?\s*:")
     own = [line for line in images_step if condition.match(line)]
     if own == ["        if: always()"]:
         wanted = own
@@ -1610,6 +1619,14 @@ def self_test(forky_text: str, images_text: str) -> int:
         if not any(key in error and step in error for error in latest_promotion_errors(mutant_steps)):
             print(f"{PREFIX} FAIL self-test did not reject {step}: {key}", file=sys.stderr)
             failures += 1
+    # Both workflows must fail on the last Syft attempt, even if they agree.
+    soft_final_syft = sub("        id: syft-attempt-3\n", "        id: syft-attempt-3\n        continue-on-error: true\n")
+    if not any(
+        "'Download Syft (attempt 3)' has unexpected continue-on-error" in error
+        for error in check(soft_final_syft(forky_text), soft_final_syft(images_text))
+    ):
+        print(f"{PREFIX} FAIL self-test accepted a non-blocking final Syft download", file=sys.stderr)
+        failures += 1
     # A step added to secure-build that forky-publish lacks must fail too.
     images_mutated = images_text.replace(
         "      - name: Install ORAS\n",
@@ -1650,7 +1667,7 @@ def self_test(forky_text: str, images_text: str) -> int:
             print(f"{PREFIX} FAIL self-test mutation passed: cosign pin differs on an alternate pin", file=sys.stderr)
             failures += 1
     extra = (script_cases, head_cases, record_cases, promote_record_cases, freshness_cases, nightly_cases, gate_cases)
-    return len(cases) + sum(map(len, extra)) + 7 if failures == 0 else -failures
+    return len(cases) + sum(map(len, extra)) + 8 if failures == 0 else -failures
 
 
 def main() -> int:
