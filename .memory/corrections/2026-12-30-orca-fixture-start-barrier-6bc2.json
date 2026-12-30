@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Graphical installer speech fixture",
+  "correction": "When the fixture inspects Orca startup, keep fake Firn alive until fake Orca publishes its startup record. Polling after fake Firn exits cannot work once the launcher reaps Orca on exit.",
+  "evidence": "Review of 45b6f4b7 found intermittent missing Orca records. Both affected cases failed with a 0.3-second fake Orca startup delay before adding the handshake and passed with it.",
+  "promoted_to": ""
+}
