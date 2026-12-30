@@ -199,8 +199,10 @@ checks the boot-entry contract of
 [ADR-0052](../adr/0052-start-the-graphical-installer-by-default.md): graphical first and timed default,
 each tty1 frontend wanted only by its target,
 and a condition-free `firn-gui.service` that hands tty1 to the TUI on clean
-exit, no display, or exhausted retries. It also checks that the TUI shows
-recovery instructions on tty1 when its own retries are exhausted (#1510).
+exit, no display, or exhausted retries. It also checks that the tty1 and
+serial TUI units retry failed exits with a start limit, never relaunch on a
+clean exit, and send both clean exits and exhausted retries to a unit that
+prints reboot instructions on the same console.
 The guard checks `Environment=LP_NUM_THREADS=0` in the graphical unit's
 only `[Service]` section without reassignments, resets, unsets or
 environment files. It forbids unit-specific, dash-prefix and all-service

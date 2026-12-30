@@ -6,13 +6,13 @@
 # console= set the way serial-getty@ is.
 #
 # Like firn-kiosk.service, this unconditional kiosk uses Conflicts= to
-# replace its getty. Unlike tty1, OnFailure= starts serial-getty@%i for
-# login rather than displaying a diagnostic.
+# replace its getty and leaves reboot guidance when it stops.
 [Unit]
 Description=firn installer (TUI kiosk on /dev/%I)
 Conflicts=serial-getty@%i.service
 After=serial-getty@%i.service systemd-user-sessions.service
-OnFailure=serial-getty@%i.service
+OnFailure=firn-kiosk-stopped@%i.service
+OnSuccess=firn-kiosk-stopped@%i.service
 StartLimitIntervalSec=60
 StartLimitBurst=3
 
@@ -24,6 +24,7 @@ Type=simple
 ExecStartPre=-/usr/bin/dmesg --console-level 1
 ExecStart=/usr/bin/firn
 Restart=on-failure
+RestartMode=direct
 RestartSec=2
 TTYPath=/dev/%i
 TTYReset=yes

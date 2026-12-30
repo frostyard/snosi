@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Firn console kiosks",
+  "correction": "Do not classify Firn exit status 1 as a clean quit. A dismissed setup or install error also exits 1 and should retry. A status-0 exit can be a completed install, so it must not relaunch the wizard.",
+  "evidence": "Blocked review of 6760ae96; Firn 0.15.1 returns from HoldError or reportTUIResult on acknowledged errors, and reports a completed install and a wizard quit with status 0.",
+  "promoted_to": "shared/firn-installer/README.md"
+}

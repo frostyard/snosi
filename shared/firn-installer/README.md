@@ -98,12 +98,18 @@ All are enabled with static wants links, never `[Install]`:
 | `firn-console.target.wants/firn-kiosk.service` | TUI on tty1 | console entry, `default.target` |
 | `firn-graphical.target.wants/firn-gui.service` | firn-gui in cage on tty1 | both graphical entries |
 
-Both tty1 kiosks use `RestartMode=direct`: a retry must not start the
-next tty1 service. Otherwise each GUI crash starts the TUI and each GUI
-restart stops it, so the TUI can hit its own start limit exactly when it
-is needed. If the TUI itself exhausts its retries, tty1 displays recovery
-instructions instead of a bare login prompt. Neither handoff changes the
-serial installer on ttyS0.
+The graphical kiosk uses `RestartMode=direct`: each retry must not hand tty1
+to the TUI. Otherwise the TUI can hit its own start limit as the graphical
+kiosk repeatedly starts and stops it. That graphical handoff is independent
+of the serial installer on ttyS0.
+
+Both TUI units retry failed exits after two seconds, up to three starts in
+60 seconds. A failed setup or install can return to the wizard when dismissed;
+so can quitting in versions that exit nonzero. A clean exit is also how the
+TUI ends after a completed install, so it does not start another wizard.
+After a clean exit or exhausted retries, `firn-kiosk-stopped@.service`
+prints “Restart the computer to continue.” on the same console, after the
+kiosk releases it. On tty1 this happens after systemd clears the old screen.
 
 ## Boot menu: graphical or console
 

@@ -207,34 +207,40 @@ grep -Fqx 'ln -sf /usr/lib/systemd/system/firn-console.target /etc/systemd/syste
     exit 1
 }
 
-# Retriable failures must not start the next tty1 owner. With systemd's
-# default RestartMode, starting and stopping the TUI on each GUI crash can
-# exhaust the TUI's own start limit before the final handoff.
-for unit in firn-gui.service firn-kiosk.service; do
-    if ! grep -Fxq 'RestartMode=direct' < <(sed -n '/^\[Service\]$/,/^\[/p' "$units/$unit"); then
-        echo "$unit must defer OnFailure until its retries are exhausted" >&2
+# Keep intermediate failures within the kiosk. A clean exit can mean
+# Quit or completion, and an ordinary nonzero exit must retain its retry.
+for unit in firn-kiosk.service firn-kiosk-serial@.service; do
+    instance=tty1
+    [[ $unit != firn-kiosk-serial@.service ]] || instance='%i'
+    stopped="firn-kiosk-stopped@$instance.service"
+    for line in "OnSuccess=$stopped" "OnFailure=$stopped" \
+        StartLimitIntervalSec=60 StartLimitBurst=3 Restart=on-failure RestartMode=direct RestartSec=2; do
+        key=${line%%=*}
+        if [[ $(grep -E "^[[:space:]]*${key}[[:space:]]*=" "$units/$unit") != "$line" ]]; then
+            echo "$unit must set $line exactly once" >&2
+            exit 1
+        fi
+    done
+    if grep -Eq '^[[:space:]]*(SuccessExitStatus|RestartPreventExitStatus|RestartForceExitStatus)[[:space:]]*=' "$units/$unit"; then
+        echo "$unit must not override the default exit-status handling" >&2
         exit 1
     fi
 done
+if ! grep -Fxq 'RestartMode=direct' "$units/firn-gui.service"; then
+    echo 'firn-gui.service must defer handover until its retries are exhausted' >&2
+    exit 1
+fi
 
-# A terminal TUI failure must leave a visible diagnostic, not a login prompt.
-message_unit=firn-kiosk-unavailable.service
-if ! grep -Fxq "OnFailure=$message_unit" "$units/firn-kiosk.service" ||
-    grep -Fq 'OnFailure=getty@tty1.service' "$units/firn-kiosk.service" ||
-    ! grep -Fxq 'TTYPath=/dev/tty1' "$units/$message_unit" ||
-    ! grep -Fxq 'StandardOutput=tty' "$units/$message_unit" ||
-    ! grep -Fxq 'ExecStartPre=-/usr/bin/chvt 1' "$units/$message_unit" ||
-    ! grep -Fxq 'TTYVTDisallocate=no' "$units/$message_unit"; then
-    echo 'Firn ISO must leave a visible error on tty1 when the TUI fails' >&2
-    exit 1
-fi
-failure='The console installer failed to start or crashed.'
-recovery='Use the serial installer on ttyS0, or reboot to retry.'
-if ! grep -Fxq "ExecStart=/usr/bin/printf '%%s\n' '$failure' '$recovery'" \
-    < <(sed -n '/^\[Service\]$/,/^\[/p' "$units/$message_unit"); then
-    echo "$message_unit must print the failure and recovery instructions" >&2
-    exit 1
-fi
+# The kiosk has already released the terminal (and may have wiped tty1)
+# by the time this separate service writes the neutral instruction.
+message_unit="$units/firn-kiosk-stopped@.service"
+for line in 'TTYPath=/dev/%I' 'StandardOutput=tty' 'TTYVTDisallocate=no' \
+    "ExecStart=/usr/bin/printf '%%s\n' 'Restart the computer to continue.'"; do
+    grep -Fxq "$line" "$message_unit" || {
+        echo "Console restart instructions must use $line" >&2
+        exit 1
+    }
+done
 
 # firn-gui.service hands tty1 to the TUI on every exit path. It must carry no
 # Condition*: Conflicts= stops getty before Conditions are evaluated.
