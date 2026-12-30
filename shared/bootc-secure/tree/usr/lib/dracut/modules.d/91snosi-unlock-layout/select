@@ -1,0 +1,118 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+LC_ALL=C
+export PATH LC_ALL
+assets=${0%/*}
+var=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+state=/run/snosi-unlock-layout
+
+lookup() {
+    label=
+    while IFS='|' read -r id name; do
+        [ "$id" != "$1" ] || { label=$name; return 0; }
+    done <"$assets/layouts"
+    return 1
+}
+
+parse_hint() {
+    # Read at most one byte beyond the longest valid record. Never put
+    # direct ESP bytes in a shell variable (NULs could otherwise disappear).
+    [ -f "$1" ] || return 1
+    raw=$(od -An -tx1 -N4 -v <"$1") || return 1
+    bytes=$(printf '%s' "$raw" | tr -d ' \n')
+    while IFS='|' read -r id _name; do
+        expected=$(printf '%s\n' "$id" | od -An -tx1 -v | tr -d ' \n')
+        [ "$bytes" != "$expected" ] || { printf '%s\n' "$id"; return 0; }
+    done <"$assets/layouts"
+    return 1
+}
+
+esp_device() {
+    # EFI variable: 4 attribute bytes, 36 UTF-16LE UUID characters, NUL.
+    # Read sequentially: the initrd can have BusyBox od and efivarfs is
+    # not a seekable regular file. Read one byte beyond the valid record.
+    raw=$(od -An -tx1 -N79 -v) || return 1
+    bytes=$(printf '%s' "$raw" | tr -d ' \n')
+    bytes=${bytes#????????}
+    uuid=
+    for width in 8 4 4 4 12; do
+        [ -z "$uuid" ] || uuid=$uuid-
+        while [ "$width" -gt 0 ]; do
+            case "$bytes" in
+                3[0-9]00*|4[1-6]00*|6[1-6]00*) ;;
+                *) return 1 ;;
+            esac
+            suffix=${bytes#????}
+            hex=${bytes%"$suffix"}
+            uuid=$uuid$(printf '%b' "\\0$(printf '%o' "0x${hex%00}")")
+            bytes=$suffix
+            width=$((width - 1))
+        done
+        if [ "$width" -eq 0 ] && [ "${#uuid}" -ne 36 ]; then
+            case "$bytes" in 2d00*) bytes=${bytes#????} ;; *) return 1 ;; esac
+        fi
+    done
+    [ "$bytes" = 0000 ] || return 1
+    printf '/dev/disk/by-partuuid/%s\n' "$(printf '%s' "$uuid" | tr A-F a-f)"
+}
+
+read_hint() {
+    [ -f "$var" ] || return 1
+    dev=$(esp_device <"$var") || return 1
+    [ -b "$dev" ] || udevadm wait --timeout=8 "$dev" || return 1
+    [ -b "$dev" ] || return 1
+    # The systemd service also isolates this mount from the rest of boot.
+    m=$(mktemp -d /run/snosi-esp.XXXXXXXX) || return 1
+    trap 'umount -nl "$m" 2>/dev/null || :; rmdir "$m"' EXIT
+    mount -n -t vfat -o ro,nosuid,nodev,noexec "$dev" "$m" || return 1
+    parse_hint "$m/EFI/frostyard/unlock-layout"
+}
+
+describe() {
+    if lookup "$1"; then
+        printf 'Startup keyboard: %s\n' "$label"
+    else
+        lookup us
+        printf 'Startup keyboard: %s (fallback)\n' "$label"
+    fi
+}
+
+keyboard_config() {
+    if ! lookup "$1"; then
+        id=us
+    fi
+    printf 'XKBLAYOUT=%s\nXKBMODEL=pc105\nXKBVARIANT=\nXKBOPTIONS=\n' "$id"
+}
+
+case ${1:-} in
+    --describe) describe "$2"; exit ;;
+    --esp-device) esp_device; exit ;;
+    --keyboard-config) keyboard_config "$2"; exit ;;
+    --parse) parse_hint "$2"; exit ;;
+    --read-hint) read_hint; exit ;;
+    --label)
+        selected=$(cat "$state" 2>/dev/null) || selected=
+        message=$(describe "$selected")
+        if [ "$2" = splash ]; then
+            exec plymouth display-message --text="$message"
+        fi
+        printf '\n%s\n' "$message" >/dev/tty0
+        exit ;;
+esac
+
+# Only the human prompt services want/order this unit. No dependency is
+# installed on the cryptsetup job, the root device or the TPM.
+selected=$(timeout -k 1 10 "$0" --read-hint) || selected=
+if ! lookup "$selected" || ! loadkeys -u -C /dev/tty0 "$assets/$selected.kmap"; then
+    selected=
+    loadkeys -u -C /dev/tty0 "$assets/us.kmap" || :
+fi
+# Debian Plymouth's XKB path uses /etc/default/keyboard on both suites;
+# Plymouth's terminal renderer also needs the kernel map loaded above.
+# This is only the initrd's /etc, not the deployment's settings.
+mkdir -p /etc/default
+keyboard_config "$selected" >/etc/default/keyboard.snosi
+mv /etc/default/keyboard.snosi /etc/default/keyboard
+printf '%s\n' "$selected" >"$state"
