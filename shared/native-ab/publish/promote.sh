@@ -4,8 +4,8 @@
 # Phase 7 publication steps 8-15 (docs/native-ab-contracts.md §4/§7, plan
 # "Atomic Publication Procedure"): promotes already-verified candidate
 # objects (see verify-remote.sh) to their final immutable public names,
-# generates a fresh SHA256SUMS over the bytes actually served from those
-# final names (never trusting local disk), signs and verifies it, and
+# re-downloads those final objects and checks them against the verified
+# candidate digests, then signs and verifies the resulting SHA256SUMS. It
 # publishes the signed index pair in the mandatory signature-first /
 # manifest-last order with Cache-Control: no-store on both.
 #
@@ -225,11 +225,10 @@ for name in "${object_names[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
-# Step 9: generate SHA256SUMS over the EXACT bytes served from the final
-# names -- re-downloaded over HTTP, never trusted from local disk or from
-# the copy step above (a copy could silently truncate/corrupt on some
-# backend and this would still catch it, since it re-verifies what a client
-# would actually receive).
+# Step 9: generate SHA256SUMS over the exact bytes served at the final
+# names. Require the re-downloaded bytes to match the digests used to
+# verify the candidates; otherwise stop before signing or touching the
+# live index, even if the copy and HTTP GET both reported success.
 # ---------------------------------------------------------------------------
 
 final_url="$BASE_URL"
@@ -246,6 +245,11 @@ for name in "${object_names[@]}"; do
     }
     hash="$(sha256sum "$obj_tmp" | cut -d' ' -f1)"
     rm -f "$obj_tmp"
+    expected_hash="$(candidate_object_sha256 "$PREPARED_DIR" "$name")"
+    if [[ "$hash" != "$expected_hash" ]]; then
+        echo "Error: final object digest mismatch for $name; live index unchanged" >&2
+        exit 1
+    fi
     printf '%s  %s\n' "$hash" "$name" >>"$sums_new"
     echo "  $name  $hash"
 done

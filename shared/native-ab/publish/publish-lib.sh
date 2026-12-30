@@ -9,12 +9,11 @@
 # Only the literal rclone: prefix selects the remote backend.
 # prepare-iso-publication.sh records the path below DEST (isos/native/v1).
 #
-# Local-rehearsal Cache-Control intent: a plain `python3 -m http.server`
-# origin cannot be told to emit custom response headers, so local writes
-# additionally produce a "<name>.meta.json" sidecar recording the intended
-# header (e.g. {"Cache-Control": "public, max-age=31536000, immutable"}).
-# Real-remote uploads set the header directly via rclone's
-# --header-upload flag; no sidecar is written for the rclone path.
+# A plain local HTTP origin cannot emit custom response headers, so local
+# writes record Cache-Control and any custom metadata in "<name>.meta.json".
+# The rclone path writes no sidecar: final ISO transfers set Cache-Control
+# and the installer facts with --metadata-set; other writes that set cache
+# policy use --header-upload.
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
@@ -420,12 +419,10 @@ candidate_object_names() { # prepared-dir
     awk '{print $2}' "$sums"
 }
 
-# candidate_object_sha256 prepared-dir name -- expected sha256 for `name`
-# per the LOCAL (unsigned, pre-upload) SHA256SUMS. Used only to verify
-# uploaded bytes match what was produced locally (verify-remote.sh); never
-# used as the source of truth for the final signed index (promote.sh
-# regenerates that from re-downloaded bytes, per docs/native-ab-
-# contracts.md's "never trust local files" step).
+# candidate_object_sha256 prepared-dir name -- expected SHA-256 for `name`
+# in the prepared unsigned index. verify-remote.sh checks the candidate
+# against it; promote.sh checks the final public bytes against the same
+# digest before signing the index.
 candidate_object_sha256() { # prepared-dir name
     awk -v n="$2" '$2 == n {print $1}' "$1/SHA256SUMS"
 }

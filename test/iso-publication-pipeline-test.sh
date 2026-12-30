@@ -242,10 +242,25 @@ cp "$work/sig.bak" "$index_dir/SHA256SUMS.gpg"
 check 'second ISO candidate verifies' \
     timeout 120 "$publish/verify-remote.sh" "$work/two" "$base"
 
-# The shipped import keyring does not trust the fixture signer. A new
-# signature from that signer must not replace either member of the live pair.
 cp "$index_dir/SHA256SUMS" "$work/first-sums"
 cp "$index_dir/SHA256SUMS.gpg" "$work/first-sig"
+
+# Simulate a corrupt transfer after candidate verification: the final GET
+# succeeds and has the right size, but its bytes are not the verified ISO.
+candidate2="$index_dir/.candidate/$v2/$(basename "$iso2")"
+printf 'X' | dd of="$candidate2" bs=1 seek=0 count=1 conv=notrunc status=none
+reject 'promotion refuses to sign corrupt final bytes after candidate verification' \
+    timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/two" "$base" "$dest"
+check 'promotion reports the final digest mismatch' \
+    grep -q 'Error: final object digest mismatch' "$work/rejected.log"
+check 'digest mismatch leaves the live manifest unchanged' \
+    cmp "$work/first-sums" "$index_dir/SHA256SUMS"
+check 'digest mismatch leaves the live signature unchanged' \
+    cmp "$work/first-sig" "$index_dir/SHA256SUMS.gpg"
+"$publish/publish-candidate.sh" "$work/two" "$dest" >/dev/null
+
+# The shipped import keyring does not trust the fixture signer. A new
+# signature from that signer must not replace either member of the live pair.
 reject 'promotion rejects a new index signed by an untrusted key' \
     timeout 120 "$publish/promote.sh" --signing-key "$secret" --passphrase-file "$passphrase_file" \
     "$work/two" "$base" "$dest"
