@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+[Unit]
+Description=Record installed bootc deployments
+ConditionKernelCommandLine=composefs
+
+[Service]
+# Reaching the boot target waits for exec, not for the status read or write.
+Type=exec
+ExecStart=/usr/libexec/snosi-deployments
+RuntimeMaxSec=15s
