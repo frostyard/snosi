@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+status=0
+# Test the target too: sg and the nmtui aliases may be symlinks.
+for tool in /usr/bin/{sg,newgrp,lsmem,script,renice,nmtui,nmtui-connect,nmtui-edit,nmtui-hostname}; do
+    if [[ ! -f $tool || ! -x $tool ]]; then
+        echo "host-tools: missing executable $tool" >&2
+        status=1
+    fi
+done
+exit "$status"
