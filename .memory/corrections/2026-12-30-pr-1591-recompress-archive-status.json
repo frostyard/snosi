@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "scripts/recompress-new-sysexts.sh",
+  "correction": "cmp on two process substitutions does not see the exit status of zstd: a decompressor can print the whole image and then fail. Test a new archive with zstd -t before it replaces the original.",
+  "evidence": "Review of #1591 at 14f6d9f3. A zstd stand-in that appends junk after the frame replaced the original with exit 0; test/recompress-new-sysexts-test.sh failed before the fix.",
+  "promoted_to": "test/recompress-new-sysexts-test.sh"
+}

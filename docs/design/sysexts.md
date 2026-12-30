@@ -676,11 +676,16 @@ Target, so a host selects only the files of its own suite.
   skipped. This includes a run where only the final himmelblau check failed
   after the trixie publish. The forky sysexts then publish with the next main
   run that passes.
-- **Pull requests:** `build-forky` also runs on a pull request, after the
-  trixie build. It builds, collects and checks the names, so these exact
-  steps are tested before the first publish from main. Only its 2 upload
-  steps skip pull requests. `forky-mechanics.yml` also builds the forky
-  sysexts on a pull request; that duplicate cost is accepted.
+- **Pull requests:** `build-forky` does not run. `test-forky` builds, collects
+  and checks the names with the same steps, beside the trixie `build` job, so
+  a pull request tests what main publishes with
+  ([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)).
+  `forky-mechanics.yml` builds the forky sysexts only nightly and on dispatch.
+- **Triggers:** a push or a pull request starts `build.yml` only when it
+  changes a file that a sysext build reads. `test/sysext-build-inputs-test.py`
+  follows every path named by the root configuration and by the jobs, and
+  fails when the `paths` list misses one. A daily run at 03:15 UTC picks up
+  new upstream packages.
 - **Name check:** before any upload, `shared/suite/forky/check-sysext-names.sh`
   requires exactly 1 versioned `_14_` file in `output/sysexts` for each
   `Format=sysext` image of `mkosi --release forky --json summary`, and no
@@ -705,7 +710,7 @@ Target, so a host selects only the files of its own suite.
 ### Compressed output: every sysext publishes as `.raw.zst`
 
 Every tracked sysext `mkosi.conf` sets `CompressOutput=zstd` and
-`CompressLevel=19` in `[Output]`, so mkosi writes `<name>.raw.zst` instead of
+`CompressLevel=3` in `[Output]`, so mkosi writes `<name>.raw.zst` instead of
 a bare erofs `.raw`, and the versioned object that reaches R2 is
 `<name>_<version>_<os>_<arch>.raw.zst`. Electron-sized payloads shrink to
 roughly a third; the object store bill tracks cumulative never-pruned bytes,
@@ -723,9 +728,19 @@ Facts that shape the wiring, each pinned by
   sysext too and never in the root config: the root value would also change
   the gzip level of every bootc OCI layer, whose digests the secure-build
   contracts pin.
-- **Level 19** is zstd's highest non-`--ultra` level, the same choice Fedora
-  RPM makes for publish-once/download-many artifacts. It costs CI minutes on
-  the 4-vCPU `ubuntu-latest` runner (mkosi passes `-T0`), nothing at runtime.
+- **Level 19 only for what is new** ([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)).
+  Published sysexts have level 19, zstd's highest non-`--ultra` level, the same
+  choice Fedora RPM makes for publish-once/download-many artifacts. At that
+  level compression was 66 to 81 percent of a build, for files that repogen
+  then skipped. So mkosi uses level 3, and directly before the publish step
+  `scripts/recompress-new-sysexts.sh` recompresses each file whose identity is
+  not in the public `ext/<name>/SHA256SUMS`, with the flags that mkosi uses,
+  tests the new archive and compares the content. It reads that list without its
+  signature, which is safe because repogen makes the publish decision from the
+  signed one: a wrong answer costs only size or time. All lookups share a limit
+  of 2 minutes; after it, the remaining sysexts count as new
+  (`test/recompress-new-sysexts-test.sh`). A sysext from `just sysexts` stays at
+  level 3.
 - **Nothing downstream needed a change.** `sysext-postoutput.sh` already
   iterated `raw raw.gz raw.xz raw.zst ...` and keeps the suffix
   (`test/sysext-postoutput-test.sh` "discovers a compressed raw.zst output");

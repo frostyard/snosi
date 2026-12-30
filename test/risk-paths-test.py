@@ -313,6 +313,7 @@ required_coverage = {
     ".github/workflows/deploy-native-installer-redirect.yml": "publication",
     ".github/workflows/forky-publish.yml": "publication",
     "shared/native-ab/publish/promote.sh": "publication",
+    "scripts/recompress-new-sysexts.sh": "publication",
     "shared/outformat/image/buildah-package.sh": "publication",
     "workers/native-installer-redirect/package.json": "publication",
     "workers/native-installer-redirect/src/index.ts": "publication",
@@ -476,15 +477,19 @@ if len(uses_lines) != 1:
 if not re.fullmatch(r"    uses: frostyard/core/\.github/workflows/pr-triage\.yml@[0-9a-f]{40}( #.*)?", uses_lines[0]):
     fail("uses line must pin the core pr-triage workflow to a 40-character commit")
 
-for workflow_path in (BUILD_PATH, BUILD_IMAGES_PATH):
+# An edit of the list or its caller must start no build. build-images.yml ignores
+# both, on a push and on a pull request; build.yml names only its own inputs in
+# a paths list, so it must not name them (ADR-0066).
+for workflow_path, count in ((BUILD_PATH, 0), (BUILD_IMAGES_PATH, 2)):
     try:
         workflow = workflow_path.read_text()
     except OSError as error:
         fail(f"cannot load {workflow_path.relative_to(ROOT)}: {error}")
-    if workflow.count('- ".github/risk-paths.json"') != 2:
-        fail(f"{workflow_path.relative_to(ROOT)} must ignore the risk list twice")
-    if workflow.count('- ".github/workflows/risk-paths.yml"') != 2:
-        fail(f"{workflow_path.relative_to(ROOT)} must ignore the caller twice")
+    if (filters := re.findall(r"^    (paths(?:-ignore)?):$", workflow, re.MULTILINE)) != ["paths-ignore" if count else "paths"] * 2:
+        fail(f"{workflow_path.relative_to(ROOT)} has another path filter: {filters}")
+    for path in (".github/risk-paths.json", ".github/workflows/risk-paths.yml"):
+        if (found := workflow.count(f'- "{path}"')) != count:
+            fail(f"{workflow_path.relative_to(ROOT)} must name {path} {count} times in its path filters; found {found}")
 
 try:
     validate = VALIDATE_PATH.read_text()

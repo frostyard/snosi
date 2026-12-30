@@ -211,7 +211,7 @@ so the first boot after a switch does not wait for preset reconciliation.
 The Docker and Tailscale deltas carry iptables on forky only and share the
 dev/debdev postinst that resolves build-time `/etc/alternatives` links into
 `/usr`. `forky-mechanics.yml` builds forky
-Floe, Snow, Snowfield, Sundog and the sysexts with no publication; a failed build passes only when every apt error
+Floe, Snow, Snowfield, Sundog and (not on pull requests) the sysexts with no publication; a failed build passes only when every apt error
 matches a row of `shared/suite/forky/known-gaps.tsv` (id, log string,
 tracking URL), and a passing build fails while a row remains.
 
@@ -431,7 +431,12 @@ most 20 reportable problems and 1 weekly count, never a `crash` report, and
 `.github/workflows/build.yml` publishes sysexts; its `build-forky` job
 (`needs: build`, so never beside the trixie publish) publishes the forky
 `_14_` sysexts to the same `ext/<name>/` and its manifests to
-`manifests/forky/`. `build-images.yml` publishes
+`manifests/forky/`. On a pull request `test-forky` takes its place, beside
+`build`. A push or a pull request starts `build.yml` only for a path in its
+`paths` list, and it also runs daily: add each new file that a sysext build
+reads (`test/sysext-build-inputs-test.py`). Every sysext sets
+`CompressLevel=3`; `scripts/recompress-new-sysexts.sh` gives level 19 to the
+unpublished ones before the publish (ADR-0066). `build-images.yml` publishes
 signed OCI images by immutable digest before promoting `latest`.
 `forky-publish.yml` (main only) publishes signed forky test images of Floe,
 Snow, Snowfield and Sundog: all 4 on an automatic run (a push that starts

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Pin the mkosi retry wrapper to the two approved build jobs.
+"""Pin the mkosi retry wrapper to the approved build jobs.
 
 `build-forky` in build.yml and `mechanics-build` in build-images.yml run the
-observed failing invocations. `build` and `secure-build` must stay unwrapped.
+observed failing invocations, and `test-forky` in build.yml runs the build of
+`build-forky` on a pull request. `build` and `secure-build` must stay unwrapped.
 The test also checks the exact inner mkosi argv, and self-tests mutations that
 move or add the wrapper so the assertion cannot silently pass.
 """
@@ -25,6 +26,7 @@ MECHANICS_BUILD = """sudo TMPDIR="$TMPDIR" ./scripts/mkosi-build-retry.sh mkosi 
   --image-version "${{ steps.version.outputs.tag }}" \\
   build"""
 FORKY_BUILD = "sudo -E ./scripts/mkosi-build-retry.sh mkosi --release forky build"
+FORKY_JOBS = ("build-forky", "test-forky")
 
 
 class Failed(Exception):
@@ -92,14 +94,15 @@ def step_run(text: str, job: str, step: str) -> str:
 def check(build: str, images: str) -> None:
     secure = step_run(images, "secure-build", "Build Image")
     mechanics = step_run(images, "mechanics-build", "Build Image")
-    forky = step_run(build, "build-forky", "Build forky sysexts")
+    forky = {job: step_run(build, job, "Build forky sysexts") for job in FORKY_JOBS}
 
     if secure != SECURE_BUILD:
         fail(f"secure-build must stay byte-for-byte unwrapped; got {secure!r}")
     if mechanics != MECHANICS_BUILD:
         fail(f"mechanics-build must use the retry wrapper with its exact argv; got {mechanics!r}")
-    if forky != FORKY_BUILD:
-        fail(f"build-forky must use the retry wrapper with its exact argv; got {forky!r}")
+    for job, command in forky.items():
+        if command != FORKY_BUILD:
+            fail(f"{job} must use the retry wrapper with its exact argv; got {command!r}")
 
     for workflow, text, job in (
         ("build.yml", build, "build"),
@@ -108,8 +111,8 @@ def check(build: str, images: str) -> None:
         if WRAPPER in job_text(text, job):
             fail(f"{workflow} {job!r} must not use the retry wrapper")
 
-    if build.count(WRAPPER) != 1:
-        fail(f"build.yml must contain exactly one retry wrapper; found {build.count(WRAPPER)}")
+    if build.count(WRAPPER) != len(FORKY_JOBS):
+        fail(f"build.yml must contain one retry wrapper in each of {FORKY_JOBS}; found {build.count(WRAPPER)}")
     if images.count(WRAPPER) != 1:
         fail(f"build-images.yml must contain exactly one retry wrapper; found {images.count(WRAPPER)}")
 
@@ -140,6 +143,9 @@ def self_tests(build: str, images: str) -> int:
         ("build-forky loses the wrapper",
          lambda: check(mutate_job(build, "build-forky", FORKY_BUILD, "sudo -E mkosi --release forky build"), images),
          "build-forky must use the retry wrapper"),
+        ("test-forky loses the wrapper",
+         lambda: check(mutate_job(build, "test-forky", FORKY_BUILD, "sudo -E mkosi --release forky build"), images),
+         "test-forky must use the retry wrapper"),
         ("the trixie build gains the wrapper",
          lambda: check(mutate_job(build, "build", "sudo -E mkosi build", "sudo -E ./scripts/mkosi-build-retry.sh mkosi build"), images),
          "build.yml 'build' must not use the retry wrapper"),

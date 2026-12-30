@@ -345,6 +345,11 @@ run_success_case() {
         "$PACKAGER" "$root" "$published" org.opencontainers.image.version=fixture >/dev/null
     first=""
     [[ ! -f "$state/chunk-image" ]] || first=$(<"$state/chunk-image")
+    # The image archive is the stdout of the container: a log driver would write
+    # all of it to a log too.
+    if [[ ! -f "$state/chunk-args" ]] || ! grep -Fxq -- '--log-driver=none' "$state/chunk-args"; then
+        fail "chunkah lost --log-driver=none"
+    fi
     if [[ ! -f "$state/chunk-args" ]] || ! grep -Fxq -- '--prune' "$state/chunk-args"; then
         fail "chunkah lost --prune"
     fi

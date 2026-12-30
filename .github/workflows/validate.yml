@@ -306,6 +306,11 @@ jobs:
         # matrices, and Scorecard remains schedule-driven.
         run: ./test/workflow-path-filter-test.sh
 
+      - name: Validate the sysext build paths
+        # build.yml starts only for the paths in its list (ADR-0066). A missing
+        # input would start no build, and nothing else would show it.
+        run: python3 ./test/sysext-build-inputs-test.py
+
       - name: Validate test registry against workflow wiring
         # Fails closed when a registered test loses its workflow reference.
         run: ./test/test-registry-test.sh
@@ -396,6 +401,11 @@ jobs:
         # Fixture suite for the mkosi postoutput hook: versioned filenames,
         # compression extensions and manifest key/version propagation.
         run: ./test/sysext-postoutput-test.sh
+
+      - name: Validate the recompression of new sysexts
+        # The real curl and zstd against a file:// repository: published
+        # sysexts keep their bytes, new ones get level 19.
+        run: ./test/recompress-new-sysexts-test.sh
 
       - name: Validate publication output organizer
         # Fixture suite for manifestmv.sh and sysextmv.sh, which sort freshly
