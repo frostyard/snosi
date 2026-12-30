@@ -1,6 +1,6 @@
 # Homebrew bundles
 
-On Snow and Snowfield, open Apps → Bundles in ChairLift to preview the
+On Snow and Snowfield, open Apps → Bundles in Snow Manager to preview the
 packages in each bundle. Installing a bundle installs the whole set.
 
 In a terminal, see the bundles on your image:
@@ -24,5 +24,5 @@ are not uninstalled by the image update.
 ## For maintainers
 
 Use one description comment on the first line, then plain brew or cask
-entries with unqualified Homebrew names. ChairLift reads the description
+entries with unqualified Homebrew names. Snow Manager reads the description
 and previews the entries. Do not add taps, Ruby logic or setup commands.
