@@ -14,8 +14,7 @@ desktop, would make shell changes hard to predict and undo.
 
 Snow and Snowfield ship inert Bash, Zsh and Fish snippets and one loader per
 shell under `/usr/share/snow/shell`. A link in the user's corresponding
-`snow/shell/<shell>.d` config directory is the on switch. Only the named
-links that point to an exact shipped path are accepted. The interactive
+`snow/shell/<shell>.d` config directory is the on switch. The interactive
 loader sources the image path, never the link itself. It runs only for an
 unprivileged user, and never implicitly from a system startup file.
 

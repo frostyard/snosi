@@ -30,7 +30,6 @@ Use an absolute `XDG_CONFIG_HOME` if set; otherwise use `~/.config`.
 In its `snow/shell/<shell>.d/`, each link's **literal target** is
 `/usr/share/snow/shell/<shell>/<ID>.<shell>`. For example, a link named
 `30-zoxide.bash` points to `/usr/share/snow/shell/bash/30-zoxide.bash`.
-Only the listed names and literal targets are accepted, in this order:
 
 | ID | Job |
 |---|---|
