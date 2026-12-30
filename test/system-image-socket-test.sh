@@ -92,12 +92,12 @@ expect() { # description pass|reject package command(0|1) [text]
         fail "guard: $1: $result: $output"
     fi
 }
-expect 'updex 2.7.0 passes' pass 'installed 2.7.0' 1
+expect 'updex 2.8.0 passes' pass 'installed 2.8.0' 1
 expect 'a later updex passes' pass 'installed 2.10.0' 1
-expect 'updex 2.6.1 is rejected' reject 'installed 2.6.1' 1 'older than 2.7.0'
-expect 'a pre-release is rejected' reject 'installed 2.7.0~rc1' 1 'older than 2.7.0'
-expect 'no updex is rejected' reject '' 1 'requires installed frostyard-updex >= 2.7.0'
-expect 'a removed updex is rejected' reject 'config-files 2.7.0' 1 'requires installed'
+expect 'updex 2.7.0 is rejected even with the command' reject 'installed 2.7.0' 1 'older than 2.8.0'
+expect 'a pre-release is rejected' reject 'installed 2.8.0~rc1' 1 'older than 2.8.0'
+expect 'no updex is rejected' reject '' 1 'requires installed frostyard-updex >= 2.8.0'
+expect 'a removed updex is rejected' reject 'config-files 2.8.0' 1 'requires installed'
 expect 'an updex without the command is rejected' reject 'installed 3.0.0' 0 'no system-image-server command'
 
 for product in floe snow sundog; do

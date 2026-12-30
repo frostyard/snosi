@@ -167,7 +167,7 @@ Image builds have four phases, in order:
    entry is missing (see
    [sysexts](sysexts.md#automatic-sysext-updates-updex-update-timer)).
    `shared/outformat/image/finalize/system-image-server.chroot` fails the
-   build when `frostyard-updex` is older than 2.7.0 or has no
+   build when `frostyard-updex` is older than 2.8.0 or has no
    `system-image-server` command
    ([ADR-0054](../adr/0054-serve-system-image-updates-over-varlink.md)).
    `shared/outformat/image/finalize/snosi-health-timer.finalize` does the
@@ -379,7 +379,9 @@ A program without root can start the same stager through
 ([contract](../specs/system-image-varlink.md),
 [ADR-0054](../adr/0054-serve-system-image-updates-over-varlink.md)).
 `snosi-system-image.socket` starts `updex system-image-server` for each
-connection; it asks polkit, runs the stager and returns its steps and result.
+connection. `Upgrade` runs the stager and returns its steps and result.
+`RollBack` uses a separate polkit action and the same lock to select the
+wanted bootc image for the next boot without rebooting.
 
 `snosi-update-status` uses the recorded check as history and live bootc
 state for the next boot. `snosi-update-status --check` compares

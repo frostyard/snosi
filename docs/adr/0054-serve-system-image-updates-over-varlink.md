@@ -3,6 +3,10 @@
 - **Status:** Accepted
 - **Date:** 2026-12-28
 
+For the current methods and package floor, see the
+[Varlink contract](../specs/system-image-varlink.md). This decision records
+the initial `Upgrade` rollout.
+
 ## Context
 
 `bootc-update-stage` needs root. ChairLift runs as a normal user and starts it
