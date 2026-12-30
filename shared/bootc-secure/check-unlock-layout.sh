@@ -54,8 +54,7 @@ check_unlock_layout() (
         return 1
     fi
 
-    # A pipe, not a regular file: BusyBox od cannot seek past the EFI
-    # attribute header on this input, just as on efivarfs.
+    # Check decoding of a complete EFI record with the initrd's own tools.
     uuid=01234567-89AB-CDEF-0123-456789ABCDEF
     actual=$({
         printf '\007\000\000\000'

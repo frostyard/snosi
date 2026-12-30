@@ -2,6 +2,6 @@
   "date": "2026-12-30",
   "scope": "91snosi-unlock-layout ESP parser",
   "correction": "The initrd must parse LoaderDevicePartUUID without seeking. Read past the four attribute bytes sequentially; Forky dracut carries BusyBox od and efivarfs must not be treated as a seekable file.",
-  "evidence": "Ticket 994 cross-review of 7edc97c; check_unlock_layout runs the selector with a piped EFI variable in the built Trixie and Forky initramfs.",
+  "evidence": "Ticket 994 cross-review of 7edc97c: a Forky Floe UEFI guest with a valid de hint fell back to US with the initrd BusyBox od -j4 path; replacing only od with coreutils restored German selection and unlock.",
   "promoted_to": "AGENTS.md"
 }
