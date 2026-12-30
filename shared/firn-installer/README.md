@@ -69,6 +69,11 @@ that adds `--new-bundle-format=false` to `verify`) and
 `/usr/lib/snosi/cosign.pub` back the bootc entries' signature
 verification — firn's preflight requires both.
 
+On Snow and Snowfield, the installer preselects `kvm` for the account it
+creates; the person installing can clear it. Keep the ISO's pinned installer
+packages in step with `default_groups`: the terminal installer drops a
+preselected group if the package does not offer it as an option.
+
 ## Wi-Fi on the local console
 
 On compatible Firn packages, the graphical Welcome screen shows a
