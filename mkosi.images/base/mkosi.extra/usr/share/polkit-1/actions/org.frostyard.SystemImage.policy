@@ -18,8 +18,8 @@
     </defaults>
   </action>
 
-  <!-- No method asks for this action yet (ADR-0054). It is separate, so that
-       permission to update never allows a rollback. -->
+  <!-- RollBack uses its own action; permission to update
+       never authorizes a rollback. -->
   <action id="org.frostyard.SystemImage.roll-back">
     <description>Go back to the previous system image</description>
     <message>Authentication is required to go back to the previous system image</message>

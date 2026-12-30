@@ -372,10 +372,11 @@ of an update. It keeps ten frozen package lists under
 `/var/lib/snosi-package-history` ([ADR-0059](docs/adr/0059-keep-local-package-history-and-staged-notes.md),
 [reader contract](docs/integration-contracts.md#snow-whats-new-files)).
 Base also ships `org.frostyard.SystemImage`, the Varlink interface that lets a
-program without root start the stager
-([contract](docs/specs/system-image-varlink.md), ADR-0054):
-`snosi-system-image.socket` runs `updex system-image-server`, and polkit
-decides. Keep the stager's `[snosi-result=]` tokens in step with updex.
+program without root start the stager or select the previous image for the
+next boot ([contract](docs/specs/system-image-varlink.md), ADR-0054).
+`snosi-system-image.socket` runs `updex system-image-server`; polkit checks
+separate actions for `Upgrade` and `RollBack`. Keep the stager's
+`[snosi-result=]` tokens in step with updex.
 Base enables the packaged `updex-update.timer` on every image through
 `mkosi.images/base/mkosi.extra/usr/lib/systemd/system-preset/05-updex.preset`.
 It stages sysext revisions with updex, and a staged revision applies at the
@@ -488,7 +489,7 @@ substitute for live Firn install, update or rollback evidence. See
 - Version rule: the build date plus the next free daily counter `N`.
 - Internal dependencies:
   - the newest Frostyard APT version at build time, unpinned:
-    `frostyard-updex` (`mkosi.images/base/mkosi.conf`; at least 2.7.0, checked by
+    `frostyard-updex` (`mkosi.images/base/mkosi.conf`; at least 2.8.0, checked by
     `shared/outformat/image/finalize/system-image-server.chroot`), `frostyard-chairlift`
     and `frostyard-intuneme` (`shared/packages/{snow,sundog}/mkosi.conf`).
   - exact Frostyard APT pins: `frostyard-firn` and `frostyard-firn-gui` in

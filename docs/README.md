@@ -78,7 +78,7 @@ states intent; the categories below hold the record.
 - [adr/0053-stop-distributing-the-notesd-sysext.md](adr/0053-stop-distributing-the-notesd-sysext.md) — **Accepted:** finishes ADR-0044 by removing the notesd sysext from builds and the base catalog, without touching installed state
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available
-- [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** base ships the socket, units and polkit actions of `org.frostyard.SystemImage`; one method, `Upgrade`, runs the unchanged stager through `updex system-image-server`; image builds need `frostyard-updex` 2.7.0 or later
+- [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** introduces the base socket, units and separate polkit actions for `org.frostyard.SystemImage`; `Upgrade` runs the unchanged stager through `updex system-image-server`
 - [adr/0063-ship-nsl-in-snow-and-snowfield.md](adr/0063-ship-nsl-in-snow-and-snowfield.md) — **Accepted:** ship the nsl deb on both suites; users hand off existing Homebrew installs explicitly.
 - [adr/0056-use-igloo-on-forky-snow.md](adr/0056-use-igloo-on-forky-snow.md) — **Proposed:** select native Igloo on Forky Snow and Snowfield; keep the Ptyxis desktop ID and command usable across update and rollback
 - [adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md](adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md) — **Accepted:** let the active local user on Snow and Snowfield open vhost-vsock without joining `kvm`
@@ -99,7 +99,7 @@ states intent; the categories below hold the record.
 ### Specs
 
 - [specs/bootc-secure-lab-handoff.md](specs/bootc-secure-lab-handoff.md) — planned manual Snow bootc Firn install → signed update → rollback manifest and lab evidence contract; fixture coverage is not live proof
-- [specs/system-image-varlink.md](specs/system-image-varlink.md) — the Varlink interface `org.frostyard.SystemImage`: socket, polkit actions, `Upgrade`, its replies and errors
+- [specs/system-image-varlink.md](specs/system-image-varlink.md) — the Varlink interface `org.frostyard.SystemImage`: socket, polkit actions, `Upgrade` and `RollBack`, their replies and errors
 
 - [specs/shell-setup.md](specs/shell-setup.md) — opt-in shell loaders, ordered links and shortcut ownership
 
