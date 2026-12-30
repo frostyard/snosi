@@ -12,7 +12,9 @@
 # This reads ext/<name>/SHA256SUMS without its signature. The answer selects
 # only the compression: repogen reads the signed list itself and decides what
 # to publish. A wrong answer costs a larger download or some CI time, never a
-# wrong sysext. When the list cannot be read, the sysext counts as new.
+# wrong sysext. When the list cannot be read, the sysext counts as new. All
+# lookups together get SNOSI_LOOKUP_SECONDS (default 120), so a repository that
+# does not answer cannot use up the time limit of the publishing job.
 set -euo pipefail
 shopt -s nullglob
 
@@ -28,12 +30,19 @@ if (( ${#files[@]} == 0 )); then
   exit 1
 fi
 
+lookup_seconds=${SNOSI_LOOKUP_SECONDS:-120}
 tmp=""
 trap 'rm -f -- "$tmp"' EXIT
 
 is_published() { # identity: <name>_<version>_<os version>_<arch>
-  local sums published
-  sums=$(curl -fsS --retry 3 --max-time 30 "$base_url/ext/${1%%_*}/SHA256SUMS") || return 1
+  local sums published start=$SECONDS status=0
+  (( lookup_seconds > 0 )) || return 1
+  sums=$(timeout "$lookup_seconds" curl -fsS --retry 3 --max-time 10 "$base_url/ext/${1%%_*}/SHA256SUMS") || status=$?
+  lookup_seconds=$((lookup_seconds - (SECONDS - start)))
+  if (( lookup_seconds <= 0 )); then
+    echo "::warning::$base_url is too slow: no lookup after $1, the other sysexts count as new" >&2
+  fi
+  (( status == 0 )) || return 1
   # repogen ignores the compression suffix too.
   published=$(sed -E 's/^[0-9a-f]+ [ *]//; s/\.raw(\.[a-z0-9]+)?$//' <<<"$sums")
   grep -Fxq -- "$1" <<<"$published"
@@ -49,7 +58,9 @@ for file in "${files[@]}"; do
   tmp="$file.tmp"
   # The flags of mkosi's own compressor, with another level.
   zstd -q -d --stdout "$file" | zstd -q -19 -T0 --stdout - >"$tmp"
-  # What ships must hold the bytes that mkosi built.
+  # What ships must be a sound archive of the bytes that mkosi built. cmp does
+  # not see the exit status of zstd, which can fail after the last byte.
+  zstd -q -t "$tmp"
   cmp <(zstd -q -d --stdout "$file") <(zstd -q -d --stdout "$tmp")
   mv -- "$tmp" "$file"
   new=$((new + 1))

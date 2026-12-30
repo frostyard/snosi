@@ -26,7 +26,7 @@ fails() { ! "$@" >/dev/null 2>&1; }
 dir="$work/sysexts" repo="$work/repo"
 mkdir -p "$dir"
 # Text that level 19 packs tighter than level 3.
-seq 1 200000 | awk '{ print $1 * 7919 % 100003, "sysext payload line", $1 % 977 }' >"$work/payload"
+seq 1 40000 | awk '{ print $1 * 7919 % 100003, "sysext payload line", $1 % 977 }' >"$work/payload"
 
 add() { # file name
     zstd -q -3 --stdout "$work/payload" >"$dir/$1"
@@ -79,6 +79,40 @@ mkdir "$work/broken"
 printf 'not zstd\n' >"$work/broken/pods_0.1.0_13_x86-64.raw.zst"
 ok 'a broken sysext fails' fails "$script" "$work/broken" "file://$repo"
 ok 'a broken sysext leaves no temporary file' absent "$work/broken/pods_0.1.0_13_x86-64.raw.zst.tmp"
+
+# Stand-ins for a tool, first on PATH.
+stub() { # tool, then the script on stdin
+    mkdir -p "$work/bin-$1"
+    cat >"$work/bin-$1/$1"
+    chmod +x "$work/bin-$1/$1"
+}
+unchanged() { diff -r "$1" "$work/before" >/dev/null; }
+
+# A compressor that writes the whole image and then junk: the decompressor
+# prints every byte before it reports the error, so the content alone looks fine.
+stub zstd <<EOF
+#!/bin/bash
+"$(command -v zstd)" "\$@" || exit
+[[ " \$* " != *" -19 "* ]] || printf 'junk after the frame'
+EOF
+cp -a "$work/before" "$work/junk"
+ok 'a damaged archive with the whole image fails' \
+    fails env PATH="$work/bin-zstd:$PATH" "$script" "$work/junk" "file://$repo"
+ok 'a damaged archive replaces no sysext and leaves no temporary file' unchanged "$work/junk"
+
+# A repository that never answers. All lookups share 1 time limit, so 5 sysexts
+# must not wait 5 times.
+stub curl <<EOF
+#!/bin/bash
+echo call >>"$work/curl-calls"
+sleep 6
+echo answer >>"$work/curl-calls"
+EOF
+cp -a "$work/before" "$work/silent"
+out=$(PATH="$work/bin-curl:$PATH" SNOSI_LOOKUP_SECONDS=1 "$script" "$work/silent" https://repository.invalid 2>"$work/err") || out="exit $?"
+ok 'the limit cuts off the first lookup and no other starts' test "$(cat "$work/curl-calls")" = call
+ok 'every sysext then counts as new' grep -Fqx 'Recompressed 5 of 5 sysexts; the others are published already.' <<<"$out"
+ok 'the log says why' grep -Fq '::warning::' "$work/err"
 
 printf '# Results: %d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

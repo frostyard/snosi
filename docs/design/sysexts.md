@@ -734,11 +734,13 @@ Facts that shape the wiring, each pinned by
   level compression was 66 to 81 percent of a build, for files that repogen
   then skipped. So mkosi uses level 3, and directly before the publish step
   `scripts/recompress-new-sysexts.sh` recompresses each file whose identity is
-  not in the public `ext/<name>/SHA256SUMS`, with the flags that mkosi uses, and
-  compares the content. It reads that list without its signature, which is
-  safe because repogen makes the publish decision from the signed one: a wrong
-  answer costs only size or time (`test/recompress-new-sysexts-test.sh`). A
-  sysext from `just sysexts` stays at level 3.
+  not in the public `ext/<name>/SHA256SUMS`, with the flags that mkosi uses,
+  tests the new archive and compares the content. It reads that list without its
+  signature, which is safe because repogen makes the publish decision from the
+  signed one: a wrong answer costs only size or time. All lookups share a limit
+  of 2 minutes; after it, the remaining sysexts count as new
+  (`test/recompress-new-sysexts-test.sh`). A sysext from `just sysexts` stays at
+  level 3.
 - **Nothing downstream needed a change.** `sysext-postoutput.sh` already
   iterated `raw raw.gz raw.xz raw.zst ...` and keeps the suffix
   (`test/sysext-postoutput-test.sh` "discovers a compressed raw.zst output");

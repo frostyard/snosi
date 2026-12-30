@@ -57,7 +57,8 @@ job skips the rest and ends normally.
 - A new upstream version reaches users with the next daily run or input change,
   not with the next merge of any kind.
 - A sysext whose `SHA256SUMS` cannot be read gets level 19. If that happens to
-  all of them, the run takes as long as before.
+  all of them, the run takes as long as before. The lookups share a limit of 2
+  minutes, so a repository that does not answer cannot use up the job.
 - A sysext built with `just sysexts` is larger than the published one.
 - The early checks change nothing about what is published: main never goes back
   to an older commit, so the check before the push would have stopped the same
