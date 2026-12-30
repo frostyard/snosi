@@ -108,7 +108,7 @@ command exit is not a stage proof. The stager's strict update policy in `/usr`
 repositories, then allows already-verified local `containers-storage:` for
 bootc consumption.
 
-The sole shipped stager writes two key/value files under `/run/snosi/`:
+The sole shipped stager writes key/value files under `/run/snosi/`:
 
 ```text
 update-check: outcome=current|staged|held-rollback|rollback-queued|failed
