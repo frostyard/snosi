@@ -4,6 +4,12 @@ import { test } from 'node:test';
 
 const catalog = new URL('../shared/snow/tree/usr/share/snow/bundles/', import.meta.url);
 
+test('Snow bundles README uses the on-screen app name', () => {
+  const readme = readFileSync(new URL('README.txt', catalog), 'utf8');
+  assert.match(readme, /\bSnow Manager\b/);
+  assert.doesNotMatch(readme, /\bChairLift\b/i);
+});
+
 test('Snow bundles use the plain Brewfile format ChairLift can read', () => {
   const files = readdirSync(catalog, { withFileTypes: true })
     .filter(file => file.name.endsWith('.Brewfile'));
