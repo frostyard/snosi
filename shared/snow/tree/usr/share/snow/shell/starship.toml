@@ -1,0 +1,12 @@
+# Only used when the user has no Starship config. Use the terminal palette,
+# not colors tied to GNOME or a hard-coded background; no icon glyphs.
+format = "$directory$git_branch$character"
+[directory]
+style = "bold cyan"
+[git_branch]
+symbol = ""
+style = "purple"
+[character]
+success_symbol = "[>](bold green)"
+error_symbol = "[>](bold red)"
+vimcmd_symbol = "[<](bold green)"

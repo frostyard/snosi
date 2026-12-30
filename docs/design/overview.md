@@ -175,6 +175,14 @@ activate the instance that already owns `org.frostyard.Igloo` on the
 session bus instead of starting the other build. This is coexistence on
 disk, not supported concurrent use of two independent Igloo instances.
 
+### Optional command-line setup
+
+The Snow image tree carries the inert Bash, Zsh and Fish loader and snippets
+defined in the [shell setup contract](../specs/shell-setup.md) and
+[ADR-0064](../adr/0064-opt-in-to-shell-setup-with-links.md). Snow and Snowfield
+share them; their normal startup files don't source them. No ordinary login,
+script, image update or app install turns them on.
+
 ## Linux machines with nsl
 
 Snow and Snowfield include `/usr/bin/nsl` on Trixie and Forky
