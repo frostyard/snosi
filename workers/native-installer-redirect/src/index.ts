@@ -1,5 +1,6 @@
 const STABLE_PATH = "/isos/native/v1/snosi-installer-latest-x86-64.iso";
 const HEALTH_PATH = "/isos/native/v1/healthz";
+const INFO_PATH = "/isos/native/v1/installer-info.json";
 const INDEX_KEY = "isos/native/v1/SHA256SUMS";
 const ISO_KEY_PREFIX = "isos/native/v1/";
 const PUBLIC_BASE = "https://repository.frostyard.org/isos/native/v1/";
@@ -11,7 +12,9 @@ const NO_STORE_HEADERS = {
 };
 
 const INDEX_LINE = /^([0-9a-f]{64})  (\S+)$/;
-const INSTALLER_NAME = /^snosi-installer_[0-9]{14}_x86-64\.iso$/;
+const INSTALLER_NAME = /^snosi-installer_([0-9]{14})_x86-64\.iso$/;
+const FIRN_VERSION = /^[0-9][0-9A-Za-z.+:~-]*$/;
+const SNOSI_COMMIT = /^[0-9a-f]{40}$/;
 
 class ResolutionError extends Error {
   constructor(readonly code: string) {
@@ -64,21 +67,50 @@ function jsonResponse(request: Request, body: unknown, status: number, headers: 
 // (`env.REPOSITORY`) required to serve the stable redirect, so both the
 // redirect handler and the /healthz probe below share this exact check —
 // health must fail whenever the redirect itself would fail.
-async function resolveInstallerName(env: Env): Promise<string> {
+async function resolveInstaller(env: Env): Promise<{ name: string; object: R2Object }> {
   const indexObject = await env.REPOSITORY.get(INDEX_KEY);
   if (!indexObject) throw new ResolutionError("index_missing");
   if (indexObject.size > MAX_INDEX_BYTES) throw new ResolutionError("index_oversized");
 
   const name = installerNameFromIndex(await indexObject.text());
-  if (!(await env.REPOSITORY.head(`${ISO_KEY_PREFIX}${name}`))) {
-    throw new ResolutionError("installer_object_missing");
+  const object = await env.REPOSITORY.head(`${ISO_KEY_PREFIX}${name}`);
+  if (!object) throw new ResolutionError("installer_object_missing");
+  return { name, object };
+}
+
+function installerInfo(name: string, object: R2Object) {
+  const iso_version = object.customMetadata?.["iso-version"];
+  const firn_version = object.customMetadata?.["firn-version"];
+  const snosi_commit = object.customMetadata?.["snosi-commit"];
+  if (!iso_version || !firn_version || !snosi_commit) {
+    throw new ResolutionError("installer_metadata_missing");
   }
-  return name;
+  if (iso_version !== INSTALLER_NAME.exec(name)?.[1] ||
+      !FIRN_VERSION.test(firn_version) || !SNOSI_COMMIT.test(snosi_commit)) {
+    throw new ResolutionError("installer_metadata_invalid");
+  }
+  return { iso_version, firn_version, snosi_commit };
 }
 
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === INFO_PATH) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return jsonResponse(request, { reason: "method_not_allowed" }, 405, { Allow: "GET, HEAD" });
+      }
+
+      try {
+        const { name, object } = await resolveInstaller(env);
+        return jsonResponse(request, installerInfo(name, object), 200);
+      } catch (error) {
+        const code = error instanceof ResolutionError ? error.code : "r2_failure";
+        return jsonResponse(request, { status: "unavailable", reason: code }, 503, {
+          "Retry-After": "60",
+        });
+      }
+    }
 
     if (url.pathname === HEALTH_PATH) {
       if (request.method !== "GET" && request.method !== "HEAD") {
@@ -86,7 +118,7 @@ export default {
       }
 
       try {
-        await resolveInstallerName(env);
+        await resolveInstaller(env);
         return jsonResponse(request, { status: "ok" }, 200);
       } catch (error) {
         const code = error instanceof ResolutionError ? error.code : "r2_failure";
@@ -106,7 +138,7 @@ export default {
     }
 
     try {
-      const name = await resolveInstallerName(env);
+      const { name } = await resolveInstaller(env);
 
       return new Response(null, {
         status: 302,
