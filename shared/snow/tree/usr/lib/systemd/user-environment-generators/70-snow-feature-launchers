@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Run after Flatpak's generator; keep the existing XDG search paths in order.
+data_dir=/run/snow-feature-launchers
+dirs=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+case ":$dirs:" in
+    *":$data_dir:"*) ;;
+    *) printf 'XDG_DATA_DIRS=%s:%s\n' "$dirs" "$data_dir" ;;
+esac
