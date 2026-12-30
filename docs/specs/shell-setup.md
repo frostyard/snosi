@@ -1,8 +1,6 @@
 # Optional shell setup
 
-Snow and Snowfield install these files without activating them. Snow
-Manager supports the same contract, but the image does not need the app
-for someone to use or undo the setup.
+Snow and Snowfield install these files without activating them.
 
 ## Loader and links
 
