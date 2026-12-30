@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "shared/snow/tree/usr/share/snow/bundles/README.txt and docs/integration-contracts.md",
+  "correction": "A ChairLift Bundles card previews package names rather than listing the whole Brewfile. Point readers to the Brewfile for the full list before installing a bundle.",
+  "evidence": "ChairLift 0314a24bf511013ad3936afed06f32082607ab25 internal/views/brew_bundles.go:238-239,268-272 caps the package chips at eight and adds a remaining-count chip.",
+  "promoted_to": "docs/integration-contracts.md"
+}
