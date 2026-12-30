@@ -13,8 +13,8 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.14.1` and
-`Packages=frostyard-firn-gui=0.14.1` from [Frostyard APT's trixie main
+`mkosi.conf` installs `Packages=frostyard-firn=0.15.0` and
+`Packages=frostyard-firn-gui=0.15.0` from [Frostyard APT's trixie main
 component](https://repository.frostyard.org/debian/dists/trixie/main/binary-amd64/Packages.gz).
 CI needs no sibling Firn checkout. The two pins select the same release;
 its graphical frontend uses GTK 4 and provides `--kiosk`. The postinst
@@ -54,8 +54,8 @@ a fresh bus, audio stack and Orca for every compositor.
 On the local terminal, Firn can use `ckbcomp` and `loadkeys` to load the
 account layout, then restore English (US). Serial and SSH clients map their
 own keys. Disk unlock and MokManager remain English (US); this does not
-change the installed image's startup files. Both Firn packages must be at a
-release that supports keyboard switching before the ISO ships this feature.
+change the installed image's startup files. Both pins select Firn 0.15.0, the
+first release with keyboard switching support.
 
 ## The product catalog is snosi's
 
