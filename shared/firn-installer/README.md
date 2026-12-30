@@ -13,8 +13,8 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.15.1` and
-`Packages=frostyard-firn-gui=0.15.1` from [Frostyard APT's trixie main
+`mkosi.conf` installs `Packages=frostyard-firn=0.15.2` and
+`Packages=frostyard-firn-gui=0.15.2` from [Frostyard APT's trixie main
 component](https://repository.frostyard.org/debian/dists/trixie/main/binary-amd64/Packages.gz).
 CI needs no sibling Firn checkout. The two pins select the same release;
 its graphical frontend uses GTK 4 and provides `--kiosk`. The postinst
