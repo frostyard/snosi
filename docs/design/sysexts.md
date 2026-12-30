@@ -547,38 +547,78 @@ tracks frostyard/pilothouse. The images already published under
 A host that has the feature enabled keeps it until an administrator removes
 it. Once the host boots a base image without the pilothouse transfer, updex no
 longer knows the feature: `updex-update.timer` does not update it, and
-`updex features disable pilothouse` fails with
-`feature 'pilothouse' not found`. The link
-`/var/lib/extensions/pilothouse.raw` and the staged image in
-`/var/lib/extensions.d/` stay, so systemd-sysext merges the last image at
-every trixie boot, and its `Upholds=` keeps `pilothoused.service` and
-`pilothouse.service` running. After a suite switch to forky, systemd-sysext
-refuses that trixie image, and updex cannot relink it.
+updex cannot disable it by name. The link `/var/lib/extensions/pilothouse.raw`
+and the staged images in `/var/lib/extensions.d/` stay, so systemd-sysext
+merges the last image at every trixie boot, and its `Upholds=` keeps
+`pilothoused.service` and `pilothouse.service` running. After a suite switch
+to forky, systemd-sysext refuses that trixie image, and updex cannot relink it.
 
-To remove it:
+Removing the extension removes its link and staged images, not application
+state. The published v0.10.2 units declare `/var/lib/pilothouse` for the
+[broker](https://github.com/frostyard/pilothouse/blob/v0.10.2/packaging/deb/pilothoused.service)
+and `/var/lib/pilothouse/web` for the
+[web service](https://github.com/frostyard/pilothouse/blob/v0.10.2/packaging/pilothouse.service).
+Keep `/var/lib/pilothouse` and everything under it unless you choose to
+purge that data separately. Deleting it cannot be undone; back it up first
+if you might need it again.
 
-- Before the update, while base still ships the transfer:
-  `sudo updex features disable pilothouse --now --force`, then reboot. The
-  unmerge reloads PID 1 but stops no running unit, so also run
-  `sudo systemctl stop pilothouse.service pilothoused.service` before the
-  reboot when the same boot must not keep them.
-- After the update: `sudo rm -f /var/lib/extensions/pilothouse.raw
-  /var/lib/extensions.d/pilothouse.raw /var/lib/extensions.d/pilothouse_*`,
-  then reboot.
+This procedure removes the sysext, not a separately installed package.
 
-Neither path deletes the `pilothouse` system user/group that the deb's
-sysusers fragment created, the copied PAM service file
+1. **Stop the services before removing the extension.** If the extension is
+   still merged or either unit is running, temporarily mask both units so
+   `Upholds=` cannot start them again. Stop the web service first, then
+   stop the broker. Do not proceed if any command fails or either service
+   is still running.
+
+   Not tried in a VM:
+
+   ```sh
+   sudo systemctl mask --runtime pilothouse.service pilothoused.service &&
+     sudo systemctl stop pilothouse.service &&
+     sudo systemctl stop pilothoused.service
+   ```
+
+2. **Remove only the extension.** If the running base still defines the
+   feature, run `sudo updex features disable pilothouse --now --force`
+   (not tried in a VM), then reboot. The unmerge on its own does not stop
+   running services.
+
+   If [updex refuses the live refresh](https://github.com/frostyard/updex/blob/v2.4.1/updex/features.go#L626-L646)
+   because another staged extension needs a newer base, the refusal makes
+   no changes. Run `sudo updex features disable pilothouse` without `--now`
+   (not tried in a VM), then reboot into a base new enough for that staged
+   extension before retrying live removal. Plain disable leaves the link and
+   images in place, and the runtime masks expire on reboot. Repeat the stop
+   step if Pilothouse is merged again. If the new base no longer defines it,
+   use the manual path below instead.
+
+   **If the running base no longer defines the feature**, use the discovery
+   command below to identify the link, staged images, and any
+   `/var/lib/extensions.d/pilothouse.raw` alias. Move only those entries
+   out of the two extension directories to a backup location (keep the two
+   directories' entries separate), then reboot to drop the live merge.
+
+Neither path deletes the `pilothouse` system user/group, the copied PAM file
 `/etc/pam.d/pilothouse`, or the updex drop-in
-`/etc/sysupdate.pilothouse.d/pilothouse.feature.d/00-updex.conf`. All three
-are inert once no unit of the sysext is merged: the drop-in names no feature
-that exists, and nothing else authenticates through the `pilothouse` PAM
-service.
+`/etc/sysupdate.pilothouse.d/pilothouse.feature.d/00-updex.conf`.
 
-To verify on a host: `updex features list` no longer names pilothouse,
-`systemd-sysext status` lists no pilothouse extension,
-`ls /var/lib/extensions* | grep pilothouse` is empty after the removal, and
-`systemctl status pilothouse.service pilothoused.service` reports no such unit
-after the reboot.
+**Check for leftover extension files** before manual removal and again after
+removal. Run discovery with administrator rights so a restricted directory
+isn't mistaken for an empty one. Not tried in a VM:
+
+```sh
+sudo find /var/lib/extensions /var/lib/extensions.d -maxdepth 1 \
+  \( -name 'pilothouse.raw' -o -name 'pilothouse_*.raw' \
+     -o -name 'pilothouse_*.raw.zst' -o -name 'pilothouse_*.raw.xz' \
+     -o -name 'pilothouse_*.raw.gz' \) -print
+```
+
+After removal there should be no matches; check any errors rather than
+assuming empty output means success. After reboot, `systemd-sysext status`
+(not tried in a VM) should not list Pilothouse, and
+`systemctl status pilothouse.service pilothoused.service` (not tried in a VM)
+should report that the units aren't found. `updex features list` (not tried in
+a VM) should show the feature as disabled if still defined, or omit it if not.
 
 ### readd (retired)
 The readd sysext (frostyard-readd, the frostread feed reader daemon and its
