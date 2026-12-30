@@ -3,12 +3,11 @@
 #
 # Build guard for snosi-system-image@.service (ADR-0054), which runs
 # `updex system-image-server`. frostyard-updex is the newest APT version at
-# build time, so an old mirror or cache could give one without that command,
-# and a later updex could drop it: the socket would then accept connections
-# and answer nothing. mkosi runs this inside every OCI image.
+# build time. Require the first version with RollBack, and check that newer
+# releases still have the command. mkosi runs this inside every OCI image.
 set -euo pipefail
 
-readonly UPDEX_FLOOR=2.7.0
+readonly UPDEX_FLOOR=2.8.0
 
 fail() {
     printf 'system-image-server: %s\n' "$*" >&2

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Serves one connection to snosi-system-image.socket (ADR-0054). updex asks
-# polkit and then runs /usr/libexec/bootc-update-stage.
+# polkit before running /usr/libexec/bootc-update-stage for Upgrade or
+# changing the next boot image with bootc for RollBack.
 #
 # There is no RuntimeMaxSec=: a download may take hours. There are no sandbox
 # options: podman and bootc run in this service, and no option has been tested
