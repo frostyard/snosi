@@ -96,6 +96,12 @@ class SessionTest(unittest.TestCase):
                 self.assertEqual(len(set(paths)), 3)
                 self.assertEqual(list((self.path / "runtime").iterdir()), [])
 
+    def test_keyboard_waits_for_client_eof(self):
+        launcher = self.launcher("firn-gui-session")
+        (self.path / "cmdline").write_text("quiet\n")
+        subprocess.run([launcher], env={**self.env, "KEYBOARD_TEST": "eof"},
+                       timeout=8, check=True)
+
     def start_speech(self, *, wait_for_orca=False, **kwargs):
         env = dict(self.env)
         if wait_for_orca:
@@ -180,6 +186,7 @@ FAKE = """\
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import sys
@@ -207,13 +214,29 @@ if name in ("ls", "udevadm", "gdbus"):
     sys.exit(0)
 if name == "cage" and os.environ.get("KEYBOARD_TEST"):
     address = os.environ["FIRN_KEYBOARD_SOCKET_V1"]
-    def exchange(request):
+    def exchange(header, payload=b"", *, pause=False):
         with socket.socket(socket.AF_UNIX) as c:
+            c.settimeout(3)
             c.connect(address)
-            c.sendall(request)
+            c.sendall(header + b"\\n")
+            if pause:
+                assert not select.select([c], [], [], 0.2)[0], (header, "reply before EOF")
+            # Firn makes a separate Write even for a zero-length payload.
+            assert c.send(payload) == len(payload)
             c.shutdown(socket.SHUT_WR)
             with c.makefile("rb") as response:
                 return response.read()
+    if os.environ["KEYBOARD_TEST"] == "eof":
+        # An incomplete restore must neither get an answer nor consume state.
+        with socket.socket(socket.AF_UNIX) as c:
+            c.settimeout(3)
+            c.connect(address)
+            c.sendall(b"restore\\n")
+            assert c.recv(1) == b"", "restore answered before the client closed its write side"
+        assert exchange(b"restore", pause=True) == b"us\\n"
+        assert exchange(b"ready", pause=True) == b"ok"
+        assert exchange(b"check fr", pause=True) == b"ok"
+        sys.exit(0)
     layout, variant, model = (os.environ[k] for k in
         ("XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT", "XKB_DEFAULT_MODEL"))
     print(f"{layout}:{variant}:{model}")
@@ -222,20 +245,20 @@ if name == "cage" and os.environ.get("KEYBOARD_TEST"):
     fail = os.environ.get("KEYBOARD_TEST_FAIL") == "1"
     if fail and layout == "de":
         sys.exit(1)  # Cage failed before the new window opened
-    prior = exchange(b"restore\\n")
-    assert exchange(b"restore\\n") == b"no", "choices cannot be read twice in one generation"
-    assert exchange(b"ready\\n") == b"ok"
+    prior = exchange(b"restore")
+    assert exchange(b"restore") == b"no", "choices cannot be read twice in one generation"
+    assert exchange(b"ready") == b"ok"
     step = state / "step"
     if not step.exists():
         assert prior == b"us\\n"
-        assert exchange(b"check custom\\n") == b"no"
-        assert exchange(b"check de:missing-variant-for-test\\n") == b"no"
-        assert exchange(b"check fr\\n") == b"ok"
-        assert exchange(b"switch de:nodeadkeys\\nprivate-choice") == b"ok"
+        assert exchange(b"check custom") == b"no"
+        assert exchange(b"check de:missing-variant-for-test") == b"no"
+        assert exchange(b"check fr") == b"ok"
+        assert exchange(b"switch de:nodeadkeys", b"private-choice") == b"ok"
         step.touch()
     elif layout == "de":
         assert prior == b"de:nodeadkeys\\nprivate-choice"
-        assert exchange(b"switch us\\nprivate-choice") == b"ok"
+        assert exchange(b"switch us", b"private-choice") == b"ok"
     else:
         assert prior == (b"fallback-us\\nprivate-choice" if fail else b"us\\nprivate-choice")
     assert not any("private-choice" in value for value in os.environ.values())

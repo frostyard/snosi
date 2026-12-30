@@ -9,8 +9,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 MAX_STATE = 1024 * 1024
+MAX_HEADER = 256
+REQUEST_TIMEOUT = 2
 
 
 class Names(ctypes.Structure):
@@ -56,6 +59,27 @@ def compiles(names):
         lib.xkb_context_unref(context)
 
 
+def read_request(conn):
+    # Firn writes the header and body separately (even for an empty body),
+    # then half-closes. Do not reply before EOF: that races its second write.
+    limit = MAX_HEADER + MAX_STATE
+    deadline = time.monotonic() + REQUEST_TIMEOUT
+    frame = bytearray()
+    while len(frame) <= limit:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        conn.settimeout(remaining)
+        chunk = conn.recv(min(65536, limit + 1 - len(frame)))
+        if not chunk:
+            header, newline, data = frame.partition(b"\n")
+            if not newline or len(header) >= MAX_HEADER or len(data) > MAX_STATE:
+                return b"", b""
+            return bytes(header), bytes(data)
+        frame.extend(chunk)
+    raise OSError("oversized keyboard request")
+
+
 def serve(command, listener, env):
     layout, state, fallback = b"us", b"", False
     while True:
@@ -78,35 +102,34 @@ def serve(command, listener, env):
                     except TimeoutError:
                         continue
                     with conn:
-                        conn.settimeout(2)
+                        data = b""
                         try:
-                            with conn.makefile("rb") as request:
-                                header = request.readline(256)
-                                if header == b"restore\n" and not restored:
-                                    mode = b"fallback-us" if fallback else layout
-                                    conn.sendall(mode + b"\n" + state)
-                                    restored = True
-                                    continue
-                                if header == b"ready\n" and restored:
-                                    conn.sendall(b"ok")
-                                    state = b""  # the resumed window opened
-                                    continue
-                                op, _, spec = header.rstrip(b"\n").partition(b" ")
-                                if op == b"check" and compiles(keymap(spec)):
-                                    conn.sendall(b"ok")
-                                    continue
-                                if (op == b"switch" and restored and not state
-                                        and next_session is None and compiles(keymap(spec))):
-                                    data = request.read(MAX_STATE + 1)
-                                    if 0 < len(data) <= MAX_STATE:
-                                        conn.sendall(b"ok")
-                                        next_session = spec, data
-                                        del data
-                                        continue
-                                conn.sendall(b"no")
+                            header, data = read_request(conn)
+                            conn.settimeout(REQUEST_TIMEOUT)
+                            if header == b"restore" and not data and not restored:
+                                mode = b"fallback-us" if fallback else layout
+                                conn.sendall(mode + b"\n" + state)
+                                restored = True
+                                continue
+                            if header == b"ready" and not data and restored:
+                                conn.sendall(b"ok")
+                                state = b""  # the resumed window opened
+                                continue
+                            op, _, spec = header.partition(b" ")
+                            if op == b"check" and not data and compiles(keymap(spec)):
+                                conn.sendall(b"ok")
+                                continue
+                            if (op == b"switch" and data and restored and not state
+                                    and next_session is None and compiles(keymap(spec))):
+                                conn.sendall(b"ok")
+                                next_session = spec, data
+                                continue
+                            conn.sendall(b"no")
                         except OSError:
-                            # A disconnected client cannot request a restart.
+                            # Drop disconnected, oversized or stalled requests without acting.
                             continue
+                        finally:
+                            del data
         if state and layout != b"us":
             # Cage (or its client) exited before the non-US window was
             # ready. Retry exactly once with US and the same RAM snapshot.
