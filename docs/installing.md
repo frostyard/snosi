@@ -194,9 +194,9 @@ Wi-Fi tool to return to the installer.
 For any other installer on the local display (graphical, or terminal without
 a **Network** step):
 
-1. If graphical **Welcome** shows a `firn-wifi` command, choose your keyboard
-   layout there first. Press **Ctrl+Alt+F2** to open a text console and log in
-   as `root`.
+1. On graphical **Welcome**, choose your keyboard layout first. If the Wi-Fi
+   console cannot use it, choose English (US) there and retry, or plug in
+   Ethernet. Press **Ctrl+Alt+F2** to open a text console and log in as `root`.
 2. Run `nmtui`. Choose **Activate a connection**, select your Wi-Fi network,
    and use English (US) for the password if prompted. If the installer showed
    a `firn-wifi` command, run that instead to connect with your chosen layout.

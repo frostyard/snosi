@@ -4,9 +4,11 @@
 set -euo pipefail
 umask 077
 
+# Same tested layouts as Firn's internal/consolewifi. Do not pass untested
+# layout or variant names to ckbcomp, even if its XKB files accept them.
 case "${1:-}" in
-    us|de|de:nodeadkeys|fr|gb) ;;
-    *) printf '%s\n' 'Wi-Fi cannot use that layout. Retry with us, de, de:nodeadkeys, fr, or gb, or plug in Ethernet.' >&2; exit 1 ;;
+    us|de|de:nodeadkeys|fr|gb|us:intl|es|it|pt|br|nl|pl|se|no|dk|fi|cz|jp) ;;
+    *) printf '%s\n' 'Wi-Fi cannot use that layout; run firn-wifi us with English (US) keys, or plug in Ethernet.' >&2; exit 1 ;;
 esac
 if (($# != 1)); then
     printf '%s\n' 'Use the firn-wifi command shown in the installer, or plug in Ethernet.' >&2
@@ -37,13 +39,21 @@ if ! us=$(/usr/bin/timeout 5 /usr/bin/ckbcomp -model pc105 us) ||
 fi
 
 load_map() {
-    printf '%s\ncompose as usual\n' "$1" | /usr/bin/timeout 5 /usr/bin/loadkeys -C "$vt" -u -c -
+    {
+        printf '%s\n' "$1"
+        if [[ $2 == us ]]; then
+            # Omitted keycodes survive loadkeys. Clear the ABNT2/JIS keys
+            # from every modifier table, just as Firn does for plain US.
+            printf '%s\n' 'keycode 89 = VoidSymbol' 'keycode 124 = VoidSymbol'
+        fi
+        printf '%s\n' 'compose as usual'
+    } | /usr/bin/timeout 5 /usr/bin/loadkeys -C "$vt" -u -c -
 }
 
 restore_us() {
     local status=$?
     trap - EXIT
-    if ! load_map "$us"; then
+    if ! load_map "$us" us; then
         printf '%s\n' 'Could not restore English (US). Restart the installer before typing passwords.' >&2
         exit 1
     fi
@@ -65,7 +75,7 @@ trap restore_us EXIT
 trap 'stop_wifi 130' INT
 trap 'stop_wifi 143' TERM
 trap 'stop_wifi 129' HUP
-if ! load_map "$selected"; then
+if ! load_map "$selected" "$1"; then
     printf '%s\n' 'Could not load the Wi-Fi keyboard layout. Retry or plug in Ethernet. No password was requested.' >&2
     exit 1
 fi
