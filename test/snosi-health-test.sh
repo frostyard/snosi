@@ -874,8 +874,9 @@ check "S6: EROFS and overlayfs failures stay visible without blaming composefs" 
 check "S6: details retain directory corruption, EUCLEAN, EIO, decompression and digest warnings" \
     test "$(jq -r '.problems[] | select(.kind == "integrity_error") | .messages[]' "$DETAILS")" = \
          "$(jq -r '.MESSAGE' "$FIX/kernel.json")"
+# Match 0:42 as a device number, not part of a timestamp like 01:40:42.
 check "S6: no device name or digest warning reaches the report fields" \
-    bash -c '! grep -qE "loop14p1|loop20|0:42|wrong fs-verity digest" "$1"' _ "$PROBLEMS"
+    bash -c '! grep -qE "loop14p1|loop20|(^|[^[:digit:]:])0:42([^[:digit:]:]|$)|wrong fs-verity digest" "$1"' _ "$PROBLEMS"
 check "S6: unattributed errors still validate under v1" validate_problems
 
 # Seed output from a previous boot: one proven false record and one
