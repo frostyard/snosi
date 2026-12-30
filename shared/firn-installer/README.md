@@ -13,8 +13,8 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.15.0` and
-`Packages=frostyard-firn-gui=0.15.0` from [Frostyard APT's trixie main
+`mkosi.conf` installs `Packages=frostyard-firn=0.15.1` and
+`Packages=frostyard-firn-gui=0.15.1` from [Frostyard APT's trixie main
 component](https://repository.frostyard.org/debian/dists/trixie/main/binary-amd64/Packages.gz).
 CI needs no sibling Firn checkout. The two pins select the same release;
 its graphical frontend uses GTK 4 and provides `--kiosk`. The postinst
@@ -54,8 +54,7 @@ a fresh bus, audio stack and Orca for every compositor.
 On the local terminal, Firn can use `ckbcomp` and `loadkeys` to load the
 account layout, then restore English (US). Serial and SSH clients map their
 own keys. Disk unlock and MokManager remain English (US); this does not
-change the installed image's startup files. Both pins select Firn 0.15.0, the
-first release with keyboard switching support.
+change the installed image's startup files.
 
 ## The product catalog is snosi's
 
@@ -69,6 +68,17 @@ pinned `cosign` CLI (scripts/build/cosign.chroot; `/usr/bin/cosign` is a wrapper
 that adds `--new-bundle-format=false` to `verify`) and
 `/usr/lib/snosi/cosign.pub` back the bootc entries' signature
 verification — firn's preflight requires both.
+
+## Wi-Fi on the local console
+
+On compatible Firn packages, the graphical Welcome screen shows a
+`firn-wifi <layout>` command for tty2; the local terminal wizard runs the
+same helper on tty1. It uses `ckbcomp` and `loadkeys` to apply the selected
+map, starts `nmtui connect` on that VT, and restores US on exit. The lock
+in `/run` excludes Firn's local terminal password steps because the
+kernel's map is shared across VTs. The helper refuses serial and SSH
+terminals; NetworkManager alone handles Wi-Fi credentials. Wi-Fi does
+not restart either Cage or Orca.
 
 ## Kiosk units
 

@@ -29,6 +29,12 @@ ln -sf usr/lib/systemd/systemd /init
 }
 chmod 0755 /usr/bin/firn
 
+# The live Wi-Fi flow must not reach a password prompt with a missing map
+# compiler or loader. Check the paths used by firn-wifi in the final root.
+for f in /usr/bin/{firn-wifi,nmtui,ckbcomp,loadkeys,flock}; do
+    [[ -x "$f" ]] || { echo "ERROR: $f missing or not executable -- the Wi-Fi console needs it" >&2; exit 1; }
+done
+
 # Every root filesystem both firn wizards offer (ext4, btrfs, xfs) and the
 # FAT ESP need their mkfs tools on the medium: firn's preflight refuses a
 # recipe whose tools are missing, so a missing one breaks that choice for
