@@ -286,7 +286,7 @@ fi
 # --- 5. the finalize on fixture image trees ----------------------------------
 good_entry='[Desktop Entry]
 Type=Application
-Name=ChairLift First Run
+Name=Snow Manager First Run
 Exec=/usr/bin/chairlift-first-run
 NoDisplay=true'
 chairlift_status() { # fixture root, version, optional dpkg status
@@ -454,7 +454,7 @@ dir=$(make_image terminal yes)
 printf 'Terminal=true\n' >>"$dir/$entry_rel"
 expect "the chairlift entry with Terminal=true" reject snow "$dir" "must not set Terminal=true"
 dir=$(make_image localized yes)
-printf 'Name[de]=ChairLift Ersteinrichtung\nComment[fr]=Configurer\nIcon=org.frostyard.ChairLift\nTerminal=false\n' \
+printf 'Name[de]=Snow Manager Ersteinrichtung\nComment[fr]=Configurer\nIcon=org.frostyard.ChairLift\nTerminal=false\n' \
     >>"$dir/$entry_rel"
 expect "the chairlift entry with localized names, Icon and Terminal=false" pass snow "$dir"
 

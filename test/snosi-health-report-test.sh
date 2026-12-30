@@ -835,7 +835,7 @@ OUT=$(PATH="$STUBS:$PATH" SNOSI_HEALTH_TEST_HOOKS=1 SNOSI_HEALTH_TEST_ROOT="$RRO
     "$RROOT/usr/bin/snosi-health" send --dry-run 2>&1) || SEND_RC=$?
 check "without the sender the collector exits 1" test "$SEND_RC" -eq 1
 check "without the sender the collector names the other products" \
-    grep -qF "problem reporting is not part of this image. On Snow, Snowfield and Sundog, ChairLift's Problems page sends reports." <<<"$OUT"
+    grep -qF "problem reporting is not part of this image. On Snow, Snowfield and Sundog, Snow Manager's Problems page sends reports." <<<"$OUT"
 
 help=$("$COLLECTOR" --help)
 check "--help documents --validate" grep -qF -- '--validate' <<<"$help"

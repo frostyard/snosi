@@ -84,7 +84,7 @@ case ${1-} in
         if [[ -x "$ROOT/usr/libexec/snosi-health-report" ]]; then
             exec "$ROOT/usr/libexec/snosi-health-report" "$@"
         fi
-        echo "snosi-health: problem reporting is not part of this image. On Snow, Snowfield and Sundog, ChairLift's Problems page sends reports." >&2
+        echo "snosi-health: problem reporting is not part of this image. On Snow, Snowfield and Sundog, Snow Manager's Problems page sends reports." >&2
         exit 1
         ;;
 esac

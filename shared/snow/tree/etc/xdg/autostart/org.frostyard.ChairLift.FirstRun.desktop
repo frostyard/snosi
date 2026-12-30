@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ChairLift First Run
+Name=Snow Manager First Run
 Comment=Set up your new desktop
 Exec=/usr/bin/chairlift-first-run
 Icon=org.frostyard.ChairLift
