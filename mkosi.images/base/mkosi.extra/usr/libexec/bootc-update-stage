@@ -62,7 +62,7 @@ complete_run() { # token message
 # lock is held by this process on the fd below and released when it exits.
 # It serializes stager runs only: an operator who runs `bootc switch` or
 # `bootc upgrade` by hand at the same moment is a trusted root action.
-mkdir -p "$RUN_DIR"
+(umask 022; mkdir -p -- "$RUN_DIR")
 exec {lock_fd}>"$RUN_DIR/update-stage.lock"
 if ! flock -n "$lock_fd"; then
     print_result busy "Another bootc-update-stage run holds $RUN_DIR/update-stage.lock; not running concurrently."
@@ -222,9 +222,21 @@ stop_for_queued_rollback() {
     fi
 }
 
+# Reuse each successful status read, including recovery after a failed run.
+# The snapshot is informational; writer failure (or a hang) must not stop an
+# update. Do not let the helper's output change the stager's result line.
+capture_status() { # [cap]
+    local snapshot
+    snapshot=$("$@" bootc status --format json) || return 1
+    SNOSI_RUN_DIR="$RUN_DIR" timeout -k 1s 1s \
+        "${BASH_SOURCE[0]%/*}/snosi-deployments" --from-status <<<"$snapshot" >&2 ||
+        echo "WARNING: could not publish $RUN_DIR/deployments" >&2
+    printf '%s\n' "$snapshot"
+}
+
 observe_stage_status() {
     local latest_status
-    latest_status=$(cap bootc status --format json) || return 1
+    latest_status=$(capture_status cap) || return 1
     read_stage_status "$latest_status"
 }
 
@@ -252,7 +264,7 @@ finish() {
         return
     fi
     if (( rc != 0 )); then
-        if ! latest_status=$(bootc status --format json 2>/dev/null) ||
+        if ! latest_status=$(capture_status 2>/dev/null) ||
                 ! read_stage_status "$latest_status"; then
             # A failed command may have changed bootc state. Don't report
             # the pre-failure observation as if it describes that result.
@@ -272,7 +284,7 @@ trap 'interrupted=true; exit 129' HUP
 trap 'interrupted=true; exit 130' INT
 trap 'interrupted=true; exit 143' TERM
 
-status=$(cap bootc status --format json)
+status=$(capture_status cap)
 
 image=$(jq -r '.spec.image.image // empty' <<<"$status")
 if [[ -z "$image" ]]; then

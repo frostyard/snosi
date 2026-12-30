@@ -349,6 +349,9 @@ exit zero carries `snosi-result` tags for that run, not a deployment status.
 `new` (downloaded) and `unlocked` (may now start) are separate facts; failed
 or interrupted runs emit no result tags.
 See [the update state contract](docs/integration-contracts.md#bootc-status-and-update-state).
+The boot service and stager also write the separate, best-effort
+[deployment snapshot](docs/integration-contracts.md#installed-bootc-deployment-snapshot)
+under `/run/snosi/`; it is not a live authorization source.
 Base also ships the root command
 `/usr/bin/snosi-stream`, which moves a machine between the 2 streams of its
 own product (`ghcr.io/frostyard/<product>:latest` for trixie, `:forky` for
