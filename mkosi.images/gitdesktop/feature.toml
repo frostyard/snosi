@@ -1,0 +1,6 @@
+name = "GitDesktop"
+summary = "Review and commit Git changes in a desktop app"
+description = "Review file changes, stage them, and make Git commits in a desktop app. Choose this if you want a graphical Git client that also works with repositories on GitHub, GitLab, or Bitbucket."
+
+[links]
+project = "https://gitdesktop.app"

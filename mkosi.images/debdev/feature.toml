@@ -1,0 +1,6 @@
+name = "Debian build tools"
+summary = "Build a Debian or Ubuntu root filesystem"
+description = "Create a basic Debian or Ubuntu system in a folder with debootstrap. Choose this if you need a clean root filesystem for building or testing."
+
+[links]
+documentation = "https://frostyard.org/docs/sysexts/debdev/"

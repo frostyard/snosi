@@ -1,0 +1,6 @@
+name = "Software development tools"
+summary = "Build and debug software locally"
+description = "Add tools for building and debugging software, including CMake, Ninja, and GDB. Choose this if you build software locally and need a toolchain and development headers."
+
+[links]
+documentation = "https://frostyard.org/docs/sysexts/dev/"

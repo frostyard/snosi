@@ -1,0 +1,6 @@
+name = "Sunshine"
+summary = "Stream games to a Moonlight client"
+description = "Stream games from this computer to a device running Moonlight. Choose this on the gaming computer; install Moonlight on the device you want to play from."
+
+[links]
+project = "https://docs.lizardbyte.dev/projects/sunshine/latest/"

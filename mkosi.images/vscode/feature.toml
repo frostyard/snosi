@@ -1,0 +1,6 @@
+name = "Visual Studio Code"
+summary = "Edit and debug code in Visual Studio Code"
+description = "Edit code with support for debugging, Git, and extensions. Choose this if you want Microsoft's desktop editor on this computer rather than a browser-based editor."
+
+[links]
+project = "https://code.visualstudio.com/docs"

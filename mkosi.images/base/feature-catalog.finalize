@@ -1,0 +1,6 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+# Use the mkosi tools tree's Python, not a new dependency in the image.
+exec python3 "${SRCDIR:?}/scripts/feature-catalog.py" --install-root "${BUILDROOT:?}"
