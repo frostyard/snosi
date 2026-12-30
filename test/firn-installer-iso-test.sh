@@ -34,9 +34,9 @@ fi
 selectors=$(sed -E '/^[[:blank:]]*[#;]/d; s/#.*//; s/^[[:blank:]]*(Packages|VolatilePackages)[[:blank:]]*=//' \
     "$root/mkosi.conf" "$profile/mkosi.conf" "$conf" | tr '[:blank:],"\047' '\n')
 for pkg in frostyard-firn frostyard-firn-gui; do
-    if ! grep -Fxq "Packages=$pkg=0.15.0" "$conf" ||
-        [[ $(grep -E "^$pkg([=:/]|$)" <<< "$selectors") != "$pkg=0.15.0" ]]; then
-        echo "Firn ISO must request exactly one selector for $pkg: $pkg=0.15.0" >&2
+    if ! grep -Fxq "Packages=$pkg=0.15.1" "$conf" ||
+        [[ $(grep -E "^$pkg([=:/]|$)" <<< "$selectors") != "$pkg=0.15.1" ]]; then
+        echo "Firn ISO must request exactly one selector for $pkg: $pkg=0.15.1" >&2
         exit 1
     fi
 done
@@ -305,10 +305,15 @@ if ! grep -Fxq DisableAutoSpawn "$root/shared/firn-installer/tree/etc/speech-dis
     exit 1
 fi
 python3 "$root/test/firn-installer-session-test.py"
+if ! grep -Eq '^(Packages=|[[:space:]]+)console-setup$' "$conf"; then
+    echo 'Firn Wi-Fi needs ckbcomp from console-setup on the installer ISO' >&2
+    exit 1
+fi
+python3 "$root/test/firn-wifi-test.py"
 
 # Keep the living test contract aligned with the pinned kiosk integration.
-for claim in 'Packages=frostyard-firn=0.15.0' \
-    'Packages=frostyard-firn-gui=0.15.0' "runs \`firn-gui --kiosk\` under cage" \
+for claim in 'Packages=frostyard-firn=0.15.1' \
+    'Packages=frostyard-firn-gui=0.15.1' "runs \`firn-gui --kiosk\` under cage" \
     'Environment=LP_NUM_THREADS=0'; do
     grep -Fq "$claim" "$root/docs/design/testing.md" || {
         echo "docs/design/testing.md must document the Firn ISO contract: $claim" >&2

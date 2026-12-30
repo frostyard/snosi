@@ -1,0 +1,127 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Publish same-ID aliases for the desktop entries added by a live sysext merge."""
+import argparse
+import json
+import os
+from pathlib import Path
+import select
+import stat
+import time
+
+
+DATA_DIR = "run/snow-feature-launchers"
+BASE_IDS = "usr/lib/snow/base-desktop-ids.json"
+
+
+def raise_error(error):
+    raise error
+
+
+def launchers(usr):
+    apps = usr / "share/applications"
+    if not apps.is_dir():
+        return
+    for directory, _, files in os.walk(apps, onerror=raise_error):
+        for name in files:
+            if name.endswith(".desktop"):
+                path = Path(directory, name)
+                # Desktop Entry spec: flatten subdirectories with hyphens.
+                yield path.relative_to(apps).as_posix().replace("/", "-"), path
+
+
+def desired_launchers(root, base_ids):
+    # This file belongs to the live overlay, not to the staged images.
+    if not (root / "usr/.systemd-sysext/extensions").is_file():
+        return {}
+    paths = {}
+    ambiguous = set()
+    for desktop_id, path in launchers(root / "usr"):
+        if desktop_id in base_ids or not path.is_file():
+            continue
+        if desktop_id in paths:
+            # Do not guess which file GNOME would choose for an ambiguous ID.
+            ambiguous.add(desktop_id)
+        paths[desktop_id] = path
+    return {name: path for name, path in paths.items() if name not in ambiguous}
+
+
+def unlink_owned(alias, marker):
+    try:
+        if os.path.samestat(alias.lstat(), marker.lstat()):
+            alias.unlink()
+    except FileNotFoundError:
+        pass
+
+
+def reconcile(root, base_ids):
+    data = root / DATA_DIR
+    apps = data / "applications"
+    owned = data / ".owned"
+    for directory in (data, apps, owned):
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise OSError(f"unsafe launcher directory: {directory}")
+    desired = desired_launchers(root, base_ids)
+    # A private hard link pins the exact symlink inode we own, even across
+    # watcher restarts. Matching only the target would adopt admin symlinks.
+    for marker in owned.iterdir():
+        alias = apps / marker.name
+        target = desired.get(marker.name)
+        if target is None or marker.readlink() != target:
+            unlink_owned(alias, marker)
+            marker.unlink()
+    for name, target in desired.items():
+        marker = owned / name
+        try:
+            marker.symlink_to(target)
+        except FileExistsError:
+            pass
+        try:
+            os.link(marker, apps / name, follow_symlinks=False)
+        except FileExistsError:
+            pass  # Publication must never replace an existing entry.
+    if desired:
+        # Re-index this directory even when a new image supplies the same IDs.
+        os.utime(apps, None)
+
+
+def watch(root):
+    base_ids = set(json.loads((root / BASE_IDS).read_text()))
+    usr = os.fsencode(root / "usr")
+    previous = None
+    # proc mountinfo signals POLLPRI on mount changes in this namespace,
+    # including changes propagated from systemd-sysext's child namespace.
+    with open("/proc/self/mountinfo", "rb") as mounts:
+        poll = select.poll()
+        poll.register(mounts, select.POLLPRI)
+        while True:
+            mounts.seek(0)
+            generation = tuple(line for line in mounts if line.split()[4] == usr)
+            if previous != generation:
+                reconcile(root, base_ids)
+                previous = generation
+            poll.poll()
+            # Allow the unmount/mount pair of a refresh to settle. A change
+            # during reconciliation still wakes poll and leads to another scan.
+            time.sleep(0.2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("/"))
+    parser.add_argument("--record-base", action="store_true")
+    args = parser.parse_args()
+    if args.record_base:
+        output = args.root / BASE_IDS
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(sorted({name for name, _ in launchers(args.root / "usr")})) + "\n")
+    else:
+        watch(args.root)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except OSError as error:
+        raise SystemExit(f"snow-feature-launchers: {error}") from error

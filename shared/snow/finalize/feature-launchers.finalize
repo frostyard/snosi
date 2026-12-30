@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -eu
+# Record the finished deployment's IDs before any extensions can be merged.
+python3 "$BUILDROOT/usr/libexec/snow-feature-launchers" --root "$BUILDROOT" --record-base
