@@ -230,8 +230,7 @@ not part of this pipeline):
 
 > **No withdrawal tool exists.** `shared/native-ab/publish/withdraw.sh` was
 > removed and must not be run or recreated. The native OS procedure that used
-> it is historical (ADR-0018). The only active route is the installer ISO's,
-> and its canonical procedure is
+> it is historical (ADR-0018). For the installer ISO, follow
 > [Recovering a published installer ISO](design/ci-cd.md#recovering-a-published-installer-iso).
 
 For a bad Firn pin, recovery replaces the live ISO; it does not withdraw it.
@@ -276,7 +275,8 @@ $ VERSION=$(date -u +%Y%m%d%H%M%S)
 $ shared/firn-installer/tools/build-iso.sh output/firn-installer output "$VERSION"
 
 $ shared/native-ab/publish/prepare-iso-publication.sh \
-    "output/snosi-installer_${VERSION}_x86-64.iso" "$VERSION" /var/tmp/iso-publish-out
+    "output/snosi-installer_${VERSION}_x86-64.iso" "$VERSION" /var/tmp/iso-publish-out \
+    output/firn-installer.manifest
 $ shared/native-ab/publish/publish-candidate.sh /var/tmp/iso-publish-out rclone:r2:frostyardrepo
 $ shared/native-ab/publish/verify-remote.sh /var/tmp/iso-publish-out \
     https://repository.frostyard.org/isos/native/v1
@@ -295,9 +295,26 @@ changed to add this. To recover from a bad ISO, see
 [Recovering a published installer ISO](design/ci-cd.md#recovering-a-published-installer-iso);
 the commands above are historical reference, not instructions to run by hand.
 
+The same mkosi build supplies `output/firn-installer.manifest`: mkosi runs
+`dpkg-query` on the build root before `CleanPackageMetadata=yes` removes
+`/var/lib/dpkg`. Preparation reads the full `frostyard-firn` version from
+that manifest, not the APT pin or the separately packaged GUI version. If
+that record is unreadable, missing, or ambiguous, the build fails before
+candidate upload. The package database does not ship in the live initramfs.
+
+The promotion job reads `version`, `firn_version`, and `source_commit` from
+`publication-info.json` and sets them as `iso-version`, `firn-version`, and
+`snosi-commit` on the final ISO object before writing either signed-index
+object. Ubuntu's rclone 1.60 does not apply `--metadata-set` in S3 server-side
+copies. The final ISO transfer streams via the runner and forces a copy even
+when the final object already exists. If the prepared metadata is missing or
+invalid, promotion warns and writes no usable installer facts; it still
+publishes the ISO and signed index. A failed final object write does not
+reach index publication.
+
 `test/iso-publication-pipeline-test.sh` exercises the ISO publication flow
-locally (tiny fixture files standing in for a real ISO) as part of the same
-fast, non-root check; it does not exercise any withdrawal.
+locally (tiny fixture files standing in for a real ISO), including missing
+build facts and a retry with a legacy publication artifact.
 
 ### Stable installer download URL
 
@@ -357,6 +374,17 @@ and route edits for `frostyard.org`. The R2 bucket binding is configured in
 `wrangler.jsonc`, so no S3 access key is exposed to the Worker. After every
 ISO promotion, `build-installer-iso.yml` runs
 `verify-installer-redirect.sh` with the promoted version.
+
+### Live installer info
+
+The same Worker serves [`installer-info.json`](https://repository.frostyard.org/isos/native/v1/installer-info.json).
+It reads custom metadata from the exact object selected by the live index,
+so no standalone JSON object is uploaded, purged, or retained. See the
+[consumer contract](integration-contracts.md#live-installer-info) for fields
+and failure behavior. The route returns 503 when first deployed against an
+older ISO; it can report facts only after a metadata-bearing ISO is promoted.
+After promotion CI compares its `iso_version` with the promoted version.
+A missing or mismatched response only warns and does not stop retention.
 
 ## Retention policy application
 
