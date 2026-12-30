@@ -53,6 +53,17 @@ that adds `--new-bundle-format=false` to `verify`) and
 `/usr/lib/snosi/cosign.pub` back the bootc entries' signature
 verification — firn's preflight requires both.
 
+## Wi-Fi on the local console
+
+On compatible Firn packages, the graphical Welcome screen shows a
+`firn-wifi <layout>` command for tty2; the local terminal wizard runs the
+same helper on tty1. It uses `ckbcomp` and `loadkeys` to apply the selected
+map, starts `nmtui connect` on that VT, and restores US on exit. The lock
+in `/run` excludes Firn's local terminal password steps because the
+kernel's map is shared across VTs. The helper refuses serial and SSH
+terminals; NetworkManager alone handles Wi-Fi credentials. Wi-Fi does
+not restart either Cage or Orca.
+
 ## Kiosk units
 
 `tree/usr/lib/systemd/system/firn-kiosk.service` (TUI on tty1) and

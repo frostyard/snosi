@@ -305,6 +305,11 @@ if ! grep -Fxq DisableAutoSpawn "$root/shared/firn-installer/tree/etc/speech-dis
     exit 1
 fi
 python3 "$root/test/firn-installer-session-test.py"
+if ! grep -Eq '^(Packages=|[[:space:]]+)console-setup$' "$conf"; then
+    echo 'Firn Wi-Fi needs ckbcomp from console-setup on the installer ISO' >&2
+    exit 1
+fi
+python3 "$root/test/firn-wifi-test.py"
 
 # Keep the living test contract aligned with the pinned kiosk integration.
 for claim in 'Packages=frostyard-firn=0.14.1' \

@@ -1,0 +1,78 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Installer-only: apply a temporary VT map, then return it to US.
+set -euo pipefail
+umask 077
+
+case "${1:-}" in
+    us|de|de:nodeadkeys|fr|gb) ;;
+    *) printf '%s\n' 'Wi-Fi cannot use that layout. Retry with us, de, de:nodeadkeys, fr, or gb, or plug in Ethernet.' >&2; exit 1 ;;
+esac
+if (($# != 1)); then
+    printf '%s\n' 'Use the firn-wifi command shown in the installer, or plug in Ethernet.' >&2
+    exit 1
+fi
+if ! vt=$(/usr/bin/tty) || [[ ! $vt =~ ^/dev/tty([1-9]|[1-5][0-9]|6[0-3])$ ]]; then
+    printf '%s\n' 'Use the local text console for Wi-Fi, or plug in Ethernet. No keyboard layout was changed.' >&2
+    exit 1
+fi
+
+# Linux uses one keymap across VTs. Match Firn's lock around its local
+# password steps and keep it through the US restore, not just loadkeys.
+if ! { exec 9>>/run/firn-console-keymap.lock && /usr/bin/flock -n 9; }; then
+    printf '%s\n' 'The console keyboard is busy. Return to Welcome, then retry Wi-Fi or plug in Ethernet.' >&2
+    exit 1
+fi
+
+layout=${1%%:*}
+variant=${1#*:}
+args=(-model pc105 "$layout")
+if [[ $variant != "$layout" ]]; then
+    args+=("$variant")
+fi
+if ! us=$(/usr/bin/timeout 5 /usr/bin/ckbcomp -model pc105 us) ||
+   ! selected=$(/usr/bin/timeout 5 /usr/bin/ckbcomp "${args[@]}"); then
+    printf '%s\n' 'Could not prepare the Wi-Fi keyboard layout. Retry or plug in Ethernet.' >&2
+    exit 1
+fi
+
+load_map() {
+    printf '%s\ncompose as usual\n' "$1" | /usr/bin/timeout 5 /usr/bin/loadkeys -C "$vt" -u -c -
+}
+
+restore_us() {
+    local status=$?
+    trap - EXIT
+    if ! load_map "$us"; then
+        printf '%s\n' 'Could not restore English (US). Restart the installer before typing passwords.' >&2
+        exit 1
+    fi
+    exit "$status"
+}
+
+stop_wifi() {
+    # The terminal child must stop before we release the temporary layout.
+    trap '' INT TERM HUP
+    if [[ -n ${wifi_pid:-} ]]; then
+        kill -TERM "$wifi_pid" 2>/dev/null || :
+        wait "$wifi_pid" || :
+    fi
+    exit "$1"
+}
+
+# loadkeys may change some keys before reporting an error.
+trap restore_us EXIT
+trap 'stop_wifi 130' INT
+trap 'stop_wifi 143' TERM
+trap 'stop_wifi 129' HUP
+if ! load_map "$selected"; then
+    printf '%s\n' 'Could not load the Wi-Fi keyboard layout. Retry or plug in Ethernet. No password was requested.' >&2
+    exit 1
+fi
+# Leave secrets entirely with NetworkManager; do not capture the tool's I/O.
+# Duplicate the VT input explicitly: an asynchronous command otherwise
+# gets /dev/null when invoked by this non-interactive Bash script.
+exec 3<&0
+TERM=linux /usr/bin/nmtui connect <&3 3<&- 9>&- &
+wifi_pid=$!
+wait "$wifi_pid"

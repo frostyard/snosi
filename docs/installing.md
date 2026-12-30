@@ -187,12 +187,21 @@ On the graphical installer's **Welcome** page, Firn checks the connection.
 If you're offline, it checks again on its own. Select **Check again** to retry
 now. This does not check whether the image you choose can be downloaded.
 
-If you need Wi-Fi and are using the live installer on the local display:
+If the terminal installer shows a **Network** step on the local display,
+choose **Open Wi-Fi** to connect with the keyboard layout you chose. Quit the
+Wi-Fi tool to return to the installer.
 
-1. Press **Ctrl+Alt+F2** to open a text console. Log in as `root`.
+For any other installer on the local display (graphical, or terminal without
+a **Network** step, including Firn 0.14.1 and 0.15.0):
+
+1. If graphical **Welcome** shows a `firn-wifi` command, choose your keyboard
+   layout there first. Press **Ctrl+Alt+F2** to open a text console and log in
+   as `root`.
 2. Run `nmtui`. Choose **Activate a connection**, select your Wi-Fi network,
-   and enter its password if prompted.
-3. Once connected, quit `nmtui` and run `chvt 1` to return to the installer.
+   and use English (US) for the password if prompted. If the installer showed
+   a `firn-wifi` command, run that instead to connect with your chosen layout.
+   If the map cannot load, retry or plug in Ethernet.
+3. Once connected, quit the Wi-Fi tool and run `chvt 1` to return to the installer.
 
 The serial console on this ISO runs the installer and does not offer a shell.
 
@@ -205,9 +214,10 @@ Once you are connected, install with Firn:
 3. Choose the filesystem and the encryption and Secure Boot settings offered
    for your hardware. In Firn 0.14.1, the graphical installer starts with
    **No encryption**. Choose an encryption option on **Security** if you want it.
-4. Set the hostname, locale, time zone, keyboard, and first user and groups.
-   Add SSH keys and system Flatpaks if you want them. On the graphical
-   installer's **Region** page, type a city name in **Time zone** and pick a match.
+4. Set the hostname, locale, time zone, and first user and groups. If you did
+   not choose a keyboard on Welcome, choose it when the installer asks. Add
+   SSH keys and system Flatpaks if you want them. On the graphical installer's
+   **Region** page, type a city name in **Time zone** and pick a match.
 5. Review the generated recipe. Confirm erasure by typing the exact target-disk
    path; a mismatch aborts before destructive work.
 6. Wait for payload verification and installation to finish. If Firn displays
