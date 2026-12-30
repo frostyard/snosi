@@ -33,9 +33,17 @@ Homebrew's Bash key file also uses Ctrl+Z to switch editing modes and adds
 an internal redraw binding. Atuin takes Ctrl+R, or `/` in vi command mode
 in Bash and Zsh. Neither takes Tab, Shift+Tab or cd. cat and ls are
 separate opt-ins. Managed Atuin setup disables automatic sync, update checks
-and its daemon; direnv still requires explicit authorization. Existing tool
-configurations win apart from those explicit managed settings. Use terminal
-palette colours and no Nerd Font icons by default.
+and its daemon; direnv still requires explicit authorization.
+
+The aliases require the system cat or ls at `/usr/bin` or `/bin`. They skip
+aliases, functions and executables that already take those names, except
+for Debian Bash's exact stock colour alias and Fish's stock ls wrappers.
+Zoxide skips setup if either z or zi is already an alias, function or
+program (also a Fish abbreviation). Hook guards recognise specific
+already-loaded functions and bindings, not arbitrary shell code. Starship
+honours an existing config path or file, but enabling it can still replace
+another prompt. The fallback uses terminal palette colours and no Nerd Font
+icons.
 
 This is not a shell sandbox. The loader continues after normal errors and
 does not read arbitrary entries in the user's directory. Run real shells
