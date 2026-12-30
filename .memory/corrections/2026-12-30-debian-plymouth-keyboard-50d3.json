@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "91snosi-unlock-layout Plymouth and console setup",
+  "correction": "Debian Plymouth reads /etc/default/keyboard on both suites for XKB input; its terminal path needs the kernel map. Mask dracut console-setup udev hooks in the initrd to keep late console events from resetting the map.",
+  "evidence": "Ticket 994 cross-review of 7edc97c: patched Forky splash accepted the German-typed passphrase only after setting /etc/default/keyboard; the Forky dracut 55console-setup rule restarts setupcon on vtconsole add.",
+  "promoted_to": "docs/adr/0067-use-the-installed-keyboard-at-disk-unlock.md"
+}
