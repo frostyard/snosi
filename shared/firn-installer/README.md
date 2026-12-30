@@ -47,8 +47,9 @@ Cage in English (US). Firn and the supervisor negotiate a restart over the
 `FIRN_KEYBOARD_SOCKET_V1` Unix socket, inside the unit's private runtime
 area. Only the socket address and the XKB keymap identifiers are exported.
 The supervisor holds the answers in memory and passes them directly to the
-next Firn process; a normal exit still hands tty1 to the console. The speech
-entry starts a fresh bus, audio stack and Orca for every compositor.
+next Firn process; a normal exit still hands tty1 to the console. It sets a
+fresh `XDG_RUNTIME_DIR` for each Cage process. The speech entry also starts
+a fresh bus, audio stack and Orca for every compositor.
 
 On the local terminal, Firn can use `ckbcomp` and `loadkeys` to load the
 account layout, then restore English (US). Serial and SSH clients map their

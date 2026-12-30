@@ -96,8 +96,11 @@ class SessionTest(unittest.TestCase):
                 self.assertEqual(len(set(paths)), 3)
                 self.assertEqual(list((self.path / "runtime").iterdir()), [])
 
-    def start_speech(self, **kwargs):
-        p = subprocess.Popen([self.launcher("firn-gui-speech")], env=self.env,
+    def start_speech(self, *, wait_for_orca=False, **kwargs):
+        env = dict(self.env)
+        if wait_for_orca:
+            env["FAKE_FIRN_WAIT_FOR_ORCA"] = "1"
+        p = subprocess.Popen([self.launcher("firn-gui-speech")], env=env,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True, **kwargs)
 
@@ -112,7 +115,7 @@ class SessionTest(unittest.TestCase):
         return p
 
     def test_speech_launcher_enables_accessibility_and_starts_orca(self):
-        self.assertEqual(self.start_speech().wait(timeout=9), 0)
+        self.assertEqual(self.start_speech(wait_for_orca=True).wait(timeout=9), 0)
         self.assertEqual(self.call_args("gdbus"), [
             "call", "--session", "--timeout", "3", "--dest", "org.a11y.Bus",
             "--object-path", "/org/a11y/bus", "--method", "org.freedesktop.DBus.Properties.Set",
@@ -123,8 +126,8 @@ class SessionTest(unittest.TestCase):
 
     def test_speech_uses_x11_and_keeps_passwords_masked(self):
         self.env["XDG_DATA_HOME"] = str(self.path / "custom-data")
-        self.assertEqual(self.start_speech().wait(timeout=9), 0)
-        self.call_args("orca")  # The reader is a background process.
+        self.env.setdefault("FAKE_ORCA_DELAY", "0.3")  # Orca can take longer to start than Firn.
+        self.assertEqual(self.start_speech(wait_for_orca=True).wait(timeout=9), 0)
         for name, flag in (("orca", None), ("firn-gui", "1")):
             with self.subTest(name=name):
                 state = json.loads((self.path / f"{name}.env.json").read_text())
@@ -133,12 +136,7 @@ class SessionTest(unittest.TestCase):
                          "from orca import settings\nsettings.enableKeyEcho = False\n")
 
     def call_args(self, name):
-        # Orca starts in the background. Wait briefly for its fake to run
-        # instead of assuming it was scheduled before the Firn stub exited.
         record = self.path / f"{name}.json"
-        deadline = time.monotonic() + 2
-        while not record.exists() and time.monotonic() < deadline:
-            time.sleep(0.025)
         self.assertTrue(record.exists(), f"{name} was not started")
         return json.loads(record.read_text())
 
@@ -196,6 +194,7 @@ if name in ("gdbus", "orca", "firn-gui"):
             ("GDK_BACKEND", "DISPLAY", "WAYLAND_DISPLAY", "FIRN_SCREEN_READER")
         ]))
     if name == "orca":
+        time.sleep(float(os.environ.get("FAKE_ORCA_DELAY", "0")))
         data = Path(os.environ.get("XDG_DATA_HOME", ""))
         if not data.is_absolute():
             data = Path.home() / ".local/share"
@@ -271,6 +270,16 @@ elif name == "speech-dispatcher":
         server.listen()
         time.sleep(30)
 elif name == "firn-gui":
+    if os.environ.get("FAKE_FIRN_WAIT_FOR_ORCA"):
+        # The real launcher reaps Orca when Firn exits. For tests that
+        # inspect Orca, keep this instant Firn stub alive until the fake
+        # Orca atomically publishes its completed startup record.
+        record = state / "orca.json"
+        deadline = time.monotonic() + 3
+        while not record.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if not record.exists():
+            sys.exit("fake Orca did not record startup before fake Firn exited")
     if (state / "runtime" / "speech-dispatcher" / "speechd.sock").is_socket():
         (state / "firn-saw-dispatcher").touch()
     if "NOTIFY_FD" in os.environ:

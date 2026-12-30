@@ -223,9 +223,10 @@ in a nondefault `XDG_DATA_HOME` before Orca starts, and
 The ordinary route retains Wayland. The fixtures also check audio startup
 order, inherited descriptor cleanup, and that a stubborn dispatcher cannot
 hold up Cage exit. The restart test in `test/firn-installer-session-test.py`
-runs the real supervisor with fake Cage and Firn processes. It checks the
-US default, the switch to `de:nodeadkeys`, a normal return to US and a US
-retry when the new session fails before it is ready. It checks that dummy
+runs the real supervisor with a fake Cage that also plays Firn's side of the
+socket exchange. It checks the US default, the switch to `de:nodeadkeys`,
+a normal return to US and a US retry when the new session fails before it
+is ready. It checks that dummy
 wizard state reaches the replacement process without entering captured
 logs, and that each Cage gets a fresh runtime directory which is removed
 on exit. These fixtures do not exercise real key events, rendering, audible
