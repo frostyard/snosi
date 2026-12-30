@@ -188,7 +188,7 @@ untested/waived status, historical status markers and the no-R2-deletion
 boundary; it never accesses R2. It runs in `make verify` as well as its
 existing `validate.yml` step.
 `test/firn-installer-iso-test.sh --static` checks Firn's Forky sandbox and the
-exact `Packages=frostyard-firn=0.15.1` and `Packages=frostyard-firn-gui=0.15.1`
+exact `Packages=frostyard-firn=0.15.2` and `Packages=frostyard-firn-gui=0.15.2`
 pins. It rejects competing selectors in the root `mkosi.conf`, the profile's
 `mkosi.conf`, and the shared installer fragment, and forbids installer-local
 `mkosi.conf.d` paths. It checks that the ISO runs `firn-gui --kiosk` under cage,

@@ -194,14 +194,20 @@ Wi-Fi tool to return to the installer.
 For any other installer on the local display (graphical, or terminal without
 a **Network** step):
 
-1. If graphical **Welcome** shows a `firn-wifi` command, choose your keyboard
-   layout there first. Press **Ctrl+Alt+F2** to open a text console and log in
-   as `root`.
-2. Run `nmtui`. Choose **Activate a connection**, select your Wi-Fi network,
-   and use English (US) for the password if prompted. If the installer showed
-   a `firn-wifi` command, run that instead to connect with your chosen layout.
-   If the map cannot load, retry or plug in Ethernet.
-3. Once connected, quit the Wi-Fi tool and run `chvt 1` to return to the installer.
+1. On graphical **Welcome**, choose your keyboard layout if there is a picker.
+   If the Wi-Fi console cannot use your chosen layout, choose English (US)
+   on **Welcome** or plug in Ethernet. On some older media, the picker is on
+   **Region** instead. To connect to Wi-Fi, press **Ctrl+Alt+F2** to open a
+   text console and log in as `root`.
+2. If the installer shows a `firn-wifi` command, run it, select your Wi-Fi
+   network, and use the chosen layout for the password if prompted. If
+   `firn-wifi` cannot load the map, retry or plug in Ethernet.
+   If the installer shows no `firn-wifi` command, run `nmtui`, choose
+   **Activate a connection**, select your network, and use English (US) keys
+   for the password if prompted.
+3. Once connected, quit the Wi-Fi tool and run `chvt 1` to return to the
+   installer. If you switched to English (US) on **Welcome** just for Wi-Fi,
+   choose your preferred layout again there before continuing.
 
 The serial console on this ISO runs the installer and does not offer a shell.
 
@@ -212,13 +218,14 @@ Once you are connected, install with Firn:
    Firn refuses the installer medium, mounted or ambiguous disks, and targets
    that cannot hold the selected bootc installation.
 3. Choose the filesystem and the encryption and Secure Boot settings offered
-   for your hardware. With Firn 0.15.1, the graphical installer turns on disk
+   for your hardware. With Firn 0.15.2, the graphical installer turns on disk
    encryption when it detects a TPM 2.0. Older media can start with
    **No encryption** even with a TPM. You can change the setting on **Security**.
-4. Set the hostname, locale, time zone, and first user and groups. If you did
-   not choose a keyboard on Welcome, choose it when the installer asks. Add
-   SSH keys and system Flatpaks if you want them. On the graphical installer's
-   **Region** page, type a city name in **Time zone** and pick a match.
+4. Set the hostname, locale, time zone, and first user and groups. If your
+   installer offers the keyboard layout picker on a later page instead of
+   **Welcome**, choose your layout there. Add SSH keys and system Flatpaks
+   if you want them. On the graphical installer's **Region** page, type a
+   city name in **Time zone** and pick a match.
 5. Review the generated recipe. Confirm erasure by typing the exact target-disk
    path; a mismatch aborts before destructive work.
 6. Wait for payload verification and installation to finish. If Firn displays
@@ -264,7 +271,7 @@ You can enroll it without the installer USB drive or the one-time password:
 4. If it does not match, stop. Do not enroll the key. If it matches, press a
    key to go back and select **Continue**, **Yes**, then **Reboot**.
 
-See [Firn's Secure Boot guide](https://github.com/frostyard/firn/blob/v0.15.1/site/content/guides/secure-boot.md#recover-from-a-missed-enrollment)
+See [Firn's Secure Boot guide](https://github.com/frostyard/firn/blob/v0.15.2/site/content/guides/secure-boot.md#recover-from-a-missed-enrollment)
 for more help with the key menu.
 
 #### Use a verified installer USB drive

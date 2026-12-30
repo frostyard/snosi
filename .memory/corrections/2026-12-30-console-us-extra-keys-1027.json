@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "firn-wifi restoration of the installer console map",
+  "correction": "Plain US loadkeys input must explicitly clear the ABNT2/JIS keycodes 89 and 124. Merely reloading ckbcomp's US output leaves these hardware keys from a previous map active. Clear them in the helper even after a partial load and keep Firn's reset in sync.",
+  "evidence": "Blocking ticket 1027 review at Firn 1aa308c1; trixie keymap compilation and the wrapper fixture distinguish omitted rows from explicit VoidSymbol after Brazilian or Japanese Wi-Fi setup.",
+  "promoted_to": "test/firn-wifi-test.py"
+}
