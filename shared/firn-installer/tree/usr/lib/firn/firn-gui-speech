@@ -13,10 +13,15 @@ def command(program, *args):
     return (f"/usr/bin/{program}", *args)
 
 
+helpers = []
+
+
 def start(*args, **kwargs):
     # Only the primary client and its Firn child keep Cage's inherited
     # client-exit notification pipe. The audio and reader helpers must not.
-    return subprocess.Popen(command(*args), close_fds=True, **kwargs)
+    child = subprocess.Popen(command(*args), close_fds=True, **kwargs)
+    helpers.append(child)
+    return child
 
 
 def wait_ready(process, *args):
@@ -113,5 +118,18 @@ try:
         env={**os.environ, "FIRN_SCREEN_READER": "1"},
     ).returncode
 finally:
-    stop_dispatcher(dispatcher)
+    # Cage can now restart in the same systemd unit, so OnSuccess cannot
+    # be responsible for clearing the old Orca and audio processes. Stop
+    # Orca before its speech backend, and the audio processes last.
+    for helper in reversed(helpers):
+        if helper is dispatcher:
+            stop_dispatcher(dispatcher)
+            continue
+        if helper.poll() is None:
+            helper.terminate()
+            try:
+                helper.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                helper.kill()
+                helper.wait()
 sys.exit(status if status >= 0 else 128 - status)
