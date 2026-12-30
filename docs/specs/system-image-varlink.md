@@ -1,9 +1,9 @@
 # Spec: Varlink interface `org.frostyard.SystemImage`
 
 A program without root can ask the system to stage a new image or select the
-previous image for the next boot. Consumers include desktop programs such as
-ChairLift and people using `varlinkctl`. snosi owns the socket, units, polkit
-actions and this contract. The service runs the hidden command
+previous image for the next boot. ChairLift uses `Upgrade`; `varlinkctl` can
+call either method. snosi owns the socket, units, polkit actions and this
+contract. The service runs the hidden command
 `updex system-image-server` from `frostyard-updex` 2.8.0 or later.
 `Upgrade` runs `/usr/libexec/bootc-update-stage`;
 `RollBack` uses `/usr/bin/bootc` without `pkexec`.
@@ -81,7 +81,9 @@ their meaning.
 ### RollBack
 
 Send a single-reply call, without `more`. Read `bootc status --format json`
-first. `targetDigest` is the desired next boot: use
+first. On Snow, that command requires root.
+
+`targetDigest` is the desired next boot: use
 `status.rollback.image.imageDigest` to select the previous image or
 `status.booted.image.imageDigest` to cancel a queued rollback. If an update
 is staged, warn the user before requesting authentication. Only if the user
