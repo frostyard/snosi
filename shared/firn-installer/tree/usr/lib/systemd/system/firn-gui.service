@@ -14,8 +14,7 @@
 # once, and OnFailure= hands tty1 to the TUI kiosk. Three crashes inside 60 s
 # take the same path. OnSuccess= covers a clean exit: firn-gui exits 0 on
 # Quit and Close, even after a failed or cancelled install, and tty1 then
-# gets the TUI instead of a dead screen. If the TUI also exhausts its
-# retries, it leaves a diagnostic on tty1.
+# gets the TUI instead of a dead screen.
 #
 # Seat and runtime settings come from the retired native-installer cage
 # kiosk (snosi-setup.service, proven live 2026-07-17):
