@@ -11,9 +11,9 @@ This test checks that:
      frostyard/core's design tokens at the pinned commit;
   2. every colour the theme writes is one of those tokens (an alpha may
      change, the colour may not);
-  3. the old libadwaita import target still ships but sets no CSS, so an
-     existing account with the old import follows libadwaita in both styles;
-  4. new accounts get no GTK 4 user stylesheet from skel;
+  3. the libadwaita import target is inert on trixie; on forky, every rule
+     is scoped to dark style at normal contrast and leaves the accent alone;
+  4. only forky seeds the one-line import in new accounts;
   5. the gschema override names the shipped theme and a font the image
      installs;
   6. GTK 3 flat buttons stay transparent in backdrop and disabled states;
@@ -56,8 +56,9 @@ STYLE_DB = "service-db:shm/snow_gtk_style"
 STYLE_OBJECT = "/ca/desrt/dconf/shm/snow_gtk_style"  # the same database on the bus
 STYLE_KEY = "/org/gnome/desktop/interface/gtk-theme"
 USER_PRESETS = TREE / "usr/lib/systemd/user-preset"
-LIBADWAITA = THEME / "libadwaita/gtk.css"
-SKEL = TREE / "etc/skel/.config/gtk-4.0/gtk.css"
+LIBADWAITA = Path("usr/share/themes/Snow/libadwaita/gtk.css")
+SKEL = Path("etc/skel/.config/gtk-4.0/gtk.css")
+DARK_NORMAL = "@media (prefers-color-scheme: dark) and (prefers-contrast: no-preference)"
 OVERRIDE = TREE / "usr/share/glib-2.0/schemas/zz0-01-snowlinux-desktop.gschema.override"
 COMPOSITION = REPO / "shared/composition/snow/mkosi.conf"
 PACKAGES = REPO / "shared/packages/snow/mkosi.conf"
@@ -446,10 +447,11 @@ def check_light_style():
           not any(re.search(r"^\s*disable\s+(snow-|\*)", preset.read_text(), re.M)
                   for preset in USER_PRESETS.glob("*.preset")))
     fragment = SUITES / "trixie/snow.conf"
-    check("shared/suite/trixie/snow.conf adds the tree and python3-gi",
+    check("shared/suite/trixie/snow.conf adds the style tree",
           fragment.is_file()
-          and {"ExtraTrees=%D/shared/suite/trixie/snow-tree", "Packages=python3-gi"}
-          <= set(fragment.read_text().splitlines()))
+          and "ExtraTrees=%D/shared/suite/trixie/snow-tree" in fragment.read_text().splitlines())
+    check("both suites ship the Python GI binding needed on trixie",
+          re.search(r"^(?:Packages=|\s+)python3-gi\s*$", PACKAGES.read_text(), re.M) is not None)
     composition = COMPOSITION.read_text().splitlines()
     check("the Snow composition includes shared/suite/trixie/snow.conf",
           "Include=%D/shared/suite/trixie/snow.conf" in composition)
@@ -480,6 +482,58 @@ def check_light_style():
                 (place / name).rmdir()
 
 
+def check_libadwaita():
+    """Checks 3 and 4. Scope the entire colour layer, including legacy names."""
+    shared = TREE / LIBADWAITA
+    check("the shared libadwaita import target ships and applies no CSS",
+          shared.is_file() and not strip_comments(shared.read_text()).strip())
+
+    def absent(path):
+        return not (path.exists() or path.is_symlink())
+
+    check("trixie does not replace the inert shared import target", absent(TRIXIE / LIBADWAITA))
+    for tree in (TREE, TRIXIE):
+        check(f"{tree.relative_to(REPO)} ships no GTK 4 user stylesheet", absent(tree / SKEL))
+    skel = FORKY / SKEL
+    check("forky skel ships just the one-line libadwaita import",
+          skel.is_file() and skel.read_text() == f'@import url("file:///{LIBADWAITA}");\n')
+
+    css_path = FORKY / LIBADWAITA
+    css = strip_comments(css_path.read_text()).strip() if css_path.is_file() else ""
+    colour = r"(?:#[0-9a-fA-F]{6}|rgb\(\d+ \d+ \d+ / \d+%\))"
+    variable = rf"--([a-z-]+):\s*({colour});"
+    named = rf"@define-color\s+([a-z_]+)\s+({colour});"
+    layer = re.fullmatch(
+        re.escape(DARK_NORMAL) + r"\s*\{\s*"
+        rf":root\s*\{{(?P<variables>(?:\s*{variable})+)\s*\}}"
+        rf"(?P<named>(?:\s*{named})+)\s*"
+        rf"banner\s*\{{\s*--banner-color:\s*{colour};\s*\}}\s*"
+        rf"toast\s*\{{\s*background-color:\s*{colour};\s*\}}\s*\}}", css)
+    check("all forky palette rules are colour-only and inside the dark, normal-contrast query",
+          layer is not None)
+    check("forky does not set accent variables or named colours",
+          not re.search(r"(?:--|@define-color\s+)accent", css))
+    if layer:
+        variables = dict(re.findall(variable, layer["variables"]))
+        names = dict(re.findall(named, layer["named"]))
+        check("forky restores Snow's blue window, view and sidebar",
+              {"window-bg-color": "#081b2d", "view-bg-color": "#06111d",
+               "sidebar-bg-color": "#0d263b"}.items() <= variables.items())
+        # These variables have no matching legacy name in libadwaita.
+        css_only = ("active-toggle-", "overview-")
+        check("forky legacy named colours match the palette variables",
+              names == {key.replace("-", "_"): value for key, value in variables.items()
+                        if not key.startswith(css_only)})
+
+    fragment = (SUITES / "forky/snow.conf").read_text()
+    check("the forky snow tree is only selected for Release=forky",
+          re.search(r"^\[Match\]\nRelease=forky\n\s*\[Content\]$", fragment, re.M) is not None
+          and "ExtraTrees=%D/shared/suite/forky/snow-tree" in fragment.splitlines())
+    check("the Snow composition overlays the forky snow tree after the shared tree",
+          re.search(r"^ExtraTrees=%D/shared/snow/tree$.*^Include=%D/shared/suite/forky/snow.conf$",
+                    COMPOSITION.read_text(), re.M | re.S) is not None)
+
+
 def main():
     # 1. the pinned token copy
     digest = hashlib.sha256(TOKENS.read_bytes()).hexdigest()
@@ -502,7 +556,9 @@ def main():
           strip_comments(gtk4).strip() == f'@import url("{GTK4_BASE}");')
 
     # 2. every theme colour is a token
-    for sheet in sorted(THEME.rglob("*.css")):
+    for sheet in sorted(THEME.rglob("*.css")) + [FORKY / LIBADWAITA]:
+        if not sheet.is_file():
+            continue
         rel = sheet.relative_to(REPO)
         bad = off_palette(sheet.read_text(), palette)
         check(f"{rel} uses only design-token colours", not bad, ", ".join(bad))
@@ -512,12 +568,7 @@ def main():
     check("token colours with any alpha pass the palette check",
           not off_palette("a { color: #47b8ef; border-color: rgba(162, 222, 255, .18); }", palette))
 
-    # 3. existing home-directory imports resolve, but cannot override Adwaita
-    check("the legacy libadwaita import target ships and applies no CSS",
-          LIBADWAITA.is_file() and not strip_comments(LIBADWAITA.read_text()).strip())
-
-    # 4. new accounts do not get a user-level GTK 4 override
-    check("skel ships no GTK 4 user stylesheet", not (SKEL.exists() or SKEL.is_symlink()))
+    check_libadwaita()
 
     # 5. the defaults name the shipped theme and an installed font
     override = OVERRIDE.read_text()

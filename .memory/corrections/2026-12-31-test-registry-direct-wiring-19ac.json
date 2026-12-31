@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "test/registry.tsv",
+  "correction": "The Debian leftovers test already ran through make verify and make ci, so it was not an unwired coverage gap. The registry checks direct workflow references, so validate.yml names the test explicitly and the registry lists it as ci.",
+  "evidence": "Blocking review of 8b1f7b4b; ./test/test-registry-test.sh confirms the test is wired into validate.yml, and Makefile runs the same fixture in verify.",
+  "promoted_to": "docs/design/testing.md"
+}

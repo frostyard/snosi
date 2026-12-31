@@ -144,6 +144,17 @@ Image builds have four phases, in order:
    `/usr/share/snosi/enablement-manifest.txt` and sets `user.component`
    xattrs for OCI chunking. Presets recreate links on true first boot.
    It also checks the finished os-release links before OCI and UKI packaging.
+   On Snow and Snowfield, `shared/snow/finalize/gnome-extensions.chroot`
+   runs after schema compilation. It reads the compiled `org.gnome.shell`
+   `enabled-extensions` default, including additions from postinstall, and
+   gets the Shell major from the image's installed `gnome-shell` package.
+   A factory-enabled extension in `/usr/share/gnome-shell/extensions` must
+   ship `extension.js` and `metadata.json` with the matching UUID and Shell
+   major. The guard names each mismatch and stops the build without changing
+   settings or metadata. The guard allows one extension to be absent from
+   the image: `intuneme extension install` installs it per user under
+   `~/.local/share/gnome-shell/extensions/`. This checks compatibility
+   declarations, not whether an extension works in a running GNOME session.
    `shared/security/no-private-keys.finalize` then fails the build if any
    build-time private key remains ([ADR-0019](../adr/0019-no-build-time-private-keys-in-images.md));
    sysexts run it on `/usr` and `/opt` through
@@ -176,6 +187,10 @@ Image builds have four phases, in order:
    `/usr/libexec/snosi-health-report`, and it fails a build that ships
    `/etc/snosi-health` ([ADR-0029](../adr/0029-snosi-health-records-problems.md),
    [ADR-0030](../adr/0030-floe-sends-problem-reports-with-admin-consent.md)).
+   `shared/outformat/image/finalize/bootc-finalize-durable.finalize` rejects a
+   finished bootc image without a readable, non-empty regular
+   `bootc-finalize-staged.service.d/10-durable.conf` under
+   `/usr/lib/systemd/system/`.
    `shared/bootc-secure/finalize/coredump.finalize` (secure composition)
    fails the build unless systemd-coredump ships with `Storage=none`,
    `ProcessSizeMax` at most 1G, `%d` and `%F` in `kernel.core_pattern`, no
@@ -224,7 +239,8 @@ when the forky fragments are cut out. The suite-specific content today:
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
 | dracut TPM module list (`20-tpm-luks.conf`) | `systemd-pcrphase` (dracut 106) | `systemd-pcrextend` (dracut 112), in `shared/suite/forky/{base,floe,snow}-tree` |
 | Product APT backports source and pin (`shared/floe/tree`, `shared/snow/tree`) | `trixie-backports` | `forky-backports`, in `shared/suite/forky/floe-tree` (Floe and Sundog, added last by `shared/suite/forky/floe.conf`) and `shared/suite/forky/snow-tree` (Snow and Snowfield, added last by `shared/suite/forky/snow.conf`) |
-| GTK 4 light style (Snow, Snowfield; [ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)) | `shared/suite/trixie/snow.conf`: `python3-gi`, and `shared/suite/trixie/snow-tree` with the `Snow-light` theme, `snow-gtk-style.service` and the dconf `user` profile | `Snow/gtk-4.0/gtk.css` in `shared/suite/forky/snow-tree`: GTK follows the style itself |
+| GTK 4 light style (Snow, Snowfield; [ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)) | `shared/suite/trixie/snow.conf` adds `shared/suite/trixie/snow-tree` with the `Snow-light` theme, `snow-gtk-style.service` and the dconf `user` profile | `Snow/gtk-4.0/gtk.css` in `shared/suite/forky/snow-tree`: GTK follows the style itself |
+| Native libadwaita colours (Snow, Snowfield; [ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)) | Shared comment-only `Snow/libadwaita/gtk.css`, no skel import | `shared/suite/forky/snow-tree` replaces the import target with dark, normal-contrast colours and seeds the one-line import in `/etc/skel/.config/gtk-4.0/gtk.css` |
 | First-login keyring (Snow, Snowfield; [Debian #1035061](https://bugs.debian.org/1035061)) | `shared/suite/trixie/snow.conf` masks the packaged `gnome-keyring-daemon` user socket and service in `/usr` after dpkg; its user preset disables both names. PAM can start the daemon on password login without a race against these units. Existing `/etc` wants links cannot start the masked units. The GCR, OpenSSH and GnuPG agent units are unchanged. Remove the masks and preset when trixie retires or Debian ships the fix there. | The package includes the upstream fix; no mask or preset override. |
 | `/var` outcome map | `var-outcomes.txt` plus `var-outcomes.trixie.txt` | `var-outcomes.txt` plus `var-outcomes.forky.txt` |
 | Ghostscript CMap links (`/var/lib/ghostscript/CMap`) | the shared `ghostscript.conf` recreates the Trixie `poppler-data` link set | `shared/suite/forky/base-tree/usr/lib/tmpfiles.d/ghostscript-forky.conf` supplements it with only Forky's additional links; a suite switch preserves `/var` |
@@ -364,8 +380,9 @@ are masked. The most recent build-root compatibility recheck is in `AGENTS.md`.
 
 ## Runtime update and policy
 
-The base's `bootc-update-stage.timer` invokes
-`mkosi.images/base/mkosi.extra/usr/libexec/bootc-update-stage`: it uses
+The base's `bootc-update-stage.timer` starts the stager (through a
+[timer-only gate](#metered-connections) on Snow and Snowfield).
+`mkosi.images/base/mkosi.extra/usr/libexec/bootc-update-stage` uses
 Podman to pull under the strict update policy in
 `/usr/lib/snosi/containers/bootc-policy.json` (ADR-0025; the system
 `/etc/containers/policy.json` accepts workload images), prunes stale
@@ -385,6 +402,43 @@ line distinguishes a verified download from a verified unlock; see the
 [update state contract](../integration-contracts.md#bootc-status-and-update-state).
 The desktop helper is ack-gated per digest and requires `libnotify-bin` on
 graphical products.
+
+At shutdown, the `bootc-finalize-staged.service` drop-in syncs `/sysroot` to
+reduce the risk of losing merged `/etc`. It also syncs `/boot` and requests a
+FAT device cache flush if the ESP is mounted there. It does not mount the
+ESP; encrypted installs on bootc 1.17.5 may have no `/boot` automount, in
+which case the drop-in does not flush the ESP
+([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
+
+### Metered connections
+
+The Snow and Snowfield tree redirects `bootc-update-stage.timer`,
+`brew-update.timer`, `brew-upgrade.timer` and `updex-update.timer` to instances of
+`snosi-update-unmetered@.service`. After network-online, the dispatcher
+uses the base-owned `/usr/libexec/snosi-network-is-metered`, also used by
+the [automatic Flatpak updater](../adr/0073-review-flatpak-permission-changes.md).
+The helper reads NetworkManager's system-wide D-Bus `Metered` property
+via `Properties.Get` with a two-second reply timeout and no service
+auto-start.
+Only `1` (yes) or `3` (guess yes) causes a skip. Unknown, no
+NetworkManager and failed queries leave the original update path available.
+
+A skip completes the dispatcher successfully, logs a deferral and leaves
+the original service, bootc deployment state and last check untouched.
+On other results it starts and waits for the original service, which still
+reports its own failures. The timer schedules do not change; the Homebrew
+intervals still count from when the scheduled attempt ends. On the next
+run the dispatcher asks again.
+It does not interrupt an already running update on a network change.
+The bootc instance's separate runtime marker gives the MOTD and
+`snosi-update-status` a last-scheduled-run advisory without treating a
+skip as a check or a failure. Homebrew and feature deferrals are visible
+only in the journal. See the [reader contract](../integration-contracts.md#bootc-status-and-update-state)
+and [ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md).
+`test/metered-updates-test.py` exercises the gate with stubbed D-Bus and
+systemctl; it does not prove a live timer fired.
+
+### Manual image updates
 
 A program without root can start the same stager through
 `/run/frostyard/org.frostyard.SystemImage`

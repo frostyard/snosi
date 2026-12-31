@@ -401,7 +401,8 @@ grep -Fq '/usr/lib/snosi/esp.sh' "$reconciler"
 # carries ostree 2026.6's ostree#3681 static-delta Flatpak fix, and main run
 # 41939252558 was its secure revalidation. That trixie 1.17.3/2026.6 pair,
 # the forky 1.17.4/2026.6 pair and the 1.17.4/2026.7 pair of both suites
-# (build 202611180102, trixie main run 45111303366) are history too.
+# (build 202611180102, trixie main run 45111303366) are history too, as is
+# the 1.17.5/2026.7 pair of both suites (build 202611241429).
 # Revalidate the complete pair of a suite whenever either package of that
 # suite changes.
 #
@@ -679,13 +680,13 @@ if run_pair_guard "$contract_bootc" 2026.5-frostyard202610252315~deb13 1 >/dev/n
     exit 1
 fi
 # The forky image ships the forky contract: its pinned bootc passes against
-# it, and the previous bootc does not.
+# it, and a mismatched bootc does not.
 run_pair_guard "${forky_bootc_pin%%-*}" "$forky_libostree_pin" 1 "$forky_contract" >/dev/null || {
     echo "bootc-pair rejected the pinned forky pair with the forky contract" >&2
     exit 1
 }
-if run_pair_guard 1.17.5 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null 2>&1; then
-    echo "bootc-pair accepted the previous bootc with the forky contract" >&2
+if run_pair_guard 0.0.0 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null 2>&1; then
+    echo "bootc-pair accepted a mismatched bootc with the forky contract" >&2
     exit 1
 fi
 

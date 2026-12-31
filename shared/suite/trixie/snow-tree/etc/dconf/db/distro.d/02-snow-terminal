@@ -1,0 +1,8 @@
+# Trixie factory shortcut. An existing user list of custom keybindings wins.
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/snow-terminal/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/snow-terminal]
+name='Terminal'
+command='/usr/bin/ptyxis --new-window'
+binding='<Control><Alt>t'

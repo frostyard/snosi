@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Timer-only entry point. The original services (and the stager itself)
+# still accept manual requests without checking the network meter.
+case "${1:-}" in
+    bootc-update-stage|brew-update|brew-upgrade|updex-update) unit="$1.service" ;;
+    *) exit 2 ;;
+esac
+
+if "${0%/*}/snosi-network-is-metered"; then
+    printf 'Automatic %s deferred: NetworkManager reports a metered connection. Will check again at the next scheduled run.\n' "$1"
+    if [ -n "${RUNTIME_DIRECTORY:-}" ]; then
+        touch -- "$RUNTIME_DIRECTORY/deferred" || :
+    fi
+    # Successful oneshot completion also re-arms OnUnitInactiveSec.
+    exit 0
+fi
+
+if [ -n "${RUNTIME_DIRECTORY:-}" ]; then
+    rm -f -- "$RUNTIME_DIRECTORY/deferred" || :
+fi
+# Wait for the original service so inactivity-based Brew timers still count
+# from the end of the work. Its commands, user and journal are unchanged.
+if systemctl start "$unit"; then
+    exit 0
+else
+    status=$?
+fi
+# The failed update unit already reports its own failure to snosi-health.
+# Report dispatch failures (no failed target unit) on the dispatcher itself.
+systemctl is-failed --quiet "$unit" && exit 0
+exit "$status"

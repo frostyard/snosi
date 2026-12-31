@@ -234,12 +234,11 @@ re-opens the guard's scope explicitly.
 **Delta semantics:** for `Overlay=yes` images the finalize `$BUILDROOT` is the
 sysext DELTA (the overlay upper layer — exactly what ships), not the merged
 base view. Only list paths the sysext itself provides. A package that is also
-in the base image (e.g. `wget`, `gcc`, `make`, `automake`) is "already
-installed" at build time, contributes nothing to the delta, and its paths will
-always fail the check even though they exist at runtime — caught live when
-`wget` in debdev's list failed CI on the first run.
+in the base tree need not contribute any paths to the delta. Do not list
+base-owned paths even if they exist at runtime: `wget` in debdev's list
+failed CI on the first run.
 
-`code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `paseo`, and `sunshine` are the current exceptions to the `Packages=` line: each downloads a pinned upstream artifact with `verified_download()` and installs it with `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
+For some extensions the primary program comes from the install script, not `Packages=`. For example, `code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `paseo`, and `sunshine` install pinned upstream debs with `verified_download()` and `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
 
 ## Sysext-Specific Extra Files
 
@@ -978,8 +977,14 @@ and links a revision, and the revision takes effect at the next boot (see
 reboots the machine. The timer runs every 6 hours
 (`OnCalendar=*-*-* 00/6:00:00`) with a 1 hour random delay
 (`RandomizedDelaySec=3600s`), catches up after downtime (`Persistent=true`)
-and runs only on AC power (`ConditionACPower=true`). See
+and starts a service that runs only on AC power (`ConditionACPower=true`). See
 [updex ADR-0016](https://github.com/frostyard/updex/blob/main/docs/adr/0016-automatic-sysext-updates-apply-at-next-boot.md).
+
+On Snow and Snowfield, a [timer-only gate](build-pipeline.md#metered-connections)
+defers scheduled runs on metered connections and rechecks at the next
+scheduled run. Manual `updex features update` and Snow Manager's feature
+update still work while metered. The service's AC-power condition and
+`updex-suite-switch.service` do not change.
 
 An existing host gets the timer when `preset-reconcile.service` sees it as a
 new unit in `/usr/share/snosi/enablement-manifest.txt`. On the first upgrade
@@ -1030,7 +1035,9 @@ which the next live refresh or boot merges); `features check` also shows the
 newest available version. `LINKED` different from `RUNNING` means an update
 waits for a live refresh or a reboot. `updex daemon status` shows
 whether the timer is enabled, its next run and the last result;
-`journalctl -u updex-update.service` shows the runs.
+`journalctl -u updex-update.service` shows the runs. On Snow and Snowfield,
+`journalctl -u snosi-update-unmetered@updex-update.service` shows metered
+deferrals, which do not run the update service or write an update result.
 
 **A revision that needs a base change.** When a sysext revision depends on a
 base change, set `UPDEX_MIN_IMAGE_VERSION=<14-digit IMAGE_VERSION>` in its
@@ -1042,10 +1049,12 @@ new enough staged image links the revision before it reboots. When the running
 image is also new enough, a live refresh can merge the revision at once. When the
 running image is older than `<value>`, updex skips the live refresh and warns
 `refresh skipped: <component> needs image >= <value> (running image
-<running>); it takes effect at the next boot`. Not used yet: before the first use, confirm that published images
-carry the OCI manifest annotation `org.opencontainers.image.version`
-(frostyard/snosi#1126). Without that annotation every host with a staged
-image update refuses the revision until it reboots.
+<running>); it takes effect at the next boot`. For `bootc status` to know
+that version, bootc 1.17.7 can use the OCI config label
+`org.opencontainers.image.version` without a manifest annotation. Older
+bootc builds such as 1.17.5 read the annotation for composefs deployments
+(frostyard/snosi#1126). Snosi publication still requires both fields to
+match `IMAGE_VERSION`.
 
 ### When a sysext update takes effect
 
@@ -1356,11 +1365,11 @@ it is only a Recommends of GTK/Adwaita and mkosi builds recommends-off.
   in lookup order.
 - **gsettings/gschema overrides cannot ride sysexts**: defaults only take effect
   via recompiled `gschemas.compiled`, which is a shadow-the-singleton cache
-  (same failure shape as the icon cache). App-pointing defaults (logo-menu
-  buttons, dock favorites) ship in the snow base tree instead
-  (`zz0-01-snowlinux-desktop` / `zz0-02-snowlinux-apps` overrides) — GNOME
-  degrades gracefully when the referenced app is not merged: missing
-  favorites are skipped, logo-menu buttons spawn nothing.
+  (same failure shape as the icon cache). Snow ships its system overrides
+  for dock favorites and Logo Menu commands in the image tree, not the sysext
+  (`zz0-01-snowlinux-desktop` / `zz0-02-snowlinux-apps`). GNOME skips missing
+  favorites, and Logo Menu hides optional command entries when the executable
+  is missing.
 - A running GNOME Shell may not notice icons from a sysext merged mid-session
   (theme rescan is gated on directory mtimes); icons are reliably present from
   the next session start. The `.desktop` entry itself appears without a cache
@@ -1677,14 +1686,21 @@ repeat it in TOML. See [ADR-0061](../adr/0061-keep-feature-copy-beside-the-recip
 - `name` is the display name; `summary` is a short line about what the
   extension does; `description` explains what it does and who needs it.
   Use plain text. If licensing affects the choice, say so in the description.
+- `programs` is a required, nonempty array of nonblank, single-line
+  plain-text names, in display order. List just the main tools by names a
+  person will recognize. Check each name against what the extension installs
+  (its recipe, install scripts and required payload paths), and update the
+  list when that payload changes. Do not list versions, sizes, incidental
+  dependencies or tools the extension only integrates with.
 - `[links]` has a `project` link to the upstream project or its docs,
   a `documentation` link to a guide for the extension, or both. Use the
   extension's Frostyard guide, not the Frostyard home page. An optional
   `license` link points to the licence terms. Links must be absolute HTTPS
   URLs without credentials.
 - Check copy against the Frostyard extension guide and upstream project.
-  Don't infer package inventories, download sizes or activation effects
-  from recipe inputs or upstream documentation.
+  The authored program highlights are not a package inventory. Exact package
+  inventories, download sizes and activation effects still need evidence tied
+  to the artifact.
 
 `python3 scripts/feature-catalog.py` checks the source files without a build.
 `make ci` also tests the check and the base install hook. The base finalizer
@@ -1694,7 +1710,9 @@ object keyed by feature ID, with the validated TOML fields as values. It
 is copy only: use it to enrich features already offered by updex, never
 to discover installable features. In particular, the base is shared by all
 products; the catalogue doesn't override product-specific visibility.
-No consumer changes in this build step.
+`programs` is an additive field in schema 1. Readers can ignore it or omit
+just the program list if it is absent or invalid; it does not replace the
+existing description or links.
 
 ## Adding a New Sysext
 

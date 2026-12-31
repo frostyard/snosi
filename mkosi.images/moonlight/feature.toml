@@ -1,6 +1,7 @@
 name = "Moonlight"
 summary = "Play games streamed from another computer"
 description = "Play games that are running on another computer by streaming their video and sending back your controls. Choose this on the device you play from; the gaming computer needs a host such as Sunshine."
+programs = ["Moonlight"]
 
 [links]
 project = "https://moonlight-stream.org"

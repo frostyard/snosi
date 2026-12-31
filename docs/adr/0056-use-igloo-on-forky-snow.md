@@ -24,19 +24,25 @@ It runs Igloo, with Igloo's window class for dock grouping. The canonical
 `org.frostyard.Igloo.desktop` entry remains addressable but is hidden from
 app search. The image provides a `ptyxis` command alias, rather than
 rewriting user keybindings, favorites, or Logomenu settings. Forky supplies
-an overridable Ctrl+Alt+T default and points its Logomenu and Bold Brew
-factory launchers at Igloo.
+an overridable Ctrl+Alt+T default and points the Logo Menu's default
+Terminal command and the separate Bold Brew desktop launcher at Igloo.
+Trixie supplies the same overridable binding with its existing
+`/usr/bin/ptyxis --new-window` command; Forky's shortcut file and command stay
+unchanged.
 
 ## Consequences
 
-- Snowfield shares the selection; Trixie and the other products do not
-  receive the Forky launcher hook or shortcut.
+- Snowfield shares each suite's selection. Products other than Snow and
+  Snowfield receive neither launcher hook nor shortcut. Trixie Snow and
+  Snowfield receive their own Ptyxis shortcut, not the Forky Igloo hook.
 - Existing pins to the Ptyxis desktop ID and shortcuts calling `ptyxis`
-  resolve to the booted image's terminal. Existing custom keybinding lists
-  take precedence over the factory Ctrl+Alt+T binding. Rolling back to
-  a Ptyxis deployment restores its launcher, command and defaults; the
-  image does not migrate dconf or favorites. Igloo's own first-use import of
-  compatible Ptyxis preferences does not remove the Ptyxis data.
+  resolve to the booted image's terminal. On both suites, new and existing
+  accounts that have not set a custom keybinding list receive the factory
+  Ctrl+Alt+T binding; any existing list takes precedence. Rolling back selects
+  the older deployment's launcher, command and factory defaults; the image does
+  not migrate dconf or favorites. Igloo's own
+  first-use import of compatible Ptyxis preferences does not remove the
+  Ptyxis data.
 - The Igloo Flatpak can remain installed, but it shares the canonical
   desktop and D-Bus application ID with the native package. Both are not
   supported as independent simultaneous instances. The image does not

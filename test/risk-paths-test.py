@@ -280,6 +280,13 @@ required_coverage = {
     "mkosi.profiles/sundog/mkosi.conf": "secure-boot",
     "shared/kernel/scripts/postinst/mkosi.postinst.chroot": "secure-boot",
     "shared/bootc-secure/check-unlock-layout.sh": "secure-boot",
+    "mkosi.images/base/mkosi.extra/usr/libexec/snosi-network-is-metered": "update-verification",
+    "shared/composition/snow/mkosi.conf": "update-verification",
+    "shared/packages/snow/mkosi.conf": "update-verification",
+    "shared/snow/tree/usr/libexec/snow-flatpak-update": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/user/snow-flatpak-update.service": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/user/snow-flatpak-update.timer": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/user/graphical-session.target.wants/snow-flatpak-update.timer": "update-verification",
     "shared/packages/sundog/mkosi.conf": "secure-boot",
     "shared/composition/sundog/var-outcomes.txt": "secure-boot",
     "mkosi.images/base/mkosi.extra/usr/bin/snosi-kargs": "tpm",
@@ -297,9 +304,23 @@ required_coverage = {
     "mkosi.images/base/mkosi.extra/usr/libexec/bootc-update-stage": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.service": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.timer": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/snosi-update-unmetered@.service": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/bootc-update-stage.timer.d/10-metered.conf": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/updex-update.timer.d/10-metered.conf": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/brew-update.service": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/brew-update.timer": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/brew-upgrade.service": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/brew-upgrade.timer": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system-preset/01-homebrew.preset": "update-verification",
+    "shared/snow/tree/usr/libexec/snosi-update-unmetered": "update-verification",
+    "shared/composition/snow/mkosi.conf": "update-verification",
+    "mkosi.images/base/mkosi.extra/etc/update-motd.d/86-bootc-update-staged": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system-preset/04-bootc-update.preset": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system-preset/05-updex.preset": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/bin/snosi-stream": "update-verification",
+    "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-finalize-staged.service.d/10-durable.conf": "secure-boot",
+    "shared/outformat/image/mkosi.conf": "secure-boot",
+    "shared/outformat/image/finalize/bootc-finalize-durable.finalize": "secure-boot",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/snosi-system-image.socket": "authentication",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/snosi-system-image@.service": "authentication",
     "mkosi.images/base/mkosi.extra/usr/share/polkit-1/actions/org.frostyard.SystemImage.policy": "authentication",
@@ -328,7 +349,13 @@ required_coverage = {
     "mkosi.profiles/firn-installer/mkosi.conf": "destructive-disk-operations",
     "shared/firn-installer/catalog.json": "installer",
 }
-for path, boundary in required_coverage.items():
+# Snow's composition also loads the site rc hook; require both boundaries.
+completion_coverage = {
+    "shared/composition/snow/mkosi.conf": "authentication",
+    "shared/snow/scripts/postinstall/brew-completion.chroot": "authentication",
+    "shared/snow/tree/etc/bash_completion.d/snow-brew.sh": "authentication",
+}
+for path, boundary in (*required_coverage.items(), *completion_coverage.items()):
     covering = covering_boundaries(entries, path)
     if boundary not in covering:
         fail(f"{path} must be covered by an entry whose why names {boundary} (got {covering or 'none'})")
@@ -360,9 +387,10 @@ for glob in globs:
         if not matched:
             fail(f"stale risk-path glob: {glob}")
 
-for path in required_coverage:
+coverage_paths = required_coverage.keys() | completion_coverage.keys()
+for path in sorted(coverage_paths):
     if path not in tracked_files:
-        fail(f"coverage path {path} is not a tracked file; update required_coverage")
+        fail(f"coverage path {path} is not a tracked file; update the coverage list")
 
 unlock_prefix = "shared/bootc-secure/tree/usr/lib/dracut/modules.d/91snosi-unlock-layout/"
 unlock_files = sorted(path for path in tracked_files if path.startswith(unlock_prefix))
@@ -511,4 +539,4 @@ if validate.count(command) != 1:
     fail("validate.yml must run risk-paths-test.py exactly once")
 
 l1_entries = sum(1 for glob, level, why in entries if level == "L1")
-print(f"risk-paths-test: PASSED ({len(entries)} entries, {l1_entries} at L1, {len(tracked_files)} tracked files, {self_test_cases} self-test cases, {len(required_coverage)} coverage paths, {len(unlock_files)} startup keyboard files, {len(worker_files)} Worker L1 files, {resolved_packages} registry/SHA-512 packages)")
+print(f"risk-paths-test: PASSED ({len(entries)} entries, {l1_entries} at L1, {len(tracked_files)} tracked files, {self_test_cases} self-test cases, {len(coverage_paths)} coverage paths, {len(unlock_files)} startup keyboard files, {len(worker_files)} Worker L1 files, {resolved_packages} registry/SHA-512 packages)")

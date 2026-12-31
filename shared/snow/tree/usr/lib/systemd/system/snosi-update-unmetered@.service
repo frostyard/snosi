@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+[Unit]
+Description=Run scheduled %i unless the connection is metered
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RuntimeDirectory=snosi-update-unmetered/%i
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/libexec/snosi-update-unmetered %i

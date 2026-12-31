@@ -1,6 +1,6 @@
 # 0051 — Move the :forky tag automatically after trixie's checks
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR-0076](0076-advance-forky-without-waiting-for-main.md) (replace the head-of-main move guard with the pre-push ancestry check)
 - **Date:** 2026-12-28
 
 ## Context
