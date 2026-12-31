@@ -310,6 +310,12 @@ that path, so this file does not replace a package conffile.
 - `.flatpakref`, `.flatpak`, and `appstream:` use
   `io.github.kolunmi.Bazaar.desktop`. Bazaar and the archive app File Roller
   are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
+- FLAC (`audio/flac` and its `audio/x-flac` alias) uses
+  `org.gnome.Decibels.desktop` when Audio Player is installed; otherwise GIO
+  keeps the existing handler. Audio Player is also a core Snow app in
+  [`flatpaks/snow.json`](../../flatpaks/snow.json). The explicit names matter
+  because Firefox declares `audio/flac`, while Audio Player declares the
+  `audio/x-flac` alias rather than that canonical type.
 - ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
 
 Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
