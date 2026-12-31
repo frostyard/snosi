@@ -58,25 +58,21 @@ Two containers policies ship, and they differ in scope (ADR-0025).
 The strict update policy `/usr/lib/snosi/containers/bootc-policy.json` lives in
 immutable `/usr`. It rejects every unlisted image and accepts only the four
 `sigstoreSigned` Frostyard scopes. `bootc-update-stage` passes it to Podman with
-`--signature-policy`. Root dotfiles and `/etc` drift cannot weaken it. That
-pull is the gate: bootc then stages from local storage only.
+`--signature-policy` when pulling. Root dotfiles and `/etc` drift cannot
+weaken it. For managed updates, bootc imports from the private download store.
 
-The stage is two-phase, because bootc resolves the mutable local tag again and
-another root process can retag between the check and the stage. The stager
-stages locked (`--download-only`), then checks the staged digest. A locked
+The stage is two-phase because bootc resolves the mutable local tag again.
+The stager stages locked (`--download-only`), then checks the staged digest. A locked
 deployment is never finalized at shutdown. Only a matching deployment is
 unlocked with `bootc upgrade --from-downloaded`, which performs no new fetch. A
-mismatch stays locked, so it never applies, and the next run replaces it.
-A locked deployment whose digest equals the verified update is unlocked on
-the next run that checks the registry, even when an operator staged it with
-`--download-only`. Snow and Snowfield
-[defer scheduled checks on metered connections](installing.md#after-installation).
+mismatch stays locked, so it never applies. A later verified pull of the
+same digest can unlock a deployment left in `--download-only` state.
+Snow and Snowfield [defer scheduled checks on metered connections](installing.md#after-installation).
 To hold scheduled OS updates, mask `bootc-update-stage.timer`.
 
-Stager runs are serialized by a lock in `/run/snosi`, so two runs cannot
-interleave their stage and unlock. An operator who runs `bootc switch` or
-`bootc upgrade` by hand at that moment is a trusted root action and is not
-covered by the lock.
+The stager and `snosi-stream` share `/run/snosi/update-stage.lock`. Bare
+`bootc` commands use neither the lock nor the private download store
+([ADR-0079](adr/0079-isolate-the-os-download-store.md)).
 
 The system policy `/etc/containers/policy.json` accepts ordinary workload
 images by default. It keeps the four Frostyard scopes `sigstoreSigned`. A
@@ -89,15 +85,14 @@ retired provisioning rule never ran
 
 The system policy does not protect manual operations. A manual `bootc switch` to
 a foreign registry image is no longer refused by policy. Protection there is
-weaker: the stager refuses to auto-update from that image and records
-`outcome=failed` on every run, which the motd and `snosi-update-status` show.
+weaker: the stager's strict pull policy rejects foreign registry images.
 The Secure Boot result for such an image is unproven (ADR-0025 Phase 4). Do not
 claim it as a safeguard. Manual pulls of lookalike repositories
 (`ghcr.io/frostyard/snow-x`) are unverified; the stager still refuses them.
 
-A root `~/.config/containers/registries.d` hides the sigstore attachments. The
-stager then fails closed: its pull fails and every run records `outcome=failed`.
-Fail closed is the decided behaviour for that case.
+A root `~/.config/containers/registries.d` can hide the sigstore attachments,
+causing a strict-policy pull to fail. If the registry manifest already matches
+the booted digest, the stager skips the pull and records `outcome=current`.
 
 Private MOK and PCR keys never enter OCI images or installed systems.
 The recovery credential is separate from signing authority and never belongs in

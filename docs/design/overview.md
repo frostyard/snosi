@@ -574,8 +574,8 @@ behavior or of the original FD failure's precise cause.
 
 ## Updates and sysexts
 
-The base's `bootc-update-stage.timer` pulls the followed OCI image using
-Podman under the strict update policy in
+The base's `bootc-update-stage.timer` uses Podman for needed pulls under
+the strict update policy in
 `/usr/lib/snosi/containers/bootc-policy.json`, stages a checked digest without
 rebooting, and records `/run/snosi/update-check` and
 `/run/snosi/update-staged`. The motd and desktop notifier consume these
@@ -584,6 +584,9 @@ uses `update-check` as history and reads live bootc state for the next boot.
 On Snow and Snowfield, the OS, Homebrew and feature (sysext) timers defer
 on metered connections without gating manual updates
 ([ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md)).
+The stager and stream switch share a private overlay download store and run
+lock. If a transfer marker remains, the next pull resets the download
+cache, not the bootc deployment repository or workload store ([ADR-0079](../adr/0079-isolate-the-os-download-store.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its

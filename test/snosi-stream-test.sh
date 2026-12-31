@@ -17,6 +17,8 @@
 set -euo pipefail
 
 PROJECT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=test/lib/bootc-transfer.sh
+source "$PROJECT_ROOT/test/lib/bootc-transfer.sh"
 SCRIPT="$PROJECT_ROOT/mkosi.images/base/mkosi.extra/usr/bin/snosi-stream"
 # The strict update policy path the stager uses; a literal in immutable /usr.
 POLICY_PATH=/usr/lib/snosi/containers/bootc-policy.json
@@ -82,6 +84,10 @@ status)
     cat "$FIXTURE_STATE/$file"
     ;;
 switch | upgrade)
+    if [[ $1 == switch && ${CONTAINERS_STORAGE_CONF:-} != "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" ]]; then
+        echo 'switch did not receive the private storage config' >&2
+        exit 99
+    fi
     if [[ ${FAIL_BOOTC_STEP:-none} == "$1" ]]; then
         echo "error: $1 failed" >&2
         exit "${FAIL_BOOTC_RC:-1}"
@@ -102,6 +108,8 @@ STUB
 
 cat >"$bin/podman" <<'STUB'
 #!/bin/bash
+[[ ${CONTAINERS_STORAGE_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" &&
+   ${CONTAINERS_CONF_OVERRIDE:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer.conf" ]] || exit 99
 printf '%s\n' "$*" >>"$FIXTURE_STATE/podman-calls"
 printf 'podman %s\n' "$*" >>"$FIXTURE_STATE/all-calls"
 case ${1-} in
@@ -213,8 +221,10 @@ status() {
 }
 
 stream_run() {
+    bootc_transfer_fixture "$work/run"
     local -a env_args=(
         "SNOSI_RUN_DIR=$work/run"
+        "SNOSI_TRANSFER_TEST_ROOT=$work/run/transfer-fixture"
         "FIXTURE_STATE=$work/state"
         "DEFAULT_ID=$DEFAULT_ID"
         "DEFAULT_DIGEST=$manifest"
@@ -566,6 +576,11 @@ status "$TARGET_FORKY" "$manifest" true '' '' false >"$work/state/status-locked"
 status "$TARGET_FORKY" "$manifest" false '' '' false >"$work/state/status-unlocked"
 stream_run forky
 check_rc 0 "a forky switch succeeds"
+if [[ ! -e $work/run/transfer-fixture/state/download-in-progress ]]; then
+    pass 'successful switch clears the transfer marker'
+else
+    fail 'successful switch left a transfer marker'
+fi
 check_podman_calls "a forky switch pulls under the strict policy and verifies the tag" \
     'image prune -f' \
     "pull --quiet --signature-policy $POLICY_PATH $TARGET_FORKY" \
@@ -863,10 +878,10 @@ else
     fail "the command pins the strict update policy path exactly once (found ${policy_lines})"
 fi
 
-pull_lines=$(grep -E '(^|[^[:alnum:]_])podman pull' "$SCRIPT" |
+pull_lines=$(grep -E '(^|[^[:alnum:]_])transfer_pull ' "$SCRIPT" |
     grep -vE '^[[:space:]]*#' | grep -vE '^[[:space:]]*echo ' || true)
 if [[ -n $pull_lines ]] &&
-        [[ $(grep -c . <<<"$pull_lines") == $(grep -cF -- '--signature-policy "$BOOTC_POLICY"' <<<"$pull_lines") ]]; then
+        [[ $(grep -c . <<<"$pull_lines") == $(grep -cF -- 'transfer_pull "$BOOTC_POLICY"' <<<"$pull_lines") ]]; then
     pass "every podman pull in the command names the strict update policy"
 else
     fail "every podman pull in the command names the strict update policy (lines: ${pull_lines:-none})"
@@ -884,7 +899,7 @@ else
     pass "the command allows no environment override of its policy path"
 fi
 
-if grep -Fq 'exec {lock_fd}>"$RUN_DIR/update-stage.lock"' "$SCRIPT"; then
+if grep -Fq 'exec {lock_fd}>"$transfer_lock_dir/update-stage.lock"' "$SCRIPT"; then
     pass "the command takes the stager's update-stage.lock"
 else
     fail "the command takes the stager's update-stage.lock"

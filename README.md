@@ -56,8 +56,8 @@ Old installer ISOs are the exception: each ISO publication prunes them
 The root `mkosi.conf` builds the base image and the sysexts; each product
 profile in `mkosi.profiles/` adds its payload, kernel and the secure bootc
 fragment. `/usr` is immutable, `/etc` is managed by the deployment and
-`/var` persists. On an installed host, `bootc-update-stage.timer` pulls the
-next signed image and stages it for the next reboot. Separately,
+`/var` persists. On an installed host, `bootc-update-stage.timer` stages
+signed updates for the next reboot. Separately,
 `updex-update.timer` stages feature (sysext) updates for the next boot.
 On Snow and Snowfield, both timers defer downloads on metered connections.
 The [overview](docs/design/overview.md#updates-and-sysexts) has the details.

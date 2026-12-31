@@ -42,6 +42,7 @@ verify:
 	./test/bootc-secure-forky-promotion-test.sh
 	./test/snosi-stream-test.sh
 	python3 ./test/metered-updates-test.py
+	./test/bootc-container-policy-test.sh
 	./test/bootc-finalize-durable-guard-test.sh
 	./test/package-history-test.sh
 	./test/snow-boot-menu-name-test.sh

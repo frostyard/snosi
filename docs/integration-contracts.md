@@ -104,9 +104,26 @@ The updater reads `spec.image` plus booted/staged/rollback digests and
 checks the staged `imageDigest` against the Podman-pulled manifest digest.
 `bootc switch` to an identical spec can silently no-op, so a successful
 command exit is not a stage proof. The stager's strict update policy in `/usr`
-(`/usr/lib/snosi/containers/bootc-policy.json`) accepts narrowly scoped GHCR
-repositories, then allows already-verified local `containers-storage:` for
-bootc consumption.
+(`/usr/lib/snosi/containers/bootc-policy.json`) gates registry pulls to the
+signed GHCR product scopes. Bootc imports the verified image from local
+`containers-storage`.
+
+Managed pulls, temporary package-list containers, and dangling-image pruning
+use `/var/lib/snosi-bootc-transfer/storage`, with run state under
+`/run/snosi-bootc-transfer`. Bootc sees the same overlay store only for the
+local import. Both callers hold `/run/snosi/update-stage.lock` during the
+preflight and transfer. If the stager's read-only registry lookup matches
+the booted manifest, it skips the pull without setting or clearing the
+marker. This never authorizes staging. Before attempting a pull, write a
+durable marker. A successful transfer, a normal pull error, or the managed
+pull-stop handler syncs the private filesystem before removing the marker.
+The units send TERM to the service cgroup and allow 90 seconds to stop
+before escalating to KILL; they stop before unmounting `/var/lib`. The
+preflight unmounts leftover private mounts and resets a marked store before
+another pull. A failed reset stops before pull or stage. The default store
+is not repaired or pruned; only the legacy OS tag for the followed or
+target product stream is eligible for retirement.
+See [ADR-0079](adr/0079-isolate-the-os-download-store.md).
 
 The sole shipped stager writes key/value files under `/run/snosi/`:
 

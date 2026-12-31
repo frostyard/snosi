@@ -232,10 +232,8 @@ None open; the question below is decided.
 - **Registries.d override for the stager:** decided 2026-10-29. The stager runs
   as root, so a `/root/.config/containers/registries.d` would hide the sigstore
   attachments and fail updates closed. Podman has no flag for the registries.d
-  path (`--registries-conf` is a different file). Fail closed is enough: the
-  pull fails, `outcome=failed` is recorded on every run, and the motd and
-  `snosi-update-status` show it. A visible failure that stages nothing is the
-  safe result, so no further mechanism is added.
+  path (`--registries-conf` is a different file). A pull that cannot verify
+  the signature fails closed. See the [current update behavior](../bootc-secure-operations.md#trust-boundaries).
 
 ## References
 
