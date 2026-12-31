@@ -99,6 +99,7 @@ states intent; the categories below hold the record.
 - [adr/0076-advance-forky-without-waiting-for-main.md](adr/0076-advance-forky-without-waiting-for-main.md) — **Proposed:** coalesce waiting Forky builds and advance `:forky` using published source ancestry, not main-tip equality
 - [adr/0077-offer-download-help-for-windows-programs.md](adr/0077-offer-download-help-for-windows-programs.md) — **Proposed:** offer Snow app help instead of running or extracting Windows programs by default
 - [adr/0078-ship-gsconnect-without-background-activation.md](adr/0078-ship-gsconnect-without-background-activation.md) — **Proposed:** install GSConnect on Snow and Snowfield with guarded activation and no phone URI handlers
+- [adr/0080-preserve-old-dpkg-file-lists.md](adr/0080-preserve-old-dpkg-file-lists.md) — **Proposed:** save a real dpkg info directory before linking the deployment file lists
 
 ### Design
 
@@ -171,7 +172,7 @@ when next rewritten.
 
 - [native-ab-contracts.md](native-ab-contracts.md) — historical native OS contract; §7 public keys and installer ISO publication remain in use
 - [integration-contracts.md](integration-contracts.md) — cross-tool producer→consumer contract map with fragility ratings
-- [bootc-secure-assembly-compatibility.md](bootc-secure-assembly-compatibility.md) — assemble-uki.sh compatibility contract with the pinned bootc (1.17.5)
+- [bootc-secure-assembly-compatibility.md](bootc-secure-assembly-compatibility.md) — assemble-uki.sh compatibility contract with the suite-specific bootc pins
 - [bootc-secure-operations.md](bootc-secure-operations.md) — normative secure-bootc operations runbook (pinned by `test/bootc-secure-docs-test.sh`)
 - [native-ab-publication.md](native-ab-publication.md) — historical native OS publication; ISO publication sections still apply
 - [native-ab-capacities.md](native-ab-capacities.md) — historical native OS partition measurements

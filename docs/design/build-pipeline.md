@@ -16,11 +16,20 @@ the main image finalize. It copies the full dpkg database into
 `/usr/lib/sysimage/dpkg`, then installs `shared/outformat/image/dpkg.conf` as
 `/usr/lib/tmpfiles.d/dpkg.conf`. Installing this rule after the snapshot is
 essential: mkosi runs tmpfiles before finalizers, when base and product roots
-still need a normal writable database. The shipped rule maintains per-file `L+`
-links for `status`, `info`, `triggers`, `diversions`, `available` and
-`arch-native` from `/var/lib/dpkg` to that snapshot. At boot it replaces stale
-identity files and populated directories; repeated runs repair the same links.
-See [ADR-0021](../adr/0021-query-deployment-package-metadata.md).
+still need a normal writable database. The shipped config uses `L+` for `status`,
+`triggers`, `diversions`, `available` and `arch-native`, and non-replacing `L`
+for `info`, targeting the deployment snapshot. `dpkg.conf` owns these paths
+and the dpkg directory rules; `apt.conf` must not claim any of them because
+it sorts first. The finalizer rejects a second rule for any of those paths.
+See [ADR-0021](../adr/0021-query-deployment-package-metadata.md) and its
+[`info` migration amendment](../adr/0080-preserve-old-dpkg-file-lists.md).
+
+The vendor wants link for `systemd-tmpfiles-setup.service` pulls in
+`snosi-dpkg-info-migrate.service` before tmpfiles. Its helper renames any
+real `/var/lib/dpkg/info` directory to `/var/lib/dpkg/info.saved.XXXXXXXX/info`
+(the randomly named parent is root-only). It leaves existing backups alone
+and has no copy-and-delete fallback. The `L` rule does not remove a directory
+if the migration fails or is skipped.
 
 The parent `/var/lib/dpkg` remains a real directory. `alternatives/`,
 `statoverride`, `lock*`, `updates/` and `parts/` remain real writable state.
@@ -41,8 +50,12 @@ The frozen `/usr/share/frostyard/<image>.packages.txt` API is unchanged.
 Run `python3 test/live/package-metadata.py` after a fresh installation, two
 successive image updates, and rollback: it compares package queries and apt
 against the frozen inventory and running systemd/bootc versions, and checks
-the link layout. Fixture coverage in `test/package-metadata-test.py` does not
-replace these live lifecycle checks.
+the link layout. For the `info` migration, also capture `dpkg -S` stdout,
+stderr and exit status before and after updating from a published image with
+a stale real `info` directory. Query a file listed by the new deployment and
+check that the old directory's contents and administrator state survive.
+Repeat on trixie and forky and check the link and lookup on a fresh install.
+`test/package-metadata-test.py` exercises scratch roots, not live boot ordering.
 
 
 ## Configuration and script phases
@@ -271,7 +284,7 @@ when the forky fragments are cut out. The suite-specific content today:
 
 | Content | Trixie | Forky |
 | --- | --- | --- |
-| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.5 / 2026.7 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.5 / 2026.7 `~deb14`, `libgpgme45` |
+| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.7 / 2026.8 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.7 / 2026.8 `~deb14`, `libgpgme45` |
 | Bootc host tools (`sg`, `newgrp`, `lsmem`, `script`, `renice`, `nmtui`) | `login`, `util-linux`, `bsdutils` and `network-manager` supply the commands | `shared/suite/forky/host-tools.conf` selects `util-linux-extra`, `bsdutils` and `network-manager-tui` in all four bootc products; `host-tools.finalize.chroot` checks the executables in each finished root |
 | Secure assembly contract (`/usr/lib/snosi/bootc-secure.json`) | `shared/bootc-secure/tree` | `shared/bootc-secure/suite/forky/tree`, added after the shared tree by `shared/bootc-secure/forky.conf` |
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
@@ -372,7 +385,7 @@ second digest probe must agree. No post-assembly chunk pass is permitted.
 The assembler runs ukify inside the pinned candidate, offline, with
 read-only credential binds, a public-only writable work area and no retained
 private material. ukify embeds the candidate's `/usr/lib/os-release` as `.osrel`.
-bootc 1.17.5 makes the BLS title from `PRETTY_NAME` plus `VERSION_ID`,
+bootc makes the Type #2 BLS title from `PRETTY_NAME` plus `VERSION_ID`,
 and records `VERSION_ID` separately as the entry version. Snow's finalizer
 includes its numeric `IMAGE_VERSION` in `PRETTY_NAME` so a user can tell
 which Snow build to select when rolling back. Neither the suite version
@@ -496,9 +509,10 @@ network or a mutable dpkg database.
 
 Published images carry `org.opencontainers.image.version` as both a config
 label and a manifest annotation, and both equal the image's os-release
-`IMAGE_VERSION`. bootc reads the version from the manifest annotation, so
-`shared/outformat/image/check-image-version.sh` checks the packaged image
-and the pushed digest.
+`IMAGE_VERSION`. For composefs deployments, bootc 1.17.7 prefers the image
+config labels and falls back to the manifest annotation.
+`shared/outformat/image/check-image-version.sh` still checks both fields on
+the packaged image and on the pushed digest.
 
 The `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` sidecar
 library writes an identity-bound, write-once package inventory and atomically

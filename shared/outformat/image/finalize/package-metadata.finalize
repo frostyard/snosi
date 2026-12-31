@@ -24,3 +24,24 @@ cp -a "$db" "$snapshot"
 # competing d and L+ rules for /var/lib/dpkg/triggers; tmpfiles ignores one.
 install -D -m 0644 "$SRCDIR/shared/outformat/image/dpkg.conf" \
     "$BUILDROOT/usr/lib/tmpfiles.d/dpkg.conf"
+
+# Reject another effective tmpfiles rule for any of the paths we own. In
+# particular apt.conf sorts before dpkg.conf, so its duplicate d would win.
+systemd-tmpfiles --root="$BUILDROOT" --cat-config | awk '
+    NR == FNR { if ($1 !~ /^#/ && NF >= 2) owned[$2] = 1; next }
+    /^[[:space:]]*#/ { next }
+    NF >= 2 {
+        path = $2
+        gsub(/^["\047]|["\047]$/, "", path)
+        gsub(/\/+/, "/", path)
+        sub(/\/$/, "", path)
+        if (path in owned) count[path]++
+    }
+    END {
+        for (path in owned) if (count[path] != 1) {
+            printf "package-metadata: expected one tmpfiles rule for %s, found %d\n", path, count[path] > "/dev/stderr"
+            bad = 1
+        }
+        exit bad
+    }
+' "$BUILDROOT/usr/lib/tmpfiles.d/dpkg.conf" -

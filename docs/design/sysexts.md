@@ -1049,10 +1049,10 @@ new enough staged image links the revision before it reboots. When the running
 image is also new enough, a live refresh can merge the revision at once. When the
 running image is older than `<value>`, updex skips the live refresh and warns
 `refresh skipped: <component> needs image >= <value> (running image
-<running>); it takes effect at the next boot`. Not used yet: before the first use, confirm that published images
-carry the OCI manifest annotation `org.opencontainers.image.version`
-(frostyard/snosi#1126). Without that annotation every host with a staged
-image update refuses the revision until it reboots.
+<running>); it takes effect at the next boot`. For composefs deployments,
+`bootc status` in bootc 1.17.7 reads the OCI config label
+`org.opencontainers.image.version`. Snosi publication still requires both
+that label and the manifest annotation to match `IMAGE_VERSION`.
 
 ### When a sysext update takes effect
 

@@ -9,11 +9,11 @@
 # Usage: buildah-package.sh <rootfs-dir> <image-ref> [label=value ...]
 #
 # The value of a caller label org.opencontainers.image.version is also written
-# as the OCI manifest annotation of the same key, because bootc reads the
-# image version from the manifest annotation, not from the config label
-# (frostyard/snosi#1125). That value must equal IMAGE_VERSION in the rootfs
-# /usr/lib/os-release; the check is skipped only for test fixtures without
-# os-release and for local callers that pass no version label.
+# as the OCI manifest annotation of the same key, keeping the metadata in
+# agreement for both label and annotation readers (frostyard/snosi#1125).
+# That value must equal IMAGE_VERSION in the rootfs /usr/lib/os-release; the
+# check is skipped only for test fixtures without os-release and for local
+# callers that pass no version label.
 #
 # Examples:
 #   buildah-package.sh output/snow localhost/snow:latest
@@ -259,7 +259,7 @@ for label in "$@"; do
     buildah config --label "$label" "$container"
 done
 
-# bootc reads the image version from the manifest annotation (snosi#1125).
+# Keep the manifest annotation equal to the config label.
 if [[ -n $VERSION_ANNOTATION_VALUE ]]; then
     buildah config --annotation "$VERSION_ANNOTATION_KEY=$VERSION_ANNOTATION_VALUE" "$container"
 fi

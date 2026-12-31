@@ -28,8 +28,8 @@ EOF
 }
 
 # The installed and rollback entries share a suite version, and can even
-# share a kernel. Check two builds per suite using the same fields bootc
-# 1.17.5 reads from the UKI .osrel section. This does not run bootc.
+# share a kernel. Check two builds per suite with the fields bootc reads
+# from the UKI .osrel section. This does not run bootc.
 for suite in 13 14; do
     titles=()
     for version in 20261223120000 20261224120000; do
