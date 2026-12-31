@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow AppImage help",
+  "correction": "An added association in the final XDG data directory can still outrank a registered parent-type handler: the Flathub File Roller export claims ISO images, not the exact type-1 AppImage MIME type. Earlier exact-type associations and saved choices for the AppImage type retain precedence without a system default.",
+  "evidence": "test/default-apps-test.sh compares isolated GIO lookup before and after the help association, using the Flathub File Roller export's ISO MIME declaration and Gear Lever's exact type-2 declaration.",
+  "promoted_to": "docs/adr/0071-offer-appimage-help-on-snow.md"
+}

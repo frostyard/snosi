@@ -330,6 +330,18 @@ Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
 
+Separately, Snow and Snowfield offer AppImage help
+([ADR-0071](../adr/0071-offer-appimage-help-on-snow.md)). The
+`80-snow-app-install-help` user environment generator appends
+`/usr/share/snow/app-install-help` to `XDG_DATA_DIRS`. Its
+`applications/mimeapps.list` adds associations for both exact AppImage MIME
+variants and sets no defaults. GIO checks exact associations before parent
+types, so the window takes precedence over File Roller's ISO association for
+type-1 AppImages, not for regular ISO images. Earlier exact associations
+(such as Gear Lever for type 2) and saved choices for each AppImage type take
+precedence. `test/default-apps-test.sh` checks these cases in an isolated GIO
+fixture. The window does not run the file and only opens Bazaar on request.
+
 ## First login
 
 Snow and Snowfield start chairlift's first run at the first graphical login
