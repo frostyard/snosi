@@ -1356,11 +1356,11 @@ it is only a Recommends of GTK/Adwaita and mkosi builds recommends-off.
   in lookup order.
 - **gsettings/gschema overrides cannot ride sysexts**: defaults only take effect
   via recompiled `gschemas.compiled`, which is a shadow-the-singleton cache
-  (same failure shape as the icon cache). App-pointing defaults (logo-menu
-  buttons, dock favorites) ship in the snow base tree instead
-  (`zz0-01-snowlinux-desktop` / `zz0-02-snowlinux-apps` overrides) — GNOME
-  degrades gracefully when the referenced app is not merged: missing
-  favorites are skipped, logo-menu buttons spawn nothing.
+  (same failure shape as the icon cache). Snow ships its system overrides
+  for dock favorites and Logo Menu commands in the image tree, not the sysext
+  (`zz0-01-snowlinux-desktop` / `zz0-02-snowlinux-apps`). GNOME skips missing
+  favorites, and Logo Menu hides optional command entries when the executable
+  is missing.
 - A running GNOME Shell may not notice icons from a sysext merged mid-session
   (theme rescan is gated on directory mtimes); icons are reliably present from
   the next session start. The `.desktop` entry itself appears without a cache

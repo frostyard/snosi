@@ -292,12 +292,20 @@ make gate and `validate.yml`, with compiled factory defaults and extension
 metadata fixtures for Trixie and Forky. It also checks that the guard names a
 missing extension or Shell major. The fixtures need no image build and do not
 resolve current APT candidates.
-`test/system-monitor-launcher-test.sh` keeps the Logomenu System Monitor
-item on a shipped program: `shared/packages/snow/mkosi.conf` must install
-`gnome-system-monitor` (no `RemovePackages=` may name it),
-`/usr/libexec/missioncenter-helper` must exec `/usr/bin/gnome-system-monitor`
-and call no Flatpak, and outside `docs/`, `.memory/`, `test/` and `*.md` no
-tracked file may name the removed `io.missioncenter.MissionCenter` Flatpak.
+`test/snow-extension-build.test.mjs` verifies that the Logo Menu build
+installs a freshly compiled local schema from the archive XML.
+`test/igloo-terminal.test.mjs` checks Forky's compiled Igloo default,
+unchanged menu code, and Ptyxis compatibility alias. Neither test runs a
+GNOME session. In a desktop smoke test on both suites, open **All Apps** from
+the snowflake to reach GNOME's app grid and check **Terminal** opens the suite's
+default terminal.
+`test/system-monitor-launcher-test.sh` keeps GNOME System Monitor installed
+and its legacy helper working even though it is no longer a Logo Menu entry:
+`shared/packages/snow/mkosi.conf` must install `gnome-system-monitor` (no
+`RemovePackages=` may name it), `/usr/libexec/missioncenter-helper` must exec
+`/usr/bin/gnome-system-monitor` and call no Flatpak, and outside `docs/`,
+`.memory/`, `test/` and `*.md` no tracked file may name the removed
+`io.missioncenter.MissionCenter` Flatpak.
 `test/snow-gtk-theme-test.py` guards the Snow GTK theme
 ([ADR-0034](../adr/0034-snow-gtk-theme.md),
 [ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md),
