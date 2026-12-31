@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Send a desktop file open to its installed handler, or show Snow's help."""
+"""Open a Debian package with an installed viewer, or show Snow's help."""
 
 import os
 import sys
@@ -8,35 +8,18 @@ import sys
 from gi.repository import Gio, GLib
 
 DEB = "application/vnd.debian.binary-package"
-WINDOWS = "application/x-msdownload"
 HELP = "/usr/libexec/snow-app-install-help"
 DOWNLOAD = "org.frostyard.Snow.AppDownload.desktop"
 ROLLER = "org.gnome.FileRoller.desktop"
-BOTTLES = "com.usebottles.bottles.desktop"
 
 
 def handler(content_type, file):
-    windows = Gio.content_type_is_a(content_type, WINDOWS)
-    if content_type != DEB and not windows:
+    if content_type != DEB:
         return None
 
-    if file.get_basename().lower().endswith(".exe"):
-        if not windows:
-            return None
-        # An association is not consent to run the file. Only forward to
-        # Bottles, whose file-open path requires a bottle selection first.
-        candidates = Gio.AppInfo.get_all_for_type(content_type)
-        return next((app for app in candidates if app.get_id() == BOTTLES
-                     and (file.is_native() or app.supports_uris())), None)
-
-    if content_type == DEB:
-        # Do not forward a Debian package to a generic ancestor handler.
-        candidates = Gio.AppInfo.get_recommended_for_type(DEB)
-        excluded = {DOWNLOAD, ROLLER}
-    else:
-        # Keep ordinary associations for siblings such as DLLs.
-        candidates = Gio.AppInfo.get_all_for_type(content_type)
-        excluded = {DOWNLOAD}
+    # Do not forward a Debian package to a generic ancestor handler.
+    candidates = Gio.AppInfo.get_recommended_for_type(DEB)
+    excluded = {DOWNLOAD, ROLLER}
 
     # This respects GIO's association order and removals, but does not reapply
     # the system default that brought us here.

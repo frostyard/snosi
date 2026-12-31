@@ -22,7 +22,5 @@ application/x-tarz=org.gnome.FileRoller.desktop
 application/x-tzo=org.gnome.FileRoller.desktop
 application/x-xz-compressed-tar=org.gnome.FileRoller.desktop
 application/x-zstd-compressed-tar=org.gnome.FileRoller.desktop
-# Override gnome-session-common's lower-priority File Roller choices.
-# PE and DOS executables inherit x-msdownload; leave child defaults alone.
+# Offer Debian package help before gnome-session-common's File Roller default.
 application/vnd.debian.binary-package=org.frostyard.Snow.AppDownload.desktop;
-application/x-msdownload=org.frostyard.Snow.AppDownload.desktop;
