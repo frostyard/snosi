@@ -227,6 +227,7 @@ when the forky fragments are cut out. The suite-specific content today:
 | GTK 4 light style (Snow, Snowfield; [ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)) | `shared/suite/trixie/snow.conf`: `python3-gi`, and `shared/suite/trixie/snow-tree` with the `Snow-light` theme, `snow-gtk-style.service` and the dconf `user` profile | `Snow/gtk-4.0/gtk.css` in `shared/suite/forky/snow-tree`: GTK follows the style itself |
 | First-login keyring (Snow, Snowfield; [Debian #1035061](https://bugs.debian.org/1035061)) | `shared/suite/trixie/snow.conf` masks the packaged `gnome-keyring-daemon` user socket and service in `/usr` after dpkg; its user preset disables both names. PAM can start the daemon on password login without a race against these units. Existing `/etc` wants links cannot start the masked units. The GCR, OpenSSH and GnuPG agent units are unchanged. Remove the masks and preset when trixie retires or Debian ships the fix there. | The package includes the upstream fix; no mask or preset override. |
 | `/var` outcome map | `var-outcomes.txt` plus `var-outcomes.trixie.txt` | `var-outcomes.txt` plus `var-outcomes.forky.txt` |
+| Ghostscript CMap links (`/var/lib/ghostscript/CMap`) | the shared `ghostscript.conf` recreates the Trixie `poppler-data` link set | `shared/suite/forky/base-tree/usr/lib/tmpfiles.d/ghostscript-forky.conf` supplements it with only Forky's additional links; a suite switch preserves `/var` |
 | Debian kernel (`linux-image-amd64`, requested by `shared/kernel/backports/mkosi.conf` on both suites) | `shared/kernel/backports/trixie.conf` adds the APT policy that picks the newer eligible kernel from trixie-backports or Forky | APT uses the native Forky candidate |
 | Firmware and Mesa for the Debian kernel profiles | `shared/kernel/backports/trixie.conf` pins selected packages to trixie-backports | `shared/kernel/backports/forky.conf` requests the native packages |
 | Surface firmware and mesa (Snowfield; the linux-surface packages stay shared) | `shared/kernel/surface/trixie.conf`: `trixie-backports` pins | `shared/kernel/surface/forky.conf`: the same packages from forky, with no suffix |
@@ -253,8 +254,8 @@ ships `lib/python/python3.13_installed`, `log/README` and the `wtmp`, `btmp`
 and `lastlog` files; forky ships `lib/python/python3.14_installed`.
 
 Forky's `adduser` keeps account history and ID counters under
-`/var/lib/adduser`; Trixy's `adduser` has no such state. A switch preserves
-Trixy's `/var`, so the state directory from the Forky image build is not
+`/var/lib/adduser`; Trixie's `adduser` has no such state. A switch preserves
+Trixie's `/var`, so the state directory from the Forky image build is not
 necessarily present on the host. Root's CLI can create it on demand, but
 AccountsService's sandbox makes `/var/lib` read-only. The Forky base tmpfiles
 rule creates only the state directory, without seeding or replacing its
