@@ -48,9 +48,9 @@ terminating Podman in every phase leaves logically consistent storage. A
 termination during import or one that bypasses the stager's TERM trap does
 not get this clean-stop handling.
 
-A failed import, a failure to capture the required package list, or Ctrl-C
-while a transfer is marked leaves the marker in place. The next pull drops
-the cache and downloads the entire image again. If the failure persists,
+A failed import or a failure to capture the required package list leaves
+the marker in place. The next pull drops the cache and downloads the entire
+image again. If the failure persists,
 each eligible hourly timer run that still needs the image pays that cost;
 Snow and Snowfield defer scheduled runs on metered networks ([ADR-0075]).
 
