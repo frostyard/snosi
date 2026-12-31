@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Run after Flatpak and feature launchers. Keep earlier exact-type associations first.
+fallback=/usr/share/snow/app-install-help
+dirs=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+case ":$dirs:" in
+    *":$fallback:"*) ;;
+    *) printf 'XDG_DATA_DIRS=%s:%s\n' "$dirs" "$fallback" ;;
+esac

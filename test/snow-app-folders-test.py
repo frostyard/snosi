@@ -17,11 +17,17 @@ SCHEMA_NAMES = (
     "org.gnome.desktop.app-folders.gschema.xml",
     "org.gnome.desktop.background.gschema.xml",
     "org.gnome.desktop.interface.gschema.xml",
+    "org.gnome.desktop.search-providers.gschema.xml",
     "org.gnome.desktop.wm.preferences.gschema.xml",
     "org.gnome.shell.gschema.xml",
 )
 OVERRIDE = REPO / "shared/snow/tree/usr/share/glib-2.0/schemas/zz0-01-snowlinux-desktop.gschema.override"
 KEYFILES = REPO / "shared/snow/tree/etc/dconf/db/distro.d"
+SEARCH_PROVIDERS = "org.gnome.desktop.search-providers"
+SEARCH_PROVIDER_IDS = [
+    "io.github.kolunmi.Bazaar.desktop",
+    "org.gnome.Calculator.desktop",
+]
 
 EXPECTED = {
     "Office": [
@@ -140,6 +146,23 @@ def read_array(env, schema, key, path=None):
     return ast.literal_eval(value)
 
 
+def override_section_keys(text, section):
+    """Return keys in one gschema override section, ignoring comments."""
+    keys = []
+    in_section = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_section = stripped == f"[{section}]"
+        elif in_section and stripped and not stripped.startswith("#"):
+            keys.append(stripped.split("=", 1)[0].strip())
+    return keys
+
+
+def format_strv(values):
+    return "@as []" if not values else repr(values)
+
+
 def main():
     for tool in ("dconf", "glib-compile-schemas", "gsettings"):
         if shutil.which(tool) is None:
@@ -154,6 +177,10 @@ def main():
     override = OVERRIDE.read_text()
     assert "[org.gnome.desktop.app-folders]" not in override
     assert "[org/gnome/desktop/app-folders/" not in override
+    assert override_section_keys(override, SEARCH_PROVIDERS) == ["enabled"]
+    for other_override in OVERRIDE.parent.glob("*.override"):
+        if other_override != OVERRIDE:
+            assert not override_section_keys(other_override.read_text(), SEARCH_PROVIDERS)
 
     with tempfile.TemporaryDirectory(prefix="snow-app-folders-") as temp:
         root = Path(temp)
@@ -179,6 +206,10 @@ def main():
             "GSETTINGS_SCHEMA_DIR": str(schemas),
             "XDG_CONFIG_HOME": str(root / "config"),
         }
+
+        # No provider desktop file or INI is needed to compile or read these
+        # defaults. Only the two intended default-disabled providers are opted in.
+        assert read_array(env, SEARCH_PROVIDERS, "enabled") == SEARCH_PROVIDER_IDS
 
         schema = "org.gnome.desktop.app-folders"
         children = read_array(env, schema, "folder-children")
@@ -227,7 +258,25 @@ def main():
         custom_env = {**env, "DCONF_PROFILE": str(custom_profile)}
         assert read_array(custom_env, schema, "folder-children") == ["Personal"]
 
-    print("PASS: compiled Snow app folders are complete and preserve user folder lists")
+        # An explicit account list, including an empty one, has priority over
+        # Snow's vendor default. Another account can opt in only Bazaar.
+        for name, enabled, disabled in (
+            ("search-off", [], []),
+            ("search-on", ["io.github.kolunmi.Bazaar.desktop"], ["org.gnome.Settings.desktop"]),
+        ):
+            choices = root / f"{name}-keyfiles"
+            choices.mkdir()
+            (choices / "01-personal").write_text(
+                "[org/gnome/desktop/search-providers]\n"
+                f"enabled={format_strv(enabled)}\n"
+                f"disabled={format_strv(disabled)}\n"
+            )
+            profile = compile_profile(root, name, choices)
+            choice_env = {**env, "DCONF_PROFILE": str(profile)}
+            assert read_array(choice_env, SEARCH_PROVIDERS, "enabled") == enabled
+            assert read_array(choice_env, SEARCH_PROVIDERS, "disabled") == disabled
+
+    print("PASS: compiled Snow folders and search defaults preserve user choices")
 
 
 if __name__ == "__main__":

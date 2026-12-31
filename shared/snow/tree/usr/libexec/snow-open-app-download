@@ -1,0 +1,67 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Open a Debian package with an installed viewer, or show Snow's help."""
+
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+DEB = "application/vnd.debian.binary-package"
+HELP = "/usr/libexec/snow-app-install-help"
+DOWNLOAD = "org.frostyard.Snow.AppDownload.desktop"
+ROLLER = "org.gnome.FileRoller.desktop"
+
+
+def handler(content_type, file):
+    if content_type != DEB:
+        return None
+
+    # Do not forward a Debian package to a generic ancestor handler.
+    candidates = Gio.AppInfo.get_recommended_for_type(DEB)
+    excluded = {DOWNLOAD, ROLLER}
+
+    # This respects GIO's association order and removals, but does not reapply
+    # the system default that brought us here.
+    return next((app for app in candidates if app.get_id() not in excluded
+                 and (file.is_native() or app.supports_uris())), None)
+
+
+def launch(app, file):
+    # Wait for the D-Bus Open reply before exiting, including cold activation.
+    loop = GLib.MainLoop()
+    result = None
+
+    def launched(_app, launch_result):
+        nonlocal result
+        result = launch_result
+        loop.quit()
+
+    app.launch_uris_async([file.get_uri()], None, None, launched)
+    loop.run()
+    return app.launch_uris_finish(result)
+
+
+def main():
+    if len(sys.argv) == 2:
+        file = Gio.File.new_for_commandline_arg(sys.argv[1])
+        try:
+            info = file.query_info("standard::content-type", Gio.FileQueryInfoFlags.NONE, None)
+        except GLib.Error:
+            pass
+        else:
+            app = handler(info.get_content_type(), file)
+            if app is not None:
+                # Preserve the desktop entry's normal file/URI and Flatpak
+                # forwarding semantics. Never build a shell command from a file.
+                try:
+                    if launch(app, file):
+                        return
+                except GLib.Error as error:
+                    print(f"snow-open-app-download: {error}", file=sys.stderr)
+
+    os.execv(HELP, [HELP])
+
+
+if __name__ == "__main__":
+    main()

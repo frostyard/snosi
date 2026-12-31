@@ -25,6 +25,7 @@ base-hardware-utils-test.sh	ci	validate.yml
 bitwarden-asset-name-test.sh	ci	validate.yml
 bootc-bootloader-reconcile-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
 bootc-container-policy-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
+bootc-finalize-durable-guard-test.sh	ci	validate.yml
 bootc-install-test.sh	ci	test-install.yml
 bootc-migration-test.sh	unwired	-
 bootc-publication-guard-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
@@ -61,6 +62,7 @@ core-flatpaks-test.sh	ci	validate.yml
 coredump-guard-test.sh	ci	validate.yml
 cosign-format-test.py	ci	validate.yml
 debian-kernel-test.py	ci	validate.yml
+debian-leftovers-test.py	ci	validate.yml
 default-apps-test.sh	ci	validate.yml
 dps-luks-cleanup-test.sh	unwired	-
 duplicate-packages-test.sh	ci	validate.yml
@@ -126,6 +128,7 @@ snosi-stream-test.sh	ci	validate.yml
 snow-app-folders-test.py	ci	validate.yml
 snow-avatar-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
+snow-flatpak-update-test.py	ci	ci.yml
 snow-gtk-theme-test.py	ci	validate.yml
 snow-keyring-mask-test.py	ci	validate.yml
 socat-package-test.sh	ci	validate.yml

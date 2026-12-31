@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=/usr/libexec/snosi-pdf-thumbnailer
+Exec=/usr/libexec/snosi-pdf-thumbnailer %i %o %s
+MimeType=application/pdf

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=How to get apps on Snow
+Exec=/usr/libexec/snow-open-app-download %u
+MimeType=application/vnd.debian.binary-package;
+NoDisplay=true
+Terminal=false
