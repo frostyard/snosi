@@ -108,7 +108,9 @@ lib/confexts	discard
 lib/containers/storage/tmp	discard
 lib/dahdi/digium-firm/Makefile	discard
 lib/dictionaries-common/**	discard
+# Dracut creates this build-time console-setup staging for the initrd.
 lib/dracut/console-setup-dir/**	discard
+lib/dracut/console-setup-files	discard
 lib/emacsen-common/state/package/installed/**	discard
 lib/extensions/.keep	discard
 # flatpak/ostree repo skeleton only (see the snow map).

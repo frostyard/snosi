@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": ".github/workflows/validate.yml",
+  "correction": "The Snow default-app GIO fixture ran before libglib2.0-bin was installed in the shell-lint job. The validate job now installs that package before the fixture and the later Copilot fixture uses the shared installation.",
+  "evidence": "Review correction for 1edee884; .github/workflows/validate.yml job order",
+  "promoted_to": ".github/workflows/validate.yml"
+}

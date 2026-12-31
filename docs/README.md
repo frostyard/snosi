@@ -76,6 +76,7 @@ states intent; the categories below hold the record.
 - [adr/0050-publish-forky-images-automatically.md](adr/0050-publish-forky-images-automatically.md) — **Accepted:** amends ADR-0038, ADR-0039 and ADR-0041: `forky-publish.yml` also starts by itself, for all 4 products, on a push that starts `build-images.yml` and on a daily schedule; no repository dispatch; amended by ADR-0051
 - [adr/0051-move-the-forky-tag-automatically.md](adr/0051-move-the-forky-tag-automatically.md) — **Accepted:** amends ADR-0038 to ADR-0041 and ADR-0050: a publish run moves `:forky` after the checks that move trixie's `latest`; the way back is `FORKY_HOLD` and then a `promote=true` dispatch
 - [adr/0066-build-only-what-a-change-needs-in-ci.md](adr/0066-build-only-what-a-change-needs-in-ci.md) — **Accepted:** amends ADR-0050: sysexts build at zstd level 3 and only new ones get level 19, a pull request builds each suite once and only for a sysext input, pull request jobs skip the disk cleanup, and an outdated forky job ends before the build or the packaging
+- [adr/0067-use-the-installed-keyboard-at-disk-unlock.md](adr/0067-use-the-installed-keyboard-at-disk-unlock.md) — **Accepted:** a read-only EFI partition hint selects a built-in keyboard for the signed UKI's password prompts
 - [adr/0070-render-files-video-and-pdf-thumbnails.md](adr/0070-render-files-video-and-pdf-thumbnails.md) — **Accepted:** use Debian headless video and PDF renderers with bounded Files workers, preserving image thumbnails and the remote-folder policy without adding another visible viewer
 - [adr/0053-stop-distributing-the-notesd-sysext.md](adr/0053-stop-distributing-the-notesd-sysext.md) — **Accepted:** finishes ADR-0044 by removing the notesd sysext from builds and the base catalog, without touching installed state
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
@@ -87,6 +88,7 @@ states intent; the categories below hold the record.
 - [adr/0057-ship-whats-new-with-snow.md](adr/0057-ship-whats-new-with-snow.md) — **Accepted:** ship the same suite-aware notes in Snow images and GitHub releases
 - [adr/0058-do-not-infer-composefs-from-kernel-warnings.md](adr/0058-do-not-infer-composefs-from-kernel-warnings.md) — **Proposed:** amends ADR-0029: skip interrupted EROFS reads and record unattributed EROFS and OverlayFS diagnostics as `other`, not `composefs`
 - [adr/0059-keep-local-package-history-and-staged-notes.md](adr/0059-keep-local-package-history-and-staged-notes.md) — **Accepted:** expose staged notes and keep readable local package history
+- [adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md](adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md) — **Proposed:** give GTK 3 Flatpaks stock Adwaita variants when the Settings portal names a Snow theme, without changing native GTK or user settings
 
 ### Design
 

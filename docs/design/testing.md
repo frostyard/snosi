@@ -15,7 +15,18 @@ B4 of core's repository baseline, ADR-0071). It needs no root and no
 credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `verified_download()`, so the gate needs the network and x86_64 Linux;
 `mise install` provides the Node and ShellCheck releases that
-`mise.toml` and `mise.lock` pin. `make verify` runs
+`mise.toml` and `mise.lock` pin. The gate also needs `python3`.
+
+`test/snow-app-folders-test.py` uses `dconf compile` from `dconf-cli` and
+`glib-compile-schemas` and `gsettings` from `libglib2.0-bin`. It reads the
+GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
+supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
+47 or later: strict compilation of Snow's schema override needs the
+`org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
+Snow's defaults in a temporary directory, checks the folder layout and
+verifies that a higher-priority folder list wins. It does not start GNOME.
+
+`make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
 and the two hash-pinned copies of core scripts), `scripts/shellcheck.sh`
@@ -304,6 +315,26 @@ wallpaper paint checks also run on bad fixtures. The test needs no GTK. The
 stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
 Broadway, and the wallpapers were loaded through GdkPixbuf, when they were
 written; CI does not repeat any of that.
+
+`test/snow-flatpak-gtk-themes-test.sh` uses real tmpfiles and disposable
+Flatpak installations. It checks that an existing architecture directory
+survives boot setup, and compares `list`, `update`, `repair`, `uninstall
+--unused` and `uninstall --all` with no links, working links and dangling
+links. Run it as root; `--sandbox` additionally exercises actual extension
+mounts in both user and system app sandboxes (including theme precedence)
+with a C compiler and working bubblewrap. Neither mode runs LibreOffice or
+checks pixels ([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
+For visual acceptance on both Trixie and Forky, boot the candidate as a fresh
+user and upgrade an existing installation with LibreOffice already installed. In each, restart Flathub LibreOffice in Dark
+and Light and capture the Writer toolbar in each style. Check both system
+and user app installations, a second GTK 3 Flatpak (GIMP with its system
+theme selected), native GTK 3 (for example `remote-viewer` from the Incus
+sysext), and native GTK 4 without libadwaita (ChairLift). Check that a user or
+administrator choice of another GTK theme still takes precedence, and that
+launching the apps does not write `gtk-theme`, `color-scheme`, or any Flatpak override. If testing an
+upgrade, also check an ordinary Flatpak update and that the extra
+aliases are no longer mounted after bootc rollback.
+
 `test/grd-no-tpm-access-test.sh` keeps the gnome-remote-desktop daemons off the
 TPM: in any tracked `gnome-remote-desktop*.service.d/` drop-in or
 `gnome-remote-desktop*.service` unit, and in any tracked `sysusers.d/*.conf`,

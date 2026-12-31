@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow Flatpak GTK 3 runtime extensions",
+  "correction": "A read-only Flatpak installation with managed refs is not compatible with flatpak uninstall --all, even when every ref is pinned. Use unmaintained extensions for these image-owned theme aliases so normal Flatpak transactions never try to remove immutable refs.",
+  "evidence": "Review of 2ad7d405 found a read-only filesystem error on uninstall --all. test/snow-flatpak-gtk-themes-test.sh compares real Flatpak management with and without unmaintained theme links.",
+  "promoted_to": "docs/adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md"
+}

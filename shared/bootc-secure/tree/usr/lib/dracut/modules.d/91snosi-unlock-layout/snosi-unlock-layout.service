@@ -1,0 +1,12 @@
+[Unit]
+Description=Set the startup disk keyboard layout
+DefaultDependencies=no
+ConditionPathExists=/etc/initrd-release
+After=systemd-udev-trigger.service systemd-vconsole-setup.service keyboard-setup.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+PrivateMounts=yes
+TimeoutStartSec=12s
+ExecStart=/usr/lib/snosi/unlock-keyboard/select
