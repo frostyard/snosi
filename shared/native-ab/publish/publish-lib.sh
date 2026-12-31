@@ -102,13 +102,23 @@ history_subpath() { # version
 }
 
 # ---------------------------------------------------------------------------
-# Writes: dest_put_file local-src relpath [cache-control]
+# Writes: dest_put_file local-src relpath [cache-control] [rclone-timeout]
 # Copies local-src to DEST/relpath. For local DEST: atomic copy + optional
 # ".meta.json" Cache-Control sidecar. For rclone DEST: rclone copyto with
 # --header-upload when cache-control is given.
 # ---------------------------------------------------------------------------
 
-dest_put_file() { # local-src relpath [cache-control]
+_publish_rclone() { # timeout (empty for no limit) args...
+    local deadline="$1"
+    shift
+    if [[ -n "$deadline" ]]; then
+        timeout --verbose --kill-after=5s "$deadline" rclone "$@"
+    else
+        rclone "$@"
+    fi
+}
+
+dest_put_file() { # local-src relpath [cache-control] [rclone-timeout]
     local src="$1" relpath="$2" cache_control="${3:-}"
     case "$DEST_KIND" in
     local)
@@ -130,7 +140,7 @@ dest_put_file() { # local-src relpath [cache-control]
     rclone)
         local -a args=(copyto "$src" "$DEST_RCLONE_TARGET/$relpath")
         [[ -z "$cache_control" ]] || args+=(--header-upload "Cache-Control: $cache_control")
-        rclone "${args[@]}"
+        _publish_rclone "${4:-}" "${args[@]}"
         ;;
     *)
         echo "Error: dest_put_file called before dest_parse" >&2
@@ -169,8 +179,8 @@ dest_copy_object() { # src-relpath dst-relpath [cache-control]
     esac
 }
 
-# dest_read_object relpath outfile -- fetch DEST/relpath's bytes into
-# outfile, directly from the storage backend without going through HTTP.
+# dest_read_object relpath outfile [rclone-timeout] -- fetch DEST/relpath's
+# bytes into outfile, directly from the storage backend, not via HTTP.
 # Fails (and leaves no outfile) when the object is missing, on every
 # backend: `rclone cat`/`copyto` of a nonexistent object exit 0 on bucket
 # backends (see dest_object_exists below), so success is judged by the
@@ -183,8 +193,8 @@ dest_read_object() { # relpath outfile
         cp "$DEST_LOCAL_ROOT/$relpath" "$outfile"
         ;;
     rclone)
-        rm -f "$outfile"
-        rclone copyto "$DEST_RCLONE_TARGET/$relpath" "$outfile" || return 1
+        rm -f "$outfile" || return 1
+        _publish_rclone "${3:-}" copyto "$DEST_RCLONE_TARGET/$relpath" "$outfile" || return 1
         [[ -f "$outfile" ]]
         ;;
     esac

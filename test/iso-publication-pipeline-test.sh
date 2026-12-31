@@ -305,7 +305,88 @@ for failure in candidate readback live; do
         timeout 120 "$publish/verify-published-index.sh" --pubring "$pubring" --expect-version "$v2" --attempts 1 --delay 0 "$base"
 done
 
-timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/two" "$base" "$dest" >/dev/null
+# Exercise the rclone branch with a file-backed stub. Only optional R2
+# operations get short fixture deadlines; exercise the real timeout binary
+# and an rclone process that does not exit on SIGTERM.
+mkdir "$work/rclone-bin"
+cat >"$work/rclone-bin/timeout" <<'SH'
+#!/bin/bash
+set -euo pipefail
+[[ $# -ge 5 && $1 == --verbose && $2 == --kill-after=5s && $3 == 20s && $4 == rclone ]]
+export BOUNDED_RCLONE=yes
+exec "$REAL_TIMEOUT" --verbose --kill-after=0.2s 1s "${@:4}"
+SH
+cat >"$work/rclone-bin/rclone" <<'SH'
+#!/bin/bash
+set -euo pipefail
+local_path() {
+    local path=$1
+    if [[ $path == fixture:* ]]; then path="$RCLONE_ROOT/${path#fixture:}"; fi
+    printf '%s\n' "$path"
+}
+record() { printf '%s%s\n' "$1" "${BOUNDED_RCLONE:+ (bounded)}" >>"$EVENTS"; }
+case "$1" in
+    lsf)
+        source_path=$(local_path "$2")
+        if [[ -f $source_path ]]; then basename "$source_path"; fi
+        ;;
+    copyto)
+        case "$2:$3" in
+            *:fixture:*/.candidate/*/installer-info-data.json) record candidate ;;
+            fixture:*/.candidate/*/installer-info-data.json:*) record readback ;;
+            *:fixture:*/installer-info-data.json)
+                record live
+                if [[ $STALL_LIVE == yes ]]; then
+                    trap '' TERM
+                    exec sleep 30
+                fi
+                ;;
+            *:fixture:/isos/native/v1/SHA256SUMS.gpg) record signature ;;
+            *:fixture:/isos/native/v1/SHA256SUMS) record index ;;
+        esac
+        target=$(local_path "$3")
+        mkdir -p "$(dirname "$target")"
+        cp "$(local_path "$2")" "$target"
+        ;;
+    purge)
+        record cleanup
+        rm -rf "$(local_path "$2")"
+        ;;
+    *) exit 2 ;;
+esac
+SH
+cat >"$work/rclone-bin/cdn-purge" <<'SH'
+#!/bin/bash
+set -euo pipefail
+printf 'cdn purge\n' >>"$EVENTS"
+SH
+chmod +x "$work/rclone-bin/"*
+
+rclone_promote() {
+    "$(command -v timeout)" --kill-after=2s 15s env \
+        PATH="$work/rclone-bin:$PATH" REAL_TIMEOUT="$(command -v timeout)" \
+        RCLONE_ROOT="$dest" EVENTS="$work/order" STALL_LIVE="$1" \
+        "$publish/promote.sh" --purge-hook cdn-purge "${signing[@]}" "$work/two" "$base" 'rclone:fixture:'
+}
+printf '%s\n' signature index 'cdn purge' 'candidate (bounded)' 'readback (bounded)' \
+    'cleanup (bounded)' 'live (bounded)' >"$work/expected-order"
+if ! rclone_promote yes >"$work/expiry.log" 2>&1; then
+    cat "$work/expiry.log" >&2
+    echo 'not ok - stalled rclone broke promotion' >&2
+    exit 1
+fi
+check 'facts use bounded rclone calls after the CDN purge, with the live write last' \
+    diff -u "$work/expected-order" "$work/order"
+check 'timeout kills the stalled live upload even when it ignores SIGTERM' \
+    grep -q 'sending signal KILL to command.*rclone' "$work/expiry.log"
+check 'live facts timeout warns without failing promotion' \
+    grep -q '^::warning::Live installer facts upload failed' "$work/expiry.log"
+check 'live facts timeout preserves the previous live facts' cmp "$work/first-facts" "$index_dir/$facts"
+
+"$publish/publish-candidate.sh" "$work/two" "$dest" >/dev/null
+: >"$work/order"
+rclone_promote no >"$work/rclone-promoted.log" 2>&1
+check 'successful rclone promotion ends with the live facts write' diff -u "$work/expected-order" "$work/order"
 check 'successful retry publishes live facts for the second ISO' \
     jq -e --arg name "$(basename "$iso2")" '.iso_name == $name' "$index_dir/$facts"
 check 'second promotion archives the outgoing signed ISO index' \

@@ -8,7 +8,7 @@
 # candidate digests, then signs and verifies the resulting SHA256SUMS. It
 # publishes the signed index pair in the mandatory signature-first /
 # manifest-last order with Cache-Control: no-store on both. Optional
-# installer facts are uploaded separately after the index is live.
+# installer facts are uploaded separately after the index is live and purged.
 #
 # Before overwriting an existing signed index pair, the outgoing pair is
 # archived under a per-version history sub-path (docs/native-ab-contracts.md's
@@ -311,9 +311,25 @@ dest_put_file "$sig_new" "$product_dir/SHA256SUMS.gpg" "no-store"
 echo "Uploading SHA256SUMS (manifest) LAST..."
 dest_put_file "$sums_new" "$product_dir/SHA256SUMS" "no-store"
 
-# Write optional installer facts last, through the same plain upload path
-# as the signed index. Demand a byte-for-byte candidate readback before
-# touching the live facts key. The Worker rejects facts for any other ISO.
+# ---------------------------------------------------------------------------
+# Step 14-15: Cloudflare purge extension point. Documented no-op locally --
+# there is nothing to purge against a plain directory/http.server origin.
+# ---------------------------------------------------------------------------
+
+sig_url="$BASE_URL/SHA256SUMS.gpg"
+sums_url="$BASE_URL/SHA256SUMS"
+if [[ -n "$PURGE_HOOK" ]]; then
+    echo "Running purge hook: $PURGE_HOOK $sig_url $sums_url"
+    eval "$PURGE_HOOK" "$sig_url" "$sums_url"
+else
+    echo "No --purge-hook given; nothing purged (expected for local rehearsal -- see docs/native-ab-publication.md for the real Cloudflare purge command)."
+fi
+
+# Only start optional work once the index is live and purged. Use the same
+# plain upload path as for the index, but bound each optional R2 operation.
+# Demand a byte-for-byte candidate readback before touching the live key.
+optional_rclone_timeout=20s
+info_ready=0
 info_name="installer-info-data.json"
 info_candidate="$product_dir/$candidate_rel/$info_name"
 info_new="$WORK_DIR/$info_name"
@@ -327,20 +343,18 @@ if (( ${#object_names[@]} != 1 )) || ! jq -es --arg name "${object_names[0]}" '
     | {iso_version: .version, iso_name: $name, firn_version, snosi_commit: .source_commit}
 ' "$PREPARED_DIR/publication-info.json" >"$info_new"; then
     echo "::warning::Installer facts are missing or invalid; leaving $info_name unchanged." >&2
-elif ! dest_put_file "$info_new" "$info_candidate" "no-store"; then
+elif ! dest_put_file "$info_new" "$info_candidate" "no-store" "$optional_rclone_timeout"; then
     echo "::warning::Installer facts candidate upload failed; leaving $info_name unchanged." >&2
-elif ! dest_read_object "$info_candidate" "$info_readback" || ! cmp -s "$info_new" "$info_readback"; then
+elif ! dest_read_object "$info_candidate" "$info_readback" "$optional_rclone_timeout" || ! cmp -s "$info_new" "$info_readback"; then
     echo "::warning::Installer facts candidate readback failed; leaving $info_name unchanged." >&2
-elif ! dest_put_file "$info_readback" "$product_dir/$info_name" "no-store"; then
-    echo "::warning::Live installer facts upload failed; ISO promotion is unaffected." >&2
 else
-    echo "Published $info_name for $PUB_VERSION."
+    info_ready=1
 fi
 
 # ---------------------------------------------------------------------------
 # Candidate cleanup (best-effort tidiness; not required for correctness --
-# the final objects above are independent copies, and retention policy for
-# candidates is out of scope here).
+# the final ISO and the checked local facts are independent copies).
+# Do it before the live facts write so that write is the last R2 operation.
 # ---------------------------------------------------------------------------
 
 if [[ "$KEEP_CANDIDATE" == 0 ]]; then
@@ -349,23 +363,17 @@ if [[ "$KEEP_CANDIDATE" == 0 ]]; then
         rm -rf "${DEST_LOCAL_ROOT:?}/$product_dir/$candidate_rel"
         ;;
     rclone)
-        rclone purge "$DEST_RCLONE_TARGET/$product_dir/$candidate_rel" 2>/dev/null || true
+        _publish_rclone "$optional_rclone_timeout" purge "$DEST_RCLONE_TARGET/$product_dir/$candidate_rel" 2>/dev/null || true
         ;;
     esac
 fi
 
-# ---------------------------------------------------------------------------
-# Step 14-15: Cloudflare purge extension point. Documented no-op locally --
-# there is nothing to purge against a plain directory/http.server origin.
-# ---------------------------------------------------------------------------
-
-sig_url="$BASE_URL/SHA256SUMS.gpg"
-sums_url="$BASE_URL/SHA256SUMS"
-if [[ -n "$PURGE_HOOK" ]]; then
-    echo "Running purge hook: $PURGE_HOOK $sig_url $sums_url"
-    eval "$PURGE_HOOK" "$sig_url" "$sums_url"
-else
-    echo "No --purge-hook given; nothing purged (expected for local rehearsal -- see docs/native-ab-publication.md for the real Cloudflare purge command)."
+if (( info_ready )); then
+    if dest_put_file "$info_readback" "$product_dir/$info_name" "no-store" "$optional_rclone_timeout"; then
+        echo "Published $info_name for $PUB_VERSION."
+    else
+        echo "::warning::Live installer facts upload failed; ISO promotion is unaffected." >&2
+    fi
 fi
 
 echo "Promoted $PUB_CHANNEL $PUB_VERSION: $sig_url then $sums_url"

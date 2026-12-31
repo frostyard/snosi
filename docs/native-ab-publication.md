@@ -371,12 +371,14 @@ ISO promotion, `build-installer-iso.yml` runs
 ### Live installer info
 
 The same Worker serves [`installer-info.json`](https://repository.frostyard.org/isos/native/v1/installer-info.json).
-After writing the signed index, promotion uses the same plain upload as
-`SHA256SUMS` to write `installer-info-data.json` into the current candidate
-folder. It reads the file back and compares the bytes before uploading to
-the single live facts key as its last upload. A failed write or readback
-warns; it does not undo the index or stop retention. The candidate copy
-uses the existing candidate cleanup, and there is no facts history.
+After writing the signed index and running the configured CDN purge hook,
+promotion uses the same plain upload as `SHA256SUMS` to write
+`installer-info-data.json` into the current candidate folder. It reads the
+file back, compares the bytes, and runs candidate cleanup before uploading
+to the single live facts key as its last R2 operation. Each optional R2
+operation has a 20-second timeout and a 5-second grace before forced
+termination. A failed or timed-out facts upload or readback warns; it
+does not undo the index or stop retention. There is no facts history.
 
 The Worker reads that one live facts file and exposes the facts only if
 its ISO filename matches the live index. A failed facts publish normally
