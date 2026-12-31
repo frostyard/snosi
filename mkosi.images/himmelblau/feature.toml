@@ -1,6 +1,7 @@
 name = "Microsoft Entra sign-in"
 summary = "Connect Linux sign-in to Microsoft Entra ID"
 description = "Himmelblau lets Linux users sign in with Microsoft Entra ID accounts. Choose this if your organization manages sign-in with Entra ID and you want to connect this machine to it."
+programs = ["Himmelblau"]
 
 [links]
 documentation = "https://frostyard.org/docs/sysexts/himmelblau/"

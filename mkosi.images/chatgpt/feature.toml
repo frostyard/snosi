@@ -1,6 +1,7 @@
 name = "ChatGPT with Codex"
 summary = "Work with ChatGPT and Codex in a desktop app"
 description = "Use ChatGPT and Codex from a desktop workspace. Choose this if you want to keep chats, project files, and longer-running work together outside your browser."
+programs = ["ChatGPT with Codex"]
 
 [links]
 project = "https://learn.chatgpt.com/docs/app"

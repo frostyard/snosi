@@ -1,6 +1,7 @@
 name = "Nix package manager"
 summary = "Install Nix packages and set up development environments"
 description = "Install packages or set up a project's tools with Nix alongside the system you already have. Choose this if you want to recreate the same development environment on different machines without switching to NixOS."
+programs = ["Nix"]
 
 [links]
 documentation = "https://frostyard.org/docs/sysexts/nix/"
