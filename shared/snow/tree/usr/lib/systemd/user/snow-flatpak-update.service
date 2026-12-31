@@ -1,0 +1,10 @@
+[Unit]
+Description=Install Flatpak updates that do not change app permissions
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/snow-flatpak-update
+TimeoutStartSec=2h
+Nice=10

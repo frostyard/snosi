@@ -1,6 +1,7 @@
 name = "Tailscale"
 summary = "Connect this computer to your tailnet"
 description = "Connect this computer to your private Tailscale network. Choose this if you want to reach your computers or services from different networks without exposing them directly to the public internet."
+programs = ["Tailscale"]
 
 [links]
 documentation = "https://frostyard.org/docs/sysexts/tailscale/"

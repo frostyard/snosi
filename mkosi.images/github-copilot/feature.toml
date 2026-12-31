@@ -1,6 +1,7 @@
 name = "GitHub Copilot app"
 summary = "Work with GitHub Copilot agents on the desktop"
 description = "Work with Copilot coding agents across GitHub repositories from a desktop app. Choose this if you want to start tasks and review the resulting changes without switching between editors and browser tabs."
+programs = ["GitHub Copilot"]
 
 [links]
 project = "https://github.com/github/app"

@@ -1,2 +1,2 @@
 ### Fixed
-- The Snow menu opens Bazaar and DistroShelf when they’re already installed for your account, without downloading a system-wide copy.
+- When Bazaar and DistroShelf both appeared in the Snow menu, their launchers gained support for opening per-user installations without downloading system-wide copies.

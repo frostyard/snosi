@@ -19,6 +19,7 @@ CLI = [sys.executable, str(REPO / "scripts/feature-catalog.py")]
 COPY = '''name = "Test feature"
 summary = "A short line"
 description = "An example description."
+programs = ["Example tool", "Example viewer"]
 
 [links]
 documentation = "https://example.org/guide/"
@@ -100,6 +101,16 @@ class CatalogueTest(unittest.TestCase):
                 self.meta.write_text(bad, encoding="utf-8")
                 self.expect_failure("feature.toml:")
 
+    def test_missing_programs(self):
+        self.meta.write_text(COPY.replace('programs = ["Example tool", "Example viewer"]\n', ''), encoding="utf-8")
+        self.expect_failure("expected exactly name, summary, description, programs and links")
+
+    def test_invalid_programs(self):
+        for value in ('"A tool"', '[]', '["A tool", 7]', '["A tool", "  "]', r'["Line\nbreak"]'):
+            with self.subTest(value=value):
+                self.meta.write_text(COPY.replace('["Example tool", "Example viewer"]', value), encoding="utf-8")
+                self.expect_failure("programs must be a nonempty list of nonblank, single-line plain-text names")
+
     def test_invalid_links(self):
         for url in (
             "", "javascript:alert(1)", "http://example.org", "https:///guide",
@@ -146,6 +157,8 @@ class CatalogueTest(unittest.TestCase):
                     "Free for noncommercial use; commercial use requires a separate paid licence.",
                     data["features"]["openbot"]["description"],
                 )
+                self.assertEqual(data["features"]["docker"]["programs"],
+                                 ["Docker Engine", "Docker Compose", "Docker Buildx"])
                 self.assertEqual(data["features"]["docker"]["links"]["documentation"],
                                  "https://frostyard.org/docs/sysexts/docker/")
                 self.assertTrue(all((built / path).read_bytes() == content for path, content in before.items()))

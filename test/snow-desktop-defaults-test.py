@@ -28,6 +28,7 @@ SCHEMA_NAMES = (
     "org.gnome.desktop.app-folders.gschema.xml",
     "org.gnome.desktop.background.gschema.xml",
     "org.gnome.desktop.interface.gschema.xml",
+    "org.gnome.desktop.search-providers.gschema.xml",
     "org.gnome.desktop.wm.preferences.gschema.xml",
     "org.gnome.shell.gschema.xml",
     "org.gtk.Settings.FileChooser.gschema.xml",

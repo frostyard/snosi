@@ -24,10 +24,11 @@ It runs Igloo, with Igloo's window class for dock grouping. The canonical
 `org.frostyard.Igloo.desktop` entry remains addressable but is hidden from
 app search. The image provides a `ptyxis` command alias, rather than
 rewriting user keybindings, favorites, or Logomenu settings. Forky supplies
-an overridable Ctrl+Alt+T default and points its Logomenu and Bold Brew
-factory launchers at Igloo. Trixie supplies the same overridable binding with
-its existing `/usr/bin/ptyxis --new-window` command; Forky's shortcut file and
-command stay unchanged.
+an overridable Ctrl+Alt+T default and points the Logo Menu's default
+Terminal command and the separate Bold Brew desktop launcher at Igloo.
+Trixie supplies the same overridable binding with its existing
+`/usr/bin/ptyxis --new-window` command; Forky's shortcut file and command stay
+unchanged.
 
 ## Consequences
 

@@ -66,12 +66,19 @@ def read_copy(path):
             raise ValueError("expected a regular TOML file, not a symlink")
         with path.open("rb") as stream:
             data = tomllib.load(stream)
-        if data.keys() != TEXT_FIELDS | {"links"}:
-            raise ValueError("expected exactly name, summary, description and links")
+        if data.keys() != TEXT_FIELDS | {"programs", "links"}:
+            raise ValueError("expected exactly name, summary, description, programs and links")
         for field in sorted(TEXT_FIELDS):
             value = data[field]
             if not isinstance(value, str) or not value.strip() or not value.isprintable():
                 raise ValueError(f"{field} must be nonblank, single-line plain text")
+        programs = data["programs"]
+        if (
+            not isinstance(programs, list)
+            or not programs
+            or any(not isinstance(name, str) or not name.strip() or not name.isprintable() for name in programs)
+        ):
+            raise ValueError("programs must be a nonempty list of nonblank, single-line plain-text names")
         links = data["links"]
         if (
             not isinstance(links, dict)
