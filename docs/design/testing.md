@@ -669,39 +669,25 @@ runtime update state.
 
 ## Snow app downloads
 
-[ADR-0072](../adr/0072-offer-download-help-for-deb-and-exe.md) covers the
-`.deb` and `.exe` system defaults. `test/default-apps-test.sh` uses isolated
-XDG directories, real GIO MIME lookup and launch, and stub desktop commands.
-It models the relevant GNOME defaults verbatim from Trixie and Forky's
-`gnome-session-common` and checks that the Windows file handoff reaches
-Bottles but not Wine unless Wine is the saved default. It does not exercise
-Files, GNOME activation or the actual Flatpaks.
+[ADR-0072](../adr/0072-offer-download-help-for-debian-packages.md) covers the
+`.deb` system default. `test/default-apps-test.sh` uses isolated XDG
+directories, real GIO MIME lookup and launch, and stub desktop commands. It
+models the relevant default lines from Trixie and Forky's
+`gnome-session-common`. It checks help, handoff to installed package viewers,
+and saved-choice precedence, but does not exercise Files in a live session.
 
-Run the following on **each** of trixie and forky Snow, with the core Flatpaks
+Run the following on **each** of Trixie and Forky Snow, with the core Flatpaks
 present. Log in after deploying the image so the user environment generator
-has run. Use a disposable user and an inert Debian package, Windows PE `.exe`,
-`.msi`, and ZIP. Record the `.msi` and ZIP behavior on an unchanged image for
-comparison. Do not run any Windows program for this check.
+has run. Use a disposable user and an inert Debian package.
 
-1. With no saved defaults and no Windows runner, double-click the `.deb` and
-   `.exe` in Files. Both show **How to get apps on Snow**, not a File Roller
-   error or a search for a command. Capture both dialogs. Close does nothing;
-   Open App Store opens Bazaar without the file. No download is installed or
-   run. File Roller is still offered in **Open With** for both.
-2. Install Wine from Flathub without setting it as a default. Confirm it is
-   offered in **Open With** for `.exe`, but double-clicking the `.exe` still
-   shows help, not Wine. Do not select Wine for this check.
-3. With Wine still installed, install Bottles without setting it as a default.
-   Before setup, open the `.exe` and record what Bottles shows. Then set up its
-   components and create a bottle. Double-click the `.exe` again. Capture the
-   bottle picker before selecting anything. Cancel without starting the
-   program. The `.deb` still shows Snow's help. Repeat the handoff with the
-   other Flatpak installation scope (per-user vs. system), removing the first
-   copy before installing the second.
-4. While Bottles is installed, use **Open With** to open each file once with
-   File Roller, then set File Roller as the default for each and open them
-   again. Those opens go directly to File Roller, not help or Bottles; its
-   own messages for those formats are unchanged. Clear the saved choices and
-   recheck the help and handoff. With the same installed apps on both images,
-   verify the `.msi` keeps its previous handler (or has none) and ZIP opens
-   in File Roller.
+1. With no saved default and no package viewer, double-click the `.deb` in
+   Files. It shows **How to get apps on Snow** instead of opening File Roller.
+   Close dismisses the window; Open App Store opens Bazaar without the file.
+   File Roller is still offered in **Open With**.
+2. Install a package viewer that registers the Debian package MIME type but
+   do not set it as the default. Double-click the same `.deb`. The viewer
+   gets the file without showing Snow's help. Do not install the package.
+3. While the viewer is installed, open the package once with File Roller
+   from **Open With**, then set File Roller as the default and open it again.
+   Both opens go straight to File Roller. Clear the saved choice and verify
+   that the viewer gets the file again.

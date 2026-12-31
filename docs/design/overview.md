@@ -351,17 +351,15 @@ so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
 these cases in an isolated GIO fixture. The window does not run the file and
 only opens Bazaar on request.
 
-The same window also covers `.deb` and Windows `.exe` downloads
-([ADR-0072](../adr/0072-offer-download-help-for-deb-and-exe.md)). Snow's
-`/etc/xdg/gnome-mimeapps.list` sets the Debian package and parent Windows
-executable defaults ahead of Debian's File Roller defaults. Both suites
-include `python3-gi` for the opener. It forwards `.deb` files to an exact-type
-handler other than File Roller if one is installed. It forwards `.exe` files
-only to Bottles, which asks for a bottle before running the program. Otherwise
-it shows help without forwarding the download. Wine stays in Open With but
-never gets an `.exe` from the Snow opener. File Roller stays in Open With,
-saved defaults still win, and `.msi`, ordinary archive associations, and APT
-are unchanged. See the [VM checks](testing.md#snow-app-downloads).
+The same window also covers `.deb` downloads
+([ADR-0072](../adr/0072-offer-download-help-for-debian-packages.md)). Snow's
+`/etc/xdg/gnome-mimeapps.list` sets the Debian package default ahead of
+Debian's File Roller default. Both suites include `python3-gi` for the
+opener. It forwards `.deb` files to an eligible exact-type handler other
+than File Roller if one is installed, even if it is not set as the default.
+Otherwise it shows help without forwarding the download. File Roller stays
+in Open With, saved defaults still win, and ordinary archive associations
+and APT are unchanged. See the [VM checks](testing.md#snow-app-downloads).
 
 ## First login
 

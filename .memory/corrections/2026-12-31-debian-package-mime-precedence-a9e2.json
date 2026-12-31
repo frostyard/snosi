@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow Debian package MIME default",
+  "correction": "Debian's GNOME application defaults beat a late XDG data default for Debian packages on both suites. Use Snow's /etc/xdg/gnome-mimeapps.list, and model Debian's verbatim defaults including the x-deb alias when testing precedence.",
+  "evidence": "gnome-session-common 48.0-1+deb13u1 and 51.0-2, /usr/share/applications/gnome-mimeapps.list; test/default-apps-test.sh resolves the Debian default before adding Snow's opener and verifies its precedence afterward.",
+  "promoted_to": "docs/adr/0072-offer-download-help-for-debian-packages.md"
+}

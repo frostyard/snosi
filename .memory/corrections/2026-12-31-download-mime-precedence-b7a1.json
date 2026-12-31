@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-31",
-  "scope": "Snow download MIME defaults",
-  "correction": "Debian's GNOME application defaults beat a late XDG data default for Debian packages on both suites and Windows executables on Forky. Use Snow's /etc/xdg/gnome-mimeapps.list, and model Debian's verbatim defaults including MIME aliases when testing system precedence.",
-  "evidence": "gnome-session-common 48.0-1+deb13u1 and 51.0-2, /usr/share/applications/gnome-mimeapps.list; the revised test/default-apps-test.sh fails on the d9a25c77 payload and passes with the config-tier defaults.",
-  "promoted_to": "docs/adr/0072-offer-download-help-for-deb-and-exe.md"
-}
