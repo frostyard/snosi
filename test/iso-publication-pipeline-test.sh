@@ -70,34 +70,12 @@ import sys
 for n, filename in enumerate(sys.argv[1:], 1):
     Path(filename).write_bytes(bytes(range(256)) * (40 + n))
 PY
-firn='2:42.9~rc1-1+test1'
-manifest="$work/firn-installer.manifest"
-jq -n --arg firn "$firn" '{manifest_version: 1, config: {name: "firn-installer"}, packages: [
-    {type: "deb", name: "frostyard-firn-gui", version: "42.8"},
-    {type: "deb", name: "frostyard-firn", version: $firn}
-]}' >"$manifest"
 reject 'prepare refuses incorrectly named ISO' \
-    "$publish/prepare-iso-publication.sh" "$iso1" "$v2" "$work/bad" "$manifest"
+    "$publish/prepare-iso-publication.sh" "$iso1" "$v2" "$work/bad"
 reject 'prepare refuses malformed version' \
-    "$publish/prepare-iso-publication.sh" "$iso1" 123 "$work/bad" "$manifest"
-reject 'prepare refuses an unreadable package manifest' \
-    "$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/bad" "$work/missing.manifest"
-jq 'del(.packages[1])' "$manifest" >"$work/no-firn.manifest"
-reject 'prepare refuses a manifest with only the GUI package' \
-    "$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/bad" "$work/no-firn.manifest"
-jq '.packages += [.packages[1]]' "$manifest" >"$work/duplicate.manifest"
-reject 'prepare refuses an ambiguous Firn version' \
-    "$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/bad" "$work/duplicate.manifest"
-jq '.packages[1].version += "\n"' "$manifest" >"$work/invalid.manifest"
-reject 'prepare refuses an invalid Firn version' \
-    "$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/bad" "$work/invalid.manifest"
-check 'unreadable version fails before staging any publication files' test ! -e "$work/bad"
-"$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/one" "$manifest" >/dev/null
-"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/two" "$manifest" >/dev/null
-commit="$(git -C "$root" rev-parse HEAD)"
-check 'publication metadata records the full package version, not the pin or GUI' \
-    jq -e --arg firn "$firn" --arg commit "$commit" \
-        '.firn_version == $firn and .source_commit == $commit' "$work/one/publication-info.json"
+    "$publish/prepare-iso-publication.sh" "$iso1" 123 "$work/bad"
+"$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/one" >/dev/null
+"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/two" >/dev/null
 check 'flat ISO namespace is recorded in publication-info.json' \
     jq -e '.dest_path == "isos/native/v1" and .channel == "snosi-installer"' "$work/one/publication-info.json"
 check 'prepared ISO checksum validates' \
@@ -136,8 +114,8 @@ check 'local Range-capable origin started' kill -0 "$server_pid"
 "$publish/publish-candidate.sh" "$work/one" "$dest" >/dev/null
 candidate="$dest/isos/native/v1/.candidate/$v1/$(basename "$iso1")"
 check 'candidate is under the flat installer namespace' test -f "$candidate"
-check 'candidate has immutable cache metadata, not live installer facts' \
-    jq -e '(."Cache-Control" | contains("immutable")) and (has("firn-version") | not)' "$candidate.meta.json"
+check 'candidate has immutable cache metadata' \
+    grep -q immutable "$candidate.meta.json"
 check 'ISO candidate verifies by size, hash and two HTTP ranges' \
     timeout 120 "$publish/verify-remote.sh" "$work/one" "$base"
 
@@ -223,11 +201,9 @@ check 'signed index validates against ephemeral pubring' \
     gpgv --keyring "$pubring" "$index_dir/SHA256SUMS.gpg" "$index_dir/SHA256SUMS"
 check 'both index objects carry no-store cache policy' \
     bash -c 'grep -q no-store "$1/SHA256SUMS.gpg.meta.json" && grep -q no-store "$1/SHA256SUMS.meta.json"' _ "$index_dir"
-check 'final ISO carries all three installer facts plus immutable cache policy' \
-    jq -e --arg v "$v1" --arg f "$firn" --arg c "$commit" '
-        ."iso-version" == $v and ."firn-version" == $f and ."snosi-commit" == $c
-        and (."Cache-Control" | contains("immutable"))
-    ' "$index_dir/$(basename "$iso1").meta.json"
+check 'final ISO keeps immutable cache policy without installer facts' \
+    jq -e '."Cache-Control" == "public, max-age=31536000, immutable" and length == 1' \
+    "$index_dir/$(basename "$iso1").meta.json"
 check 'public origin serves signed first ISO version' \
     timeout 120 "$publish/verify-published-index.sh" --pubring "$pubring" --expect-version "$v1" --attempts 1 --delay 0 "$base"
 reject 'public index rejects a version not yet promoted' \
@@ -271,16 +247,7 @@ check 'failed promotion leaves the live manifest unchanged' \
 check 'failed promotion leaves the live signature unchanged' \
     cmp "$work/first-sig" "$index_dir/SHA256SUMS.gpg"
 
-# Rerun with a legacy artifact that does not carry Firn metadata. The
-# previous attempt already copied the new version to its final key.
-jq 'del(.firn_version)' "$work/two/publication-info.json" >"$work/legacy.json"
-mv "$work/legacy.json" "$work/two/publication-info.json"
-timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/two" "$base" "$dest" \
-    >"$work/legacy.log" 2>&1
-check 'legacy artifact warns but still promotes' grep -q '^::warning::Installer metadata' "$work/legacy.log"
-check 'legacy retry does not advertise previous metadata on the same object' \
-    jq -e '."iso-version" == "" and ."firn-version" == "" and ."snosi-commit" == ""' \
-    "$index_dir/$(basename "$iso2").meta.json"
+timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/two" "$base" "$dest" >/dev/null
 check 'second promotion archives the outgoing signed ISO index' \
     test -f "$index_dir/.history/$v1/SHA256SUMS.gpg"
 check 'public index serves second ISO version' \

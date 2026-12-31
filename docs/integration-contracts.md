@@ -296,7 +296,7 @@ Every other deletion of published objects is subject to
 ### Live installer info
 
 `GET https://repository.frostyard.org/isos/native/v1/installer-info.json`
-returns `200` JSON with three strings:
+returns `200` JSON with three strings when the live ISO carries valid facts.
 
 | Field | Meaning |
 | --- | --- |
