@@ -1,0 +1,17 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+info=/var/lib/dpkg/info
+[[ ! -L "$info" && -d "$info" ]] || exit 0
+# Refuse to move anything unless the deployment has the replacement lists.
+[[ -d /usr/lib/sysimage/dpkg/info ]] || {
+    echo 'snosi-dpkg-info-migrate: missing deployment info directory' >&2
+    exit 1
+}
+
+# Preserve even files added locally. Rename on the same filesystem, with no
+# copy-and-delete fallback; leave old backups alone on subsequent boots.
+backup=$(mktemp -d -- "$info.saved.XXXXXXXX")
+mv --no-copy -T -- "$info" "$backup/info"
+printf 'Saved the previous dpkg info directory at %s/info\n' "$backup"

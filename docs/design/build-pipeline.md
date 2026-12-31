@@ -16,11 +16,20 @@ the main image finalize. It copies the full dpkg database into
 `/usr/lib/sysimage/dpkg`, then installs `shared/outformat/image/dpkg.conf` as
 `/usr/lib/tmpfiles.d/dpkg.conf`. Installing this rule after the snapshot is
 essential: mkosi runs tmpfiles before finalizers, when base and product roots
-still need a normal writable database. The shipped rule maintains per-file `L+`
-links for `status`, `info`, `triggers`, `diversions`, `available` and
-`arch-native` from `/var/lib/dpkg` to that snapshot. At boot it replaces stale
-identity files and populated directories; repeated runs repair the same links.
-See [ADR-0021](../adr/0021-query-deployment-package-metadata.md).
+still need a normal writable database. The shipped config uses `L+` for `status`,
+`triggers`, `diversions`, `available` and `arch-native`, and non-replacing `L`
+for `info`, targeting the deployment snapshot. `dpkg.conf` owns these paths
+and the dpkg directory rules; `apt.conf` must not claim any of them because
+it sorts first. The finalizer rejects a second rule for any of those paths.
+See [ADR-0021](../adr/0021-query-deployment-package-metadata.md) and its
+[`info` migration amendment](../adr/0080-preserve-old-dpkg-file-lists.md).
+
+The vendor wants link for `systemd-tmpfiles-setup.service` pulls in
+`snosi-dpkg-info-migrate.service` before tmpfiles. Its helper renames any
+real `/var/lib/dpkg/info` directory to `/var/lib/dpkg/info.saved.XXXXXXXX/info`
+(the randomly named parent is root-only). It leaves existing backups alone
+and has no copy-and-delete fallback. The `L` rule does not remove a directory
+if the migration fails or is skipped.
 
 The parent `/var/lib/dpkg` remains a real directory. `alternatives/`,
 `statoverride`, `lock*`, `updates/` and `parts/` remain real writable state.
@@ -41,8 +50,12 @@ The frozen `/usr/share/frostyard/<image>.packages.txt` API is unchanged.
 Run `python3 test/live/package-metadata.py` after a fresh installation, two
 successive image updates, and rollback: it compares package queries and apt
 against the frozen inventory and running systemd/bootc versions, and checks
-the link layout. Fixture coverage in `test/package-metadata-test.py` does not
-replace these live lifecycle checks.
+the link layout. For the `info` migration, also capture `dpkg -S` stdout,
+stderr and exit status before and after updating from a published image with
+a stale real `info` directory. Query a file listed by the new deployment and
+check that the old directory's contents and administrator state survive.
+Repeat on trixie and forky and check the link and lookup on a fresh install.
+`test/package-metadata-test.py` exercises scratch roots, not live boot ordering.
 
 
 ## Configuration and script phases
