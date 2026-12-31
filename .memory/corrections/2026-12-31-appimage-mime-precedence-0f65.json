@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow AppImage help",
+  "correction": "Debian's GNOME defaults send both AppImage variants to Disk Image Mounter via their ISO and raw disk image ancestors, even with File Roller installed. The exact help associations take precedence for AppImages only, leaving ISO handling unchanged, Gear Lever first for type 2 only, and saved choices first for either type.",
+  "evidence": "Debian Trixie's gnome-session-common 48.0-1+deb13u1 /usr/share/applications/gnome-mimeapps.list and gnome-disk-utility 46.1-2+b1 gnome-disk-image-mounter.desktop; isolated GIO lookups before and after adding help in test/default-apps-test.sh.",
+  "promoted_to": "docs/adr/0071-offer-appimage-help-on-snow.md"
+}

@@ -360,6 +360,19 @@ Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
 
+Separately, Snow and Snowfield offer AppImage help
+([ADR-0071](../adr/0071-offer-appimage-help-on-snow.md)). The
+`80-snow-app-install-help` user environment generator appends
+`/usr/share/snow/app-install-help` to `XDG_DATA_DIRS`. Its
+`applications/mimeapps.list` adds associations for both exact AppImage MIME
+variants and sets no defaults. GIO checks exact associations before parent
+types, so both AppImage variants open help instead of Debian's Disk Image
+Mounter. Regular ISOs still open in Disk Image Mounter. Earlier exact
+associations and saved choices still win: Gear Lever claims only type 2,
+so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
+these cases in an isolated GIO fixture. The window does not run the file and
+only opens Bazaar on request.
+
 ### Overview search providers
 
 Flatpak exports mark search providers `DefaultDisabled=true`. Snow's vendor
