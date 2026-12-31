@@ -225,7 +225,7 @@ publish sensitive base state. See [sysext design](sysexts.md).
 
 ### GSConnect
 
-[ADR-0077](../adr/0077-ship-gsconnect-without-background-activation.md) keeps
+[ADR-0078](../adr/0078-ship-gsconnect-without-background-activation.md) keeps
 Debian's GSConnect installed but outside the factory-enabled list on Snow and
 Snowfield. `gsconnect-package.chroot` accepts only reviewed Debian payloads:
 62-1+deb13u1 on Trixie (GNOME Shell 48) and 74-1 on Forky (GNOME Shell 51).

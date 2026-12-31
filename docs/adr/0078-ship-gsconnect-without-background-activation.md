@@ -1,6 +1,6 @@
-# 0077 — Ship GSConnect without background activation
+# 0078 — Ship GSConnect without background activation
 
-- **Status:** Accepted
+- **Status:** Proposed
 - **Date:** 2026-12-31
 
 ## Context
