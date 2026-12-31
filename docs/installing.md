@@ -342,6 +342,14 @@ Enrollment data is stored on the device or in `/var/lib/fprint`, depending on
 the reader, and is not part of the image. Check the device's behavior before
 disposing of it or transferring it to another user.
 
+### Printers
+
+Add a printer from the desktop's printer settings. Driverless (IPP Everywhere)
+printers need no driver. Snow and Snowfield also include the Brother laser
+(brlaser), Epson ESC/P-R and foo2zjs drivers for printers that need one.
+Printers that need downloaded firmware (HP LaserJet 1000, 1005, 1018, 1020,
+P1005-P1008, P1505) don't work on Snow.
+
 ## Try the next Debian release (forky)
 
 Each bootc product also has a forky stream: the same composition, built on
