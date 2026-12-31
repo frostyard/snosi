@@ -279,6 +279,9 @@ required_coverage = {
     "mkosi.profiles/snow/mkosi.conf": "secure-boot",
     "mkosi.profiles/sundog/mkosi.conf": "secure-boot",
     "shared/kernel/scripts/postinst/mkosi.postinst.chroot": "secure-boot",
+    "shared/bootc-secure/check-unlock-layout.sh": "secure-boot",
+    "shared/packages/sundog/mkosi.conf": "secure-boot",
+    "shared/composition/sundog/var-outcomes.txt": "secure-boot",
     "mkosi.images/base/mkosi.extra/usr/bin/snosi-kargs": "tpm",
     "mkosi.images/base/mkosi.extra/usr/lib/snosi/esp.sh": "secure-boot",
     "mkosi.images/base/mkosi.extra/usr/lib/dracut/dracut.conf.d/20-tpm-luks.conf": "tpm",
@@ -360,6 +363,14 @@ for glob in globs:
 for path in required_coverage:
     if path not in tracked_files:
         fail(f"coverage path {path} is not a tracked file; update required_coverage")
+
+unlock_prefix = "shared/bootc-secure/tree/usr/lib/dracut/modules.d/91snosi-unlock-layout/"
+unlock_files = sorted(path for path in tracked_files if path.startswith(unlock_prefix))
+if not unlock_files:
+    fail("no tracked startup keyboard module files found")
+for path in unlock_files:
+    if not {"secure-boot", "tpm"}.intersection(covering_boundaries(entries, path)):
+        fail(f"{path} must have secure-boot or TPM coverage")
 
 # The lockfile is the only Worker file exempt from L1 publication coverage.
 # Check tracked files, not only required_coverage, so a new deploy input fails
@@ -500,4 +511,4 @@ if validate.count(command) != 1:
     fail("validate.yml must run risk-paths-test.py exactly once")
 
 l1_entries = sum(1 for glob, level, why in entries if level == "L1")
-print(f"risk-paths-test: PASSED ({len(entries)} entries, {l1_entries} at L1, {len(tracked_files)} tracked files, {self_test_cases} self-test cases, {len(required_coverage)} coverage paths, {len(worker_files)} Worker L1 files, {resolved_packages} registry/SHA-512 packages)")
+print(f"risk-paths-test: PASSED ({len(entries)} entries, {l1_entries} at L1, {len(tracked_files)} tracked files, {self_test_cases} self-test cases, {len(required_coverage)} coverage paths, {len(unlock_files)} startup keyboard files, {len(worker_files)} Worker L1 files, {resolved_packages} registry/SHA-512 packages)")

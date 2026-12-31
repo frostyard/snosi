@@ -41,6 +41,18 @@ validate_initrd_root_unlock() {
     }
 }
 
+# The installer reads the OCI config of the exact signed digest, not a
+# catalog's claimed capability. Compare it with the build-root marker.
+validate_unlock_layout_label() {
+    local expected='' actual
+    if [[ -s $ROOTFS/usr/lib/snosi/unlock-layout-v1 ]]; then expected=1; fi
+    actual=$(podman image inspect "$IMAGE" | jq -r '.[0].Config.Labels["io.snosi.bootc.unlock-layout"] // ""') || return 1
+    if [[ $actual != "$expected" ]]; then
+        echo 'Error: OCI startup keyboard label disagrees with the initramfs build marker' >&2
+        return 1
+    fi
+}
+
 # This is a structural initramfs check. Forced discovery proves that the exact
 # embedded generator can emit a root cryptsetup unit and has cryptsetup support;
 # it does not exercise production EFI discovery or reproduce issue 517's VM
@@ -84,6 +96,12 @@ validate_gpt_auto_cryptsetup() (
     ); then
         echo "Error: failed to unpack the UKI initramfs with lsinitrd" >&2
         return 1
+    fi
+
+    if [[ -f "$ROOTFS/usr/lib/snosi/unlock-layout-v1" ]]; then
+        # shellcheck source=shared/bootc-secure/check-unlock-layout.sh
+        source "$(dirname "${BASH_SOURCE[0]}")/../shared/bootc-secure/check-unlock-layout.sh"
+        check_unlock_layout "$initrd_root" "$ROOTFS/usr/lib/snosi/unlock-layout-v1" || return 1
     fi
 
     generator=/usr/lib/systemd/system-generators/systemd-gpt-auto-generator
@@ -626,5 +644,6 @@ done
 "$ASSEMBLER" --validate "$ROOTFS" "$IMAGE" "$MOK_CERT" "$PCR_CERT" "$PREVIOUS_PCR_CERT"
 validate_sealed_lockdown "$ROOTFS"
 validate_sealed_splash "$ROOTFS"
+validate_unlock_layout_label
 validate_gpt_auto_cryptsetup
 echo "bootc secure artifact validation passed"

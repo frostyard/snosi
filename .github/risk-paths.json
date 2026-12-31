@@ -14,6 +14,8 @@
     { "glob": "mkosi.profiles/{snow,snowfield,floe,sundog}/mkosi.conf", "level": "L1", "why": "secure-boot: product profile composition; it includes the bootc packages, the secure fragment and the kernel" },
     { "glob": "shared/snow/tree/usr/lib/udev/rules.d/72-snow-vhost-vsock.rules", "level": "L2", "why": "authentication: grants the active local UID access to the host vhost-vsock device" },
     { "glob": "shared/kernel/**", "level": "L1", "why": "secure-boot: kernel selection and the postinst that builds the initramfs" },
+    { "glob": "shared/packages/sundog/mkosi.conf", "level": "L1", "why": "secure-boot: selects the compiler and layout data used by the signed Sundog initramfs" },
+    { "glob": "shared/composition/sundog/var-outcomes.txt", "level": "L1", "why": "secure-boot: classifies Sundog initramfs build residue before packaging" },
     { "glob": "**/dracut.conf.d/**", "level": "L1", "why": "tpm: shipped dracut configuration, including the TPM and LUKS modules of the initramfs" },
     { "glob": "**/dracut/modules.d/**", "level": "L1", "why": "tpm: custom dracut modules in the initramfs" },
     { "glob": "shared/native-ab/keys/**", "level": "L1", "why": "signing: the MOK certificate, PCR public key and ISO keyring that publication and Firn check against" },

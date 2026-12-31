@@ -292,6 +292,14 @@ When the rootfs ships `usr/sbin/plymouthd` (Snow, Snowfield, Sundog),
 `assemble-uki.sh` appends `splash quiet`; Floe keeps the plain line
 ([ADR-0033](../adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md)).
 mkosi `KernelCommandLine=` reaches no bootc product.
+[ADR-0067](../adr/0067-use-the-installed-keyboard-at-disk-unlock.md): the
+kernel postinstall builds the startup maps with `ckbcomp`, unpacks the
+initramfs and exercises the selector and map parser with its own tools.
+Only a passing build writes `/usr/lib/snosi/unlock-layout-v1`. Secure
+packaging turns this into OCI config label `io.snosi.bootc.unlock-layout=1`
+after assembling the signed UKI. `test/bootc-secure-artifact-test.sh`
+checks the label and runs the same check in the embedded initramfs.
+
 The fragment's bootc kargs.d file stays, but it does not reach a Type #2 UKI. Private keys
 remain caller-owned. `build-images.yml` checks supplied credentials against
 `shared/native-ab/keys/mok-2026.crt` and
