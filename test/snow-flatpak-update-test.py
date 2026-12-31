@@ -204,6 +204,67 @@ class UpdateTest(unittest.TestCase):
             worker.notify_held(new, state_home)
             self.assertEqual(send.call_count, 2)
 
+    def test_denied_system_runtime_install_notifies_for_manual_update(self):
+        app_ref = "app/org.example.MovingApp/x86_64/test"
+        runtime_ref = "runtime/org.example.Platform/x86_64/new"
+        types = worker.Flatpak.TransactionOperationType
+        app_op = Mock(get_ref=Mock(return_value=app_ref),
+                      get_operation_type=Mock(return_value=types.UPDATE))
+        for method, branch in ((app_op.get_old_metadata, "old"), (app_op.get_metadata, "new")):
+            data = f"[Application]\nname=org.example.MovingApp\nruntime=org.example.Platform/x86_64/{branch}\n"
+            metadata = worker.GLib.KeyFile.new()
+            metadata.load_from_data(data, len(data), worker.GLib.KeyFileFlags.NONE)
+            method.return_value = metadata
+        metadata = worker.GLib.KeyFile.new()
+        data = "[Runtime]\nname=org.example.Platform\n"
+        metadata.load_from_data(data, len(data), worker.GLib.KeyFileFlags.NONE)
+        runtime_op = Mock(get_ref=Mock(return_value=runtime_ref),
+                          get_operation_type=Mock(return_value=types.INSTALL),
+                          get_related_to_ops=Mock(return_value=[app_op]),
+                          get_commit=Mock(return_value="pending"),
+                          get_metadata=Mock(return_value=metadata))
+        system = Mock(list_installed_refs_for_update=Mock(return_value=[
+            Mock(format_ref=Mock(return_value=app_ref)),
+        ]))
+        user = Mock(list_installed_refs_for_update=Mock(return_value=[]))
+        for domain, code, denied in (
+            (Gio.dbus_error_quark(), Gio.DBusError.ACCESS_DENIED, True),
+            (Gio.io_error_quark(), Gio.IOErrorEnum.NO_SPACE, False),
+        ):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as state, \
+                 patch.object(worker, "desktop_session", return_value=True), \
+                 patch.object(worker, "bazaar_opted_out", return_value=False), \
+                 patch.object(worker, "metered", return_value=False), \
+                 patch.object(worker.Flatpak.Installation, "new_system", return_value=system), \
+                 patch.object(worker.Flatpak.Installation, "new_user", return_value=user), \
+                 patch.object(worker.GLib, "get_user_state_dir", return_value=state), \
+                 patch.object(worker.subprocess, "run") as send, \
+                 patch.object(worker.Flatpak.Transaction, "new_for_installation") as create, \
+                 redirect_stderr(StringIO()):
+                transaction = create.return_value
+                transaction.get_operations.return_value = [runtime_op, app_op]
+
+                def run():
+                    # Inject the error the helper supplies to operation-error
+                    # before libflatpak wraps it in its transaction failure.
+                    callbacks = dict(call.args for call in transaction.connect.call_args_list)
+                    self.assertTrue(callbacks["ready-pre-auth"](transaction))
+                    error = worker.GLib.Error.new_literal(domain, "fixture failure", code)
+                    self.assertFalse(callbacks["operation-error"](transaction, runtime_op, error, 0))
+                    raise worker.GLib.Error.new_literal(
+                        worker.Flatpak.error_quark(), "Aborted due to failure", worker.Flatpak.Error.ABORTED)
+
+                transaction.run.side_effect = run
+                self.assertEqual(worker.main(), 0 if denied else 1)
+                if denied:
+                    send.assert_called_once_with(
+                        ["/usr/bin/notify-send", "Flatpak updates need review",
+                         "Open Bazaar to review and install these updates."], check=True, timeout=10)
+                    marker = Path(state, "snow-flatpak-update/last-notified.json")
+                    self.assertEqual(marker.read_text(), f'[["system", "{app_ref}", "{runtime_ref}", "pending"]]\n')
+                else:
+                    send.assert_not_called()
+
     @contextmanager
     def isolated_remote(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -254,11 +315,11 @@ class UpdateTest(unittest.TestCase):
         eol = case in {"eol", "pinned-eol", "download", "space", "cleanup-denied"}
         app_ref = f"app/{app}/{arch}/test"
 
-        def runtime(name, branch, extra="", end_of_life=False):
+        def runtime(name, branch, extra="", end_of_life=False, version="1"):
             build = root / (name + "-" + branch)
-            (build / "usr").mkdir(parents=True)
-            (build / "files").mkdir()
-            (build / "files/version").write_text(branch + name)
+            (build / "usr").mkdir(parents=True, exist_ok=True)
+            (build / "files").mkdir(exist_ok=True)
+            (build / "files/version").write_text(branch + name + version)
             (build / "metadata").write_text(f"[Runtime]\nname={name}\n{extra}")
             options = ["--end-of-life=fixture retired"] if end_of_life else []
             flatpak("build-export", "--runtime", *options, repo, build, branch)
@@ -303,6 +364,9 @@ class UpdateTest(unittest.TestCase):
         self.assertTrue(installed(old_ref))
         self.assertTrue(installed(f"runtime/{app_extension}/{arch}/old"))
         self.assertFalse(installed(new_ref))
+
+        if case == "eol":
+            runtime(platform, "old", end_of_life=True, version="2")
 
         # The platform declares Context and bus policy like KDE. Neither
         # contributes to app permissions. USB queries are not reset.
@@ -381,6 +445,18 @@ class UpdateTest(unittest.TestCase):
                 self.assertIn(f"{old_ref}: runtime cleanup failed", error.getvalue())
             finally:
                 old_dir.chmod(mode)
+        elif case == "eol":
+            # Make the order deterministic: the moving app prunes the old
+            # runtime before the loop reaches its pending update.
+            list_updates = worker.Flatpak.Installation.list_installed_refs_for_update
+
+            def app_first(installation):
+                candidates = sorted(list_updates(installation), key=lambda ref: ref.format_ref())
+                self.assertEqual([ref.format_ref() for ref in candidates], [app_ref, old_ref])
+                return candidates
+
+            with patch.object(worker.Flatpak.Installation, "list_installed_refs_for_update", app_first):
+                self.assertTrue(worker.update(new_installation(), scope, held))
         else:
             self.assertTrue(worker.update(new_installation(), scope, held))
         self.assertFalse(held)

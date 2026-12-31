@@ -10,7 +10,7 @@ from pathlib import Path
 import gi
 
 gi.require_version("Flatpak", "1.0")
-from gi.repository import Flatpak, GLib
+from gi.repository import Flatpak, Gio, GLib
 
 
 BAZAAR = "io.github.kolunmi.Bazaar"
@@ -162,13 +162,25 @@ def update(installation, label, held):
             return True
 
         def operation_error(_transaction, operation, error, _details):
+            nonlocal deferred
+            operation_type = operation.get_operation_type()
+            operation_ref = operation.get_ref()
             # Cleanup runs last and is best-effort. The system helper can
             # authorize an app update but deny uninstalling its old runtime.
-            if (operation.get_operation_type() == Flatpak.TransactionOperationType.UNINSTALL
-                    and operation.get_ref().startswith("runtime/")):
-                print(f"{label}: {operation.get_ref()}: runtime cleanup failed: {error.message}",
+            if (operation_type == Flatpak.TransactionOperationType.UNINSTALL
+                    and operation_ref.startswith("runtime/")):
+                print(f"{label}: {operation_ref}: runtime cleanup failed: {error.message}",
                       file=sys.stderr)
                 return True
+            if (label == "system" and operation_type == Flatpak.TransactionOperationType.INSTALL
+                    and operation_ref.startswith("runtime/")
+                    and error.matches(Gio.dbus_error_quark(), Gio.DBusError.ACCESS_DENIED)):
+                # The helper can deny deployment of a new runtime even
+                # though the app update would be allowed. Stop this
+                # transaction, but direct the user to the manual update.
+                print(f"{label}: {operation_ref}: {error.message}", file=sys.stderr)
+                held.add((label, refname, operation_ref, operation.get_commit() or ""))
+                deferred = True
             return False
 
         try:
@@ -181,7 +193,15 @@ def update(installation, label, held):
             transaction.set_include_unused_uninstall_ops(False)
             transaction.connect("ready-pre-auth", review)
             transaction.connect("operation-error", operation_error)
-            transaction.add_update(refname, None, None)
+            try:
+                transaction.add_update(refname, None, None)
+            except GLib.Error as error:
+                # An earlier app update may have pruned a runtime in our
+                # candidate list. This does not mask a deployment error.
+                if (refname.startswith("runtime/")
+                        and error.matches(Flatpak.error_quark(), Flatpak.Error.NOT_INSTALLED)):
+                    continue
+                raise
             transaction.run()
         except GLib.Error as error:
             if not deferred:
