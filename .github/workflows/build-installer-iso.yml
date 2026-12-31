@@ -135,7 +135,7 @@ jobs:
         run: |
           ./shared/native-ab/publish/prepare-iso-publication.sh \
             "output/snosi-installer_${VERSION}_x86-64.iso" "$VERSION" \
-            /var/tmp/native-publish/iso
+            /var/tmp/native-publish/iso output/firn-installer.manifest
 
       - name: Publish candidate objects to R2
         env:

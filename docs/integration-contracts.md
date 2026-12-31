@@ -296,7 +296,7 @@ Every other deletion of published objects is subject to
 ### Live installer info
 
 `GET https://repository.frostyard.org/isos/native/v1/installer-info.json`
-returns `200` JSON with three strings when the live ISO carries valid facts.
+returns `200` JSON with three strings when the live ISO has valid published facts.
 
 | Field | Meaning |
 | --- | --- |
@@ -304,14 +304,16 @@ returns `200` JSON with three strings when the live ISO carries valid facts.
 | `firn_version` | The full Debian version of `frostyard-firn` recorded from the ISO's build root. |
 | `snosi_commit` | The 40-character Git commit of the snosi build. |
 
-The Worker reads only the ISO object named by the live `SHA256SUMS`. If the
-index, object, or facts are unavailable or invalid, the route returns `503`
-JSON with `status: "unavailable"` and a `reason` code instead of any version
-fields. `GET` and `HEAD` responses are `no-store`; `HEAD` omits the body.
+The Worker requires `iso_name` in `installer-info-data.json` to match the
+single ISO filename selected by the live `SHA256SUMS`, and requires that
+ISO to exist. If the index, ISO, or facts are unavailable, invalid, or
+inconsistent, the route returns `503` JSON with `status: "unavailable"` and
+a `reason` code instead of any version fields. `GET` and `HEAD` responses
+are `no-store`; `HEAD` omits the body.
 Missing installer facts do not affect `healthz` or the stable download. The
 JSON is a discovery aid, not a substitute for checking the ISO against the
-signed index. [Promotion](native-ab-publication.md#live-installer-info)
-currently sets no installer facts, so the route normally returns `503`.
+signed index. See [publication](native-ab-publication.md#live-installer-info)
+for how the separate facts file is published.
 
 ## Problem records (snosi-health)
 

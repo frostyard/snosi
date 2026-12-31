@@ -7,15 +7,18 @@ const STABLE_URL =
 const HEALTH_URL = "https://repository.frostyard.org/isos/native/v1/healthz";
 const INFO_URL = "https://repository.frostyard.org/isos/native/v1/installer-info.json";
 const INDEX_KEY = "isos/native/v1/SHA256SUMS";
+const INFO_KEY = "isos/native/v1/installer-info-data.json";
 const VERSION = "20260717123456";
 const ISO_NAME = `snosi-installer_${VERSION}_x86-64.iso`;
 const ISO_KEY = `isos/native/v1/${ISO_NAME}`;
 const HASH = "a".repeat(64);
-const INFO_METADATA = {
-  "iso-version": VERSION,
-  "firn-version": "2:42.9~rc1-1+test1",
-  "snosi-commit": "b".repeat(40),
+const INFO_DATA = {
+  iso_name: ISO_NAME,
+  iso_version: VERSION,
+  firn_version: "2:42.9~rc1-1+test1",
+  snosi_commit: "b".repeat(40),
 };
+const { iso_name: _isoName, ...INFO_RESPONSE } = INFO_DATA;
 
 async function clearBucket(): Promise<void> {
   let cursor: string | undefined;
@@ -62,7 +65,7 @@ describe("installerNameFromIndex", () => {
 });
 
 describe("native installer redirect", () => {
-  it("redirects GET to the indexed immutable ISO without caching or requiring metadata", async () => {
+  it("redirects GET to the indexed immutable ISO without caching or requiring installer facts", async () => {
     await putValidPublication();
 
     const response = await exports.default.fetch(STABLE_URL, { redirect: "manual" });
@@ -155,7 +158,7 @@ describe("native installer redirect", () => {
 });
 
 describe("/healthz", () => {
-  it("returns 200 ok when the redirect resolves, even without installer metadata", async () => {
+  it("returns 200 ok when the redirect resolves, even without installer facts", async () => {
     await putValidPublication();
 
     const response = await exports.default.fetch(HEALTH_URL);
@@ -222,77 +225,84 @@ describe("/healthz", () => {
 });
 
 describe("/installer-info.json", () => {
-  it("returns the indexed ISO's facts (not a staged or unindexed ISO's)", async () => {
-    await env.REPOSITORY.put(INDEX_KEY, `${HASH}  ${ISO_NAME}\n`);
-    await env.REPOSITORY.put(ISO_KEY, "fixture", { customMetadata: INFO_METADATA });
+  it("follows the live index and never falls back to staged or previous facts", async () => {
+    await putValidPublication();
+    await env.REPOSITORY.put(INFO_KEY, JSON.stringify(INFO_DATA));
     const nextVersion = "20260718123456";
     const nextName = `snosi-installer_${nextVersion}_x86-64.iso`;
     const nextKey = `isos/native/v1/${nextName}`;
-    const nextMetadata = { ...INFO_METADATA, "iso-version": nextVersion, "firn-version": "43.0" };
-    await env.REPOSITORY.put(nextKey, "fixture", { customMetadata: nextMetadata });
+    const nextFacts = { ...INFO_DATA, iso_name: nextName, iso_version: nextVersion, firn_version: "43.0" };
+    await env.REPOSITORY.put(nextKey, "fixture");
+    await env.REPOSITORY.put(`isos/native/v1/.candidate/${nextVersion}/installer-info-data.json`, JSON.stringify(nextFacts));
 
     const before = await exports.default.fetch(INFO_URL);
     expect(before.status).toBe(200);
     expect(before.headers.get("content-type")).toBe("application/json; charset=utf-8");
     expect(before.headers.get("cache-control")).toBe("no-store, max-age=0");
-    expect(await before.json()).toEqual({
-      iso_version: VERSION,
-      firn_version: INFO_METADATA["firn-version"],
-      snosi_commit: INFO_METADATA["snosi-commit"],
-    });
+    expect(await before.json()).toEqual(INFO_RESPONSE);
 
+    // The new index is live, but the facts write has failed or not happened yet.
     await env.REPOSITORY.put(INDEX_KEY, `${HASH}  ${nextName}\n`);
+    const stale = await exports.default.fetch(INFO_URL);
+    expect(stale.status).toBe(503);
+    expect(stale.headers.get("cache-control")).toBe("no-store, max-age=0");
+    expect(await stale.json()).toEqual({ status: "unavailable", reason: "installer_metadata_invalid" });
+    expect((await exports.default.fetch(HEALTH_URL)).status).toBe(200);
+    const redirect = await exports.default.fetch(STABLE_URL, { redirect: "manual" });
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("location")).toBe(`https://repository.frostyard.org/${nextKey}`);
+
+    await env.REPOSITORY.put(INFO_KEY, JSON.stringify(nextFacts));
     const after = await exports.default.fetch(INFO_URL);
     expect(after.status).toBe(200);
-    expect(await after.json()).toEqual({
-      iso_version: nextVersion,
-      firn_version: nextMetadata["firn-version"],
-      snosi_commit: nextMetadata["snosi-commit"],
-    });
-
-    // An indexed object without metadata cannot fall back to old facts.
-    await env.REPOSITORY.put(nextKey, "fixture");
-    const missing = await exports.default.fetch(INFO_URL);
-    expect(missing.status).toBe(503);
-    expect(missing.headers.get("cache-control")).toBe("no-store, max-age=0");
-    expect(await missing.json()).toEqual({ status: "unavailable", reason: "installer_metadata_missing" });
+    expect(await after.json()).toEqual({ ...INFO_RESPONSE, iso_version: nextVersion, firn_version: "43.0" });
   });
 
-  it.each(Object.keys(INFO_METADATA) as (keyof typeof INFO_METADATA)[])(
-    "is unavailable if %s is missing",
-    async (key) => {
-      const metadata: Record<string, string> = { ...INFO_METADATA };
-      delete metadata[key];
-      await env.REPOSITORY.put(INDEX_KEY, `${HASH}  ${ISO_NAME}\n`);
-      await env.REPOSITORY.put(ISO_KEY, "fixture", { customMetadata: metadata });
-
-      const response = await exports.default.fetch(INFO_URL);
-      expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({ status: "unavailable", reason: "installer_metadata_missing" });
-    },
-  );
-
-  it("refuses metadata for a different ISO version", async () => {
-    await env.REPOSITORY.put(INDEX_KEY, `${HASH}  ${ISO_NAME}\n`);
+  it("returns no-store 503 with no facts file, even for an ISO with legacy metadata", async () => {
+    await putValidPublication();
     await env.REPOSITORY.put(ISO_KEY, "fixture", {
-      customMetadata: { ...INFO_METADATA, "iso-version": "20260717120000" },
+      customMetadata: { "iso-version": VERSION, "firn-version": "42.0", "snosi-commit": "b".repeat(40) },
     });
+    const response = await exports.default.fetch(INFO_URL);
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store, max-age=0");
+    expect(await response.json()).toEqual({ status: "unavailable", reason: "installer_metadata_missing" });
+  });
+
+  it.each(Object.keys(INFO_DATA))("is unavailable if %s is missing", async (key) => {
+    await putValidPublication();
+    const facts: Record<string, string> = { ...INFO_DATA };
+    delete facts[key];
+    await env.REPOSITORY.put(INFO_KEY, JSON.stringify(facts));
     const response = await exports.default.fetch(INFO_URL);
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: "unavailable", reason: "installer_metadata_invalid" });
   });
 
-  it("reports a missing indexed ISO, even if another object has metadata", async () => {
+  it.each([
+    ["broken JSON", "{"],
+    ["a wrong name with the right version", JSON.stringify({ ...INFO_DATA, iso_name: `${ISO_NAME}.wrong` })],
+    ["a wrong version with the right name", JSON.stringify({ ...INFO_DATA, iso_version: "20260717120000" })],
+    ["an oversized file", "x".repeat(4097)],
+  ])("refuses %s", async (_label, body) => {
+    await putValidPublication();
+    await env.REPOSITORY.put(INFO_KEY, body);
+    const response = await exports.default.fetch(INFO_URL);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ status: "unavailable", reason: "installer_metadata_invalid" });
+  });
+
+  it("reports a missing indexed ISO, even with valid facts", async () => {
     await env.REPOSITORY.put(INDEX_KEY, `${HASH}  ${ISO_NAME}\n`);
-    await env.REPOSITORY.put(`${ISO_KEY}.backup`, "fixture", { customMetadata: INFO_METADATA });
+    await env.REPOSITORY.put(INFO_KEY, JSON.stringify(INFO_DATA));
     const response = await exports.default.fetch(INFO_URL);
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: "unavailable", reason: "installer_object_missing" });
   });
 
   it("supports HEAD and rejects POST", async () => {
-    await env.REPOSITORY.put(INDEX_KEY, `${HASH}  ${ISO_NAME}\n`);
-    await env.REPOSITORY.put(ISO_KEY, "fixture", { customMetadata: INFO_METADATA });
+    await putValidPublication();
+    await env.REPOSITORY.put(INFO_KEY, JSON.stringify(INFO_DATA));
     const head = await exports.default.fetch(INFO_URL, { method: "HEAD" });
     expect(head.status).toBe(200);
     expect(await head.text()).toBe("");

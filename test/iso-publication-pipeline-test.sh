@@ -74,8 +74,19 @@ reject 'prepare refuses incorrectly named ISO' \
     "$publish/prepare-iso-publication.sh" "$iso1" "$v2" "$work/bad"
 reject 'prepare refuses malformed version' \
     "$publish/prepare-iso-publication.sh" "$iso1" 123 "$work/bad"
-"$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/one" >/dev/null
-"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/two" >/dev/null
+firn_version='2:42.9~rc1-1+test1'
+manifest="$work/firn-installer.manifest"
+jq -n --arg version "$firn_version" '{manifest_version: 1, config: {name: "firn-installer"}, packages: [
+    {type: "deb", name: "frostyard-firn-gui", version: "42.8"},
+    {type: "deb", name: "frostyard-firn", version: $version}
+]}' >"$manifest"
+"$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/one" "$manifest" >/dev/null
+"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/two" "$manifest" >/dev/null
+"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/no-manifest" "$work/missing.manifest" >"$work/no-manifest.log" 2>&1
+check 'missing build manifest warns without blocking ISO preparation' \
+    grep -q '^::warning::Could not read frostyard-firn version' "$work/no-manifest.log"
+check 'build package metadata is not guessed if the manifest is missing' \
+    jq -e '.firn_version == ""' "$work/no-manifest/publication-info.json"
 check 'flat ISO namespace is recorded in publication-info.json' \
     jq -e '.dest_path == "isos/native/v1" and .channel == "snosi-installer"' "$work/one/publication-info.json"
 check 'prepared ISO checksum validates' \
@@ -192,7 +203,7 @@ check 'stalled full GET is aborted and retried' \
 check 'stall origin stalled exactly 1 full GET' \
     test "$(grep -c '^stall GET ' "$work/stall.log")" -eq 1
 
-timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/one" "$base" "$dest" \
+timeout 120 "$publish/promote.sh" --keep-candidate "${signing[@]}" "$work/one" "$base" "$dest" \
     >"$work/promoted.log"
 index_dir="$dest/isos/native/v1"
 check 'first promotion reports no outgoing signed index' \
@@ -204,6 +215,14 @@ check 'both index objects carry no-store cache policy' \
 check 'final ISO keeps immutable cache policy without installer facts' \
     jq -e '."Cache-Control" == "public, max-age=31536000, immutable" and length == 1' \
     "$index_dir/$(basename "$iso1").meta.json"
+facts=installer-info-data.json
+check 'live facts match the staged copy exactly' \
+    cmp "$index_dir/$facts" "$index_dir/.candidate/$v1/$facts"
+check 'live facts use no-store cache policy' \
+    jq -e '."Cache-Control" == "no-store"' "$index_dir/$facts.meta.json"
+check 'live facts record the exact ISO and full Debian package version from the build' \
+    jq -e --arg v "$v1" --arg name "$(basename "$iso1")" --arg firn "$firn_version" --arg commit "$(git -C "$root" rev-parse HEAD)" \
+    '. == {iso_version: $v, iso_name: $name, firn_version: $firn, snosi_commit: $commit}' "$index_dir/$facts"
 check 'public origin serves signed first ISO version' \
     timeout 120 "$publish/verify-published-index.sh" --pubring "$pubring" --expect-version "$v1" --attempts 1 --delay 0 "$base"
 reject 'public index rejects a version not yet promoted' \
@@ -247,7 +266,129 @@ check 'failed promotion leaves the live manifest unchanged' \
 check 'failed promotion leaves the live signature unchanged' \
     cmp "$work/first-sig" "$index_dir/SHA256SUMS.gpg"
 
-timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/two" "$base" "$dest" >/dev/null
+# Fail only the optional facts writes (or corrupt their readback). Normal
+# local-destination copies, including the ISO and signed index, still run.
+cp "$index_dir/$facts" "$work/first-facts"
+mkdir "$work/failure-bin"
+cat >"$work/failure-bin/cp" <<'SH'
+#!/bin/bash
+set -euo pipefail
+target=${@: -1}
+case "$FACTS_FAILURE:$target" in
+    candidate:*/.candidate/*/installer-info-data.json.*.tmp | live:"$LIVE_FACTS".*.tmp)
+        exit 1
+        ;;
+    readback:*/readback-installer-info-data.json)
+        printf 'corrupt readback' >"$target"
+        ;;
+    *) exec "$REAL_CP" "$@" ;;
+esac
+SH
+chmod +x "$work/failure-bin/cp"
+for failure in candidate readback live; do
+    case "$failure" in
+        candidate) warning='Installer facts candidate upload failed' ;;
+        readback) warning='Installer facts candidate readback failed' ;;
+        live) warning='Live installer facts upload failed' ;;
+    esac
+    if ! env PATH="$work/failure-bin:$PATH" FACTS_FAILURE="$failure" \
+        REAL_CP="$(command -v cp)" LIVE_FACTS="$index_dir/$facts" \
+        timeout 120 "$publish/promote.sh" --keep-candidate "${signing[@]}" "$work/two" "$base" "$dest" \
+        >"$work/$failure.log" 2>&1; then
+        cat "$work/$failure.log" >&2
+        echo "not ok - $failure facts failure broke promotion" >&2
+        exit 1
+    fi
+    check "$failure facts failure warns without failing promotion" grep -q "^::warning::$warning" "$work/$failure.log"
+    check "$failure facts failure does not replace the live facts" cmp "$work/first-facts" "$index_dir/$facts"
+    check "signed index serves the second ISO despite $failure facts failure" \
+        timeout 120 "$publish/verify-published-index.sh" --pubring "$pubring" --expect-version "$v2" --attempts 1 --delay 0 "$base"
+done
+
+# Exercise the rclone branch with a file-backed stub. Only optional R2
+# operations get short fixture deadlines; exercise the real timeout binary
+# and an rclone process that does not exit on SIGTERM.
+mkdir "$work/rclone-bin"
+cat >"$work/rclone-bin/timeout" <<'SH'
+#!/bin/bash
+set -euo pipefail
+[[ $# -ge 5 && $1 == --verbose && $2 == --kill-after=5s && $3 == 20s && $4 == rclone ]]
+export BOUNDED_RCLONE=yes
+exec "$REAL_TIMEOUT" --verbose --kill-after=0.2s 1s "${@:4}"
+SH
+cat >"$work/rclone-bin/rclone" <<'SH'
+#!/bin/bash
+set -euo pipefail
+local_path() {
+    local path=$1
+    if [[ $path == fixture:* ]]; then path="$RCLONE_ROOT/${path#fixture:}"; fi
+    printf '%s\n' "$path"
+}
+record() { printf '%s%s\n' "$1" "${BOUNDED_RCLONE:+ (bounded)}" >>"$EVENTS"; }
+case "$1" in
+    lsf)
+        source_path=$(local_path "$2")
+        if [[ -f $source_path ]]; then basename "$source_path"; fi
+        ;;
+    copyto)
+        case "$2:$3" in
+            *:fixture:*/.candidate/*/installer-info-data.json) record candidate ;;
+            fixture:*/.candidate/*/installer-info-data.json:*) record readback ;;
+            *:fixture:*/installer-info-data.json)
+                record live
+                if [[ $STALL_LIVE == yes ]]; then
+                    trap '' TERM
+                    exec sleep 30
+                fi
+                ;;
+            *:fixture:/isos/native/v1/SHA256SUMS.gpg) record signature ;;
+            *:fixture:/isos/native/v1/SHA256SUMS) record index ;;
+        esac
+        target=$(local_path "$3")
+        mkdir -p "$(dirname "$target")"
+        cp "$(local_path "$2")" "$target"
+        ;;
+    purge)
+        record cleanup
+        rm -rf "$(local_path "$2")"
+        ;;
+    *) exit 2 ;;
+esac
+SH
+cat >"$work/rclone-bin/cdn-purge" <<'SH'
+#!/bin/bash
+set -euo pipefail
+printf 'cdn purge\n' >>"$EVENTS"
+SH
+chmod +x "$work/rclone-bin/"*
+
+rclone_promote() {
+    "$(command -v timeout)" --kill-after=2s 15s env \
+        PATH="$work/rclone-bin:$PATH" REAL_TIMEOUT="$(command -v timeout)" \
+        RCLONE_ROOT="$dest" EVENTS="$work/order" STALL_LIVE="$1" \
+        "$publish/promote.sh" --purge-hook cdn-purge "${signing[@]}" "$work/two" "$base" 'rclone:fixture:'
+}
+printf '%s\n' signature index 'cdn purge' 'candidate (bounded)' 'readback (bounded)' \
+    'cleanup (bounded)' 'live (bounded)' >"$work/expected-order"
+if ! rclone_promote yes >"$work/expiry.log" 2>&1; then
+    cat "$work/expiry.log" >&2
+    echo 'not ok - stalled rclone broke promotion' >&2
+    exit 1
+fi
+check 'facts use bounded rclone calls after the CDN purge, with the live write last' \
+    diff -u "$work/expected-order" "$work/order"
+check 'timeout kills the stalled live upload even when it ignores SIGTERM' \
+    grep -q 'sending signal KILL to command.*rclone' "$work/expiry.log"
+check 'live facts timeout warns without failing promotion' \
+    grep -q '^::warning::Live installer facts upload failed' "$work/expiry.log"
+check 'live facts timeout preserves the previous live facts' cmp "$work/first-facts" "$index_dir/$facts"
+
+"$publish/publish-candidate.sh" "$work/two" "$dest" >/dev/null
+: >"$work/order"
+rclone_promote no >"$work/rclone-promoted.log" 2>&1
+check 'successful rclone promotion ends with the live facts write' diff -u "$work/expected-order" "$work/order"
+check 'successful retry publishes live facts for the second ISO' \
+    jq -e --arg name "$(basename "$iso2")" '.iso_name == $name' "$index_dir/$facts"
 check 'second promotion archives the outgoing signed ISO index' \
     test -f "$index_dir/.history/$v1/SHA256SUMS.gpg"
 check 'public index serves second ISO version' \

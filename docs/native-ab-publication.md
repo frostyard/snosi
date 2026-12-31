@@ -275,7 +275,8 @@ $ VERSION=$(date -u +%Y%m%d%H%M%S)
 $ shared/firn-installer/tools/build-iso.sh output/firn-installer output "$VERSION"
 
 $ shared/native-ab/publish/prepare-iso-publication.sh \
-    "output/snosi-installer_${VERSION}_x86-64.iso" "$VERSION" /var/tmp/iso-publish-out
+    "output/snosi-installer_${VERSION}_x86-64.iso" "$VERSION" /var/tmp/iso-publish-out \
+    output/firn-installer.manifest
 $ shared/native-ab/publish/publish-candidate.sh /var/tmp/iso-publish-out rclone:r2:frostyardrepo
 $ shared/native-ab/publish/verify-remote.sh /var/tmp/iso-publish-out \
     https://repository.frostyard.org/isos/native/v1
@@ -294,14 +295,19 @@ changed to add this. To recover from a bad ISO, see
 [Recovering a published installer ISO](design/ci-cd.md#recovering-a-published-installer-iso);
 the commands above are historical reference, not instructions to run by hand.
 
-Promotion uses an R2 server-side copy without setting installer facts.
-Before signing, it re-downloads the ISO from its public final URL and
-requires its digest to match the verified candidate. A failed copy or
-mismatched digest does not reach index publication.
+Promotion uses an R2 server-side ISO copy without setting installer facts
+on the ISO. Before signing, it re-downloads the ISO from its public final
+URL and requires its digest to match the verified candidate. A failed copy
+or mismatched digest does not reach index publication.
+
+Preparation records the `frostyard-firn` version from `firn-installer.manifest`,
+which mkosi produces using `dpkg-query` on the build root before removing the
+package database. If the manifest is missing or unreadable, the ISO still
+publishes without facts; the package pin is never a substitute.
 
 `test/iso-publication-pipeline-test.sh` exercises the ISO publication flow
-with local fixtures, including promotion without installer facts and
-rejection of corrupt final bytes. It does not prove R2 behavior.
+with local fixtures, including corrupt final bytes and failures of either
+facts upload or its readback. It does not prove R2 behavior.
 
 ### Stable installer download URL
 
@@ -365,12 +371,21 @@ ISO promotion, `build-installer-iso.yml` runs
 ### Live installer info
 
 The same Worker serves [`installer-info.json`](https://repository.frostyard.org/isos/native/v1/installer-info.json).
-It reads custom metadata from the exact object selected by the live index,
-so no standalone JSON object is uploaded, purged, or retained. See the
-[consumer contract](integration-contracts.md#live-installer-info) for fields
-and failure behavior. The current publication path does not set installer
-facts, so the route normally returns a no-store JSON 503. That is expected
-and does not affect promotion, retention, `healthz`, or the stable download.
+After writing the signed index and running the configured CDN purge hook,
+promotion uses the same plain upload as `SHA256SUMS` to write
+`installer-info-data.json` into the current candidate folder. It reads the
+file back, compares the bytes, and runs candidate cleanup before uploading
+to the single live facts key as its last R2 operation. Each optional R2
+operation has a 20-second timeout and a 5-second grace before forced
+termination. A failed or timed-out facts upload or readback warns; it
+does not undo the index or stop retention. There is no facts history.
+
+The Worker reads that one live facts file and exposes the facts only if
+its ISO filename matches the live index. A failed facts publish normally
+leaves the previous file in place; it cannot describe a different ISO
+because the Worker returns a no-store JSON 503 on mismatch. An absent or
+invalid facts file also returns 503 without affecting `healthz` or the
+stable download. See the [consumer contract](integration-contracts.md#live-installer-info).
 
 ## Retention policy application
 

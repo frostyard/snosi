@@ -7,7 +7,7 @@
 # publication-info.json for candidate upload, remote verification and
 # signed promotion.
 #
-# Usage: prepare-iso-publication.sh <iso-path> <version> <dest-dir>
+# Usage: prepare-iso-publication.sh <iso-path> <version> <dest-dir> [mkosi-manifest]
 #
 #   iso-path  the built ISO, e.g. output/snosi-installer_<version>_x86-64.iso
 #             (shared/firn-installer/tools/build-iso.sh's
@@ -18,13 +18,14 @@
 #             must match the version embedded in iso-path's filename.
 #   dest-dir  directory to write <files> into directly (no product/x86-64
 #             subdirectory -- the ISO namespace is flat).
+#   mkosi-manifest  package manifest from the same build as the ISO rootfs.
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 <iso-path> <version> <dest-dir>" >&2
+    echo "Usage: $0 <iso-path> <version> <dest-dir> [mkosi-manifest]" >&2
     exit 2
 }
-[[ $# -eq 3 ]] || usage
+[[ $# -eq 3 || $# -eq 4 ]] || usage
 
 ISO_PATH="$1"
 VERSION="$2"
@@ -92,6 +93,19 @@ echo "Writing $sums_file (unsigned; signing is the Phase 7 promotion step)"
 # archival step (which greps SHA256SUMS for "<channel>_<14-digit
 # version>") can find this publication type's own entries.
 source_commit="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse HEAD 2>/dev/null || echo unknown)"
+# mkosi runs dpkg-query on the build root before stripping its dpkg database.
+# These discovery facts are optional: never fall back to the package pin.
+firn_version=""
+if [[ $# -eq 4 ]] && ! firn_version=$(jq -ers '
+    select(length == 1) | .[0]
+    | select(.manifest_version == 1 and .config.name == "firn-installer")
+    | [.packages[] | select(.type == "deb" and .name == "frostyard-firn")]
+    | select(length == 1) | .[0].version
+    | strings | select(test("\\A[0-9][0-9A-Za-z.+:~\\-]*\\z"))
+' "$4"); then
+    firn_version=""
+    echo "::warning::Could not read frostyard-firn version from the build manifest; preparing the ISO without installer facts." >&2
+fi
 generated_at="$(date -u +%FT%TZ)"
 iso_size="$(stat -c %s "$DEST_DIR/$expected_name")"
 
@@ -107,6 +121,7 @@ cat >"$info_tmp" <<EOF
   "artifacts": {
     "iso": {"name": "$expected_name", "size": $iso_size}
   },
+  "firn_version": "$firn_version",
   "source_commit": "$source_commit",
   "generated_at": "$generated_at"
 }

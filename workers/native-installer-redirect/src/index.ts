@@ -2,9 +2,11 @@ const STABLE_PATH = "/isos/native/v1/snosi-installer-latest-x86-64.iso";
 const HEALTH_PATH = "/isos/native/v1/healthz";
 const INFO_PATH = "/isos/native/v1/installer-info.json";
 const INDEX_KEY = "isos/native/v1/SHA256SUMS";
+const INFO_DATA_KEY = "isos/native/v1/installer-info-data.json";
 const ISO_KEY_PREFIX = "isos/native/v1/";
 const PUBLIC_BASE = "https://repository.frostyard.org/isos/native/v1/";
 const MAX_INDEX_BYTES = 16 * 1024;
+const MAX_INFO_BYTES = 4 * 1024;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, max-age=0",
@@ -67,26 +69,32 @@ function jsonResponse(request: Request, body: unknown, status: number, headers: 
 // (`env.REPOSITORY`) required to serve the stable redirect, so both the
 // redirect handler and the /healthz probe below share this exact check —
 // health must fail whenever the redirect itself would fail.
-async function resolveInstaller(env: Env): Promise<{ name: string; object: R2Object }> {
+async function resolveInstallerName(env: Env): Promise<string> {
   const indexObject = await env.REPOSITORY.get(INDEX_KEY);
   if (!indexObject) throw new ResolutionError("index_missing");
   if (indexObject.size > MAX_INDEX_BYTES) throw new ResolutionError("index_oversized");
 
   const name = installerNameFromIndex(await indexObject.text());
-  const object = await env.REPOSITORY.head(`${ISO_KEY_PREFIX}${name}`);
-  if (!object) throw new ResolutionError("installer_object_missing");
-  return { name, object };
+  if (!(await env.REPOSITORY.head(`${ISO_KEY_PREFIX}${name}`))) {
+    throw new ResolutionError("installer_object_missing");
+  }
+  return name;
 }
 
-function installerInfo(name: string, object: R2Object) {
-  const iso_version = object.customMetadata?.["iso-version"];
-  const firn_version = object.customMetadata?.["firn-version"];
-  const snosi_commit = object.customMetadata?.["snosi-commit"];
-  if (!iso_version || !firn_version || !snosi_commit) {
-    throw new ResolutionError("installer_metadata_missing");
+async function installerInfo(env: Env) {
+  const object = await env.REPOSITORY.get(INFO_DATA_KEY);
+  if (!object) throw new ResolutionError("installer_metadata_missing");
+  if (object.size > MAX_INFO_BYTES) throw new ResolutionError("installer_metadata_invalid");
+
+  const data = await object.json<unknown>().catch(() => null);
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    throw new ResolutionError("installer_metadata_invalid");
   }
-  if (iso_version !== INSTALLER_NAME.exec(name)?.[1] ||
-      !FIRN_VERSION.test(firn_version) || !SNOSI_COMMIT.test(snosi_commit)) {
+  const { iso_name, iso_version, firn_version, snosi_commit } = data as Record<string, unknown>;
+  const name = await resolveInstallerName(env);
+  if (iso_name !== name || iso_version !== INSTALLER_NAME.exec(name)?.[1] ||
+      typeof firn_version !== "string" || !FIRN_VERSION.test(firn_version) ||
+      typeof snosi_commit !== "string" || !SNOSI_COMMIT.test(snosi_commit)) {
     throw new ResolutionError("installer_metadata_invalid");
   }
   return { iso_version, firn_version, snosi_commit };
@@ -102,8 +110,7 @@ export default {
       }
 
       try {
-        const { name, object } = await resolveInstaller(env);
-        return jsonResponse(request, installerInfo(name, object), 200);
+        return jsonResponse(request, await installerInfo(env), 200);
       } catch (error) {
         const code = error instanceof ResolutionError ? error.code : "r2_failure";
         return jsonResponse(request, { status: "unavailable", reason: code }, 503, {
@@ -118,7 +125,7 @@ export default {
       }
 
       try {
-        await resolveInstaller(env);
+        await resolveInstallerName(env);
         return jsonResponse(request, { status: "ok" }, 200);
       } catch (error) {
         const code = error instanceof ResolutionError ? error.code : "r2_failure";
@@ -138,7 +145,7 @@ export default {
     }
 
     try {
-      const { name } = await resolveInstaller(env);
+      const name = await resolveInstallerName(env);
 
       return new Response(null, {
         status: 302,
