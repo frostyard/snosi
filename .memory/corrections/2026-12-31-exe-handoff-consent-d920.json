@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow EXE desktop handoff",
+  "correction": "A registered Windows handler need not ask before executing the download. Snow's automatic EXE handoff is limited to Bottles, which asks for a bottle; Wine remains selectable but is not called by the opener.",
+  "evidence": "Flathub Wine manifest and Wine 11.0 loader/wine.desktop; test/default-apps-test.sh with the pre-fix opener and corrected MIME defaults records activation of the Wine stub instead of help.",
+  "promoted_to": "docs/adr/0072-offer-download-help-for-deb-and-exe.md"
+}

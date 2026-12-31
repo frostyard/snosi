@@ -352,17 +352,16 @@ these cases in an isolated GIO fixture. The window does not run the file and
 only opens Bazaar on request.
 
 The same window also covers `.deb` and Windows `.exe` downloads
-([ADR-0072](../adr/0072-offer-download-help-for-deb-and-exe.md)). The late
-XDG directory's `applications/gnome-mimeapps.list` sets the Debian package
-and parent Windows executable defaults. Both suites include `python3-gi` for
-the opener. The change does not affect `.msi` or other archive
-associations. GIO honors earlier defaults and exact handlers on Windows
-subtypes before the parent default. If the Snow opener is selected for a
-`.deb` or `.exe`, it hands the file to an installed handler registered for
-that format (for example, Bottles for `.exe`) or shows help. File Roller is
-skipped for this handoff only; it is still offered in Open With and works
-when selected. The opener does not change APT or save a MIME preference.
-See the [VM checks](testing.md#snow-app-downloads).
+([ADR-0072](../adr/0072-offer-download-help-for-deb-and-exe.md)). Snow's
+`/etc/xdg/gnome-mimeapps.list` sets the Debian package and parent Windows
+executable defaults ahead of Debian's File Roller defaults. Both suites
+include `python3-gi` for the opener. It forwards `.deb` files to an exact-type
+handler other than File Roller if one is installed. It forwards `.exe` files
+only to Bottles, which asks for a bottle before running the program. Otherwise
+it shows help without forwarding the download. Wine stays in Open With but
+never gets an `.exe` from the Snow opener. File Roller stays in Open With,
+saved defaults still win, and `.msi`, ordinary archive associations, and APT
+are unchanged. See the [VM checks](testing.md#snow-app-downloads).
 
 ## First login
 

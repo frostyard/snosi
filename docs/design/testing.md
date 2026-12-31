@@ -671,8 +671,11 @@ runtime update state.
 
 [ADR-0072](../adr/0072-offer-download-help-for-deb-and-exe.md) covers the
 `.deb` and `.exe` system defaults. `test/default-apps-test.sh` uses isolated
-XDG directories, real GIO MIME lookup and launch, and stub desktop commands;
-it does not exercise Files, GNOME activation or the actual Flatpaks.
+XDG directories, real GIO MIME lookup and launch, and stub desktop commands.
+It models the relevant GNOME defaults verbatim from Trixie and Forky's
+`gnome-session-common` and checks that the Windows file handoff reaches
+Bottles but not Wine unless Wine is the saved default. It does not exercise
+Files, GNOME activation or the actual Flatpaks.
 
 Run the following on **each** of trixie and forky Snow, with the core Flatpaks
 present. Log in after deploying the image so the user environment generator
@@ -685,16 +688,20 @@ comparison. Do not run any Windows program for this check.
    error or a search for a command. Capture both dialogs. Close does nothing;
    Open App Store opens Bazaar without the file. No download is installed or
    run. File Roller is still offered in **Open With** for both.
-2. Install Bottles without setting it as a default. Before setup, open the
-   `.exe` and record what Bottles shows. Then set up its components and create
-   a bottle; double-click the `.exe` again. Capture the bottle picker before
-   selecting anything. Cancel without starting the program. The `.deb` still
-   shows Snow's help. Repeat the handoff with the other Flatpak installation
-   scope (per-user vs. system), removing the first copy before installing the
-   second.
-3. While Bottles is installed, use **Open With** to open each file once with
+2. Install Wine from Flathub without setting it as a default. Confirm it is
+   offered in **Open With** for `.exe`, but double-clicking the `.exe` still
+   shows help, not Wine. Do not select Wine for this check.
+3. With Wine still installed, install Bottles without setting it as a default.
+   Before setup, open the `.exe` and record what Bottles shows. Then set up its
+   components and create a bottle. Double-click the `.exe` again. Capture the
+   bottle picker before selecting anything. Cancel without starting the
+   program. The `.deb` still shows Snow's help. Repeat the handoff with the
+   other Flatpak installation scope (per-user vs. system), removing the first
+   copy before installing the second.
+4. While Bottles is installed, use **Open With** to open each file once with
    File Roller, then set File Roller as the default for each and open them
    again. Those opens go directly to File Roller, not help or Bottles; its
    own messages for those formats are unchanged. Clear the saved choices and
-   recheck the help and handoff. With and without Bottles, verify the `.msi`
-   still uses its previous handler (or has none) and ZIP opens in File Roller.
+   recheck the help and handoff. With the same installed apps on both images,
+   verify the `.msi` keeps its previous handler (or has none) and ZIP opens
+   in File Roller.
