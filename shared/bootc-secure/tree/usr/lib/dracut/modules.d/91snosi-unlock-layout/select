@@ -114,5 +114,5 @@ fi
 # This is only the initrd's /etc, not the deployment's settings.
 mkdir -p /etc/default
 keyboard_config "$selected" >/etc/default/keyboard.snosi
-mv /etc/default/keyboard.snosi /etc/default/keyboard
+mv /etc/default/keyboard.snosi /etc/default/keyboard # etc-guard-allow: only the transient initramfs /etc; never the installed deployment
 printf '%s\n' "$selected" >"$state"
