@@ -128,6 +128,7 @@ snosi-deployments-test.sh	nested	bootc-container-policy-test.sh
 snosi-stream-test.sh	ci	validate.yml
 snow-app-folders-test.py	ci	validate.yml
 snow-avatar-test.py	ci	validate.yml
+snow-desktop-defaults-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
 snow-flatpak-update-test.py	ci	ci.yml
 snow-gtk-theme-test.py	ci	validate.yml

@@ -36,7 +36,7 @@ jobs:
       - name: Install Snow desktop fixture packages
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends dconf-cli gettext gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin flatpak python3-gi gir1.2-flatpak-1.0
+          sudo apt-get install --yes --no-install-recommends dconf-cli gettext gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin libgtk-3-common libgtk-4-common flatpak python3-gi gir1.2-flatpak-1.0
 
       # mise.toml and mise.lock are the only source of the Node pin: this
       # installs the locked, checksum-verified Node, as `mise install` does
