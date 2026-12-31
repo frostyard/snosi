@@ -1,2 +1,2 @@
 ### Fixed
-- Fresh Snow and Snowfield enable ModemManager automatically; after an update, preset reconciliation enables it for the following boot, and administrator masks are preserved.
+- Mobile broadband is now turned on by default; on an updated computer it starts after one more restart.
