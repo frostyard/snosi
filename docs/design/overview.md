@@ -298,8 +298,7 @@ that path, so this file does not replace a package conffile.
   are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
 - ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
 
-Snow does not associate `.flatpakrepo` with Bazaar. Warehouse is optional, so
-a default install has no `.flatpakrepo` handler. On Trixie before this table,
+Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
 

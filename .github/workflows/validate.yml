@@ -168,6 +168,9 @@ jobs:
         # image build.
         run: ./test/first-login-trigger-test.sh
 
+      - name: Install GIO MIME fixture dependency
+        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin
+
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,
         # missing suggested apps and the no-collision shared MIME path.
@@ -387,10 +390,7 @@ jobs:
         run: ./test/sysext-required-paths-test.sh
 
       - name: Validate GitHub Copilot URL handling
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes libglib2.0-bin
-          ./test/github-copilot-url-test.sh
+        run: ./test/github-copilot-url-test.sh
 
       - name: Validate 1Password desktop entries
         run: ./test/1password-desktop-test.sh

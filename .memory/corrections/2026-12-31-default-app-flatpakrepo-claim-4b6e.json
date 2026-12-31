@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "docs/design/overview.md",
+  "correction": "The default-app note falsely said a default Snow install has no .flatpakrepo handler. A fresh first start turns Warehouse on by default, and without Warehouse Text Editor takes it. The note now says only that Snow does not claim .flatpakrepo for Bazaar.",
+  "evidence": "Review correction for 1edee884; Snow first-start behavior",
+  "promoted_to": "docs/design/overview.md"
+}
