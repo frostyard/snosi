@@ -55,6 +55,9 @@ vendor emblem for its About page: Snow replaces that one link in the image
 with the existing wordmark outlines tinted for both light and dark Settings.
 Other Debian vendor-logo alternatives are unchanged.
 
+Firn seeds the first account's home from `/etc/skel`. Snow and Snowfield put
+the Snow snowflake in `/etc/skel/.face` instead of the Debian swirl.
+
 Snow and Snowfield support the screen-reader switches in both GDM and the
 GNOME session. Their package set explicitly supplies the AT-SPI accessibility
 bus (at-spi2-core), Orca and speech-dispatcher, since Recommends are disabled.

@@ -15,7 +15,7 @@ before changing an interface.
 | --- | --- | --- |
 | Frostyard bootc/libostree debs | `shared/packages/bootc/mkosi.conf` in each OCI profile; each suite's pair in `shared/packages/bootc/{trixie,forky}.conf` | The bootc CLI/storage digest implementation must work against the selected Forky systemd family; repeat build-root bwrap checks on version changes. |
 | `frostyard-updex` deb | Base sysext `.feature`/`.transfer` registrations and chairlift | Per-component systemd-sysupdate discovery and Updex's CLI/Go SDK schema; keep the component-capable release ahead of clients. |
-| `frostyard-updex` deb (`updex system-image-server`, hidden) | `snosi-system-image@.service` in base | One accepted connection on descriptor 3; it asks polkit about `org.frostyard.SystemImage.upgrade`, runs `/usr/libexec/bootc-update-stage` and reads its last line. Clients see only the [Varlink contract](specs/system-image-varlink.md) ([ADR-0054](adr/0054-serve-system-image-updates-over-varlink.md)). 🟢 `system-image-server.chroot` fails an image build with `frostyard-updex` below 2.7.0 or without the command. |
+| `frostyard-updex` deb (`updex system-image-server`, hidden) | `snosi-system-image@.service` in base | One accepted connection on descriptor 3. `Upgrade` runs `/usr/libexec/bootc-update-stage` and reads its last line; `RollBack` selects the next boot under the same lock and requires its own polkit action. See the [Varlink contract](specs/system-image-varlink.md). 🟢 `system-image-server.chroot` fails an image build with `frostyard-updex` below 2.8.0 or without the command. |
 | `frostyard-chairlift` deb | Snow/Snowfield and Sundog package sets | Desktop feature UI; the retired native OS firstboot backend does not ship. |
 | `frostyard-chairlift` deb (`/usr/bin/chairlift-first-run`, chairlift ADR-0014) | Snow tree autostart entry `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` | `Type=Application`, only the keys `Name`, `GenericName`, `Comment` (and their localized forms), `Exec`, `Icon`, `Terminal=false`, `NoDisplay`, `StartupNotify`, `Categories` and `Version` (no `TryExec`, `OnlyShowIn`, `Hidden` or other launch condition), `Exec=/usr/bin/chairlift-first-run` exactly, and the program executable by every user; the program gates on `${XDG_CONFIG_HOME:-~/.config}/chairlift/first-run.done` or the legacy `snow-first-setup.done`, and `--mark-done` writes both. The deb ships no autostart entry. 🟢 `first-login.finalize` fails Snow/Snowfield without the executable, with another `Exec`, or with zero or two first-login entries ([ADR-0028](adr/0028-first-login-runs-chairlift-first-run.md)). It also requires installed `frostyard-chairlift` at least 0.19.0 so the new Thunderbird offer detects installs under the retired ID. |
 | Snow tree `/usr/share/snow/first-run/apps.json` | chairlift first run (`first_run_apps_group`, default `apps_path`) | First-setup's shape: category → `[{name, id, active?}]`, `active` defaults to true, ids are valid Flatpak application IDs and unique. Snosi ships no chairlift config. At most 1 MiB. 🟢 `first-login-check.py` (finalize and `test/first-login-trigger-test.sh`) fails the build on every fault chairlift's `LoadApps`/`ParseApps` rejects, and also on a duplicate JSON key or an empty category key; chairlift hides the Apps step on a bad list. |
@@ -55,6 +55,43 @@ compatible with the installed Updex. Shape changes need coordinated tests
 and releases. A future schema-owning update/sysext API is discussed in the
 [daemon design](plans/2026-07-20-update-api-daemon-design.md).
 
+## Installed bootc deployment snapshot
+
+`/run/snosi/deployments` is a root-written, world-readable (0644) snapshot,
+atomically published. `snosi-deployments.service` fills it in at boot unless
+the stager has already done so. The stager replaces it after each successful
+`bootc status --format json` read under its update lock, without querying
+bootc again. The service is wanted, not required at boot, and the boot
+target does not wait for the read or write to finish. Publishing is best
+effort and does not determine an update's outcome.
+
+Read it as UTF-8 `key=value` lines; split at the first `=`, take keys by
+name, and ignore unrecognized keys. Do not source the file as shell code.
+Each of these keys appears once in a complete snapshot:
+
+| Key | Value |
+| --- | --- |
+| `read_at` | Time of the observation, ISO 8601 with UTC offset. |
+| `booted_version`, `booted_digest` | The running deployment's image version and manifest digest. |
+| `previous` | `present` for a rollback deployment, `none` when there is no rollback deployment. |
+| `previous_version`, `previous_digest` | The rollback deployment's image version and manifest digest. |
+| `staged` | `present` for a staged deployment, `none` when there is no staged deployment. |
+| `staged_version`, `staged_digest` | The staged deployment's image version and manifest digest. |
+| `staged_locked` | `true` for a download-only stage, otherwise `false`. |
+| `rollback_queued` | `true` when bootc has queued a rollback, otherwise `false`. |
+
+Version and digest fields come from bootc's `image.version` and
+`image.imageDigest`. They are empty for an absent deployment or unavailable
+metadata. Versions containing control characters are omitted; digests must
+be `sha256:` followed by 64 lowercase hex digits. A `present` deployment
+with no version is not the same as `none`.
+
+The record is cleared by reboot. A missing or invalid record means
+unknown, not `previous=none`. Ignore it if `booted_version` is missing or
+not equal to `IMAGE_VERSION` in `/usr/lib/os-release`. An unobserved change
+(e.g. a manual `bootc rollback`) or a failed refresh can leave the last
+snapshot stale. It is not live state and adds no update or rollback action.
+
 ## Bootc status and update state
 
 `bootc status --format json` is consumed by
@@ -71,7 +108,7 @@ command exit is not a stage proof. The stager's strict update policy in `/usr`
 repositories, then allows already-verified local `containers-storage:` for
 bootc consumption.
 
-The sole shipped stager writes two key/value files under `/run/snosi/`:
+The sole shipped stager writes key/value files under `/run/snosi/`:
 
 ```text
 update-check: outcome=current|staged|held-rollback|rollback-queued|failed
@@ -110,8 +147,9 @@ queued rollback stops the check after a new download was verified but before
 unlock was confirmed, the line ends in ` [snosi-result=new] [snosi-result=going-back]`.
 If unlock was also confirmed, `unlocked` appears before `going-back`. A failed
 or interrupted invocation emits no result tags. The
-[system image service](specs/system-image-varlink.md) passes these tokens on, and
-takes any other last line for a failure: change them together with updex.
+[system image service](specs/system-image-varlink.md) passes these tokens on in
+its `Upgrade` reply and treats any other last line as a failure: change the
+tokens together with updex.
 
 | Token | Meaning |
 | --- | --- |

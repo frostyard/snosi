@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "scripts/recompress-new-sysexts.sh",
+  "correction": "A timeout for each request does not bound a loop of requests: 30 sysexts with 4 tries of 30 seconds take about 63 minutes of a 120-minute job. Give all lookups 1 shared time limit.",
+  "evidence": "Review of #1591 at 14f6d9f3. With a curl stand-in that does not answer, 5 sysexts waited 5 times; test/recompress-new-sysexts-test.sh failed before the fix.",
+  "promoted_to": "test/recompress-new-sysexts-test.sh"
+}

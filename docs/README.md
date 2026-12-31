@@ -75,10 +75,11 @@ states intent; the categories below hold the record.
 - [adr/0049-switch-the-gtk-theme-with-the-desktop-style.md](adr/0049-switch-the-gtk-theme-with-the-desktop-style.md) — **Accepted:** amends ADR-0034: on trixie a user service selects the `Snow-light` theme while the desktop style is light, through a volatile dconf database below every user or administrator choice, so GTK 4.18 apps without libadwaita follow it; forky's GTK does so itself
 - [adr/0050-publish-forky-images-automatically.md](adr/0050-publish-forky-images-automatically.md) — **Accepted:** amends ADR-0038, ADR-0039 and ADR-0041: `forky-publish.yml` also starts by itself, for all 4 products, on a push that starts `build-images.yml` and on a daily schedule; no repository dispatch; amended by ADR-0051
 - [adr/0051-move-the-forky-tag-automatically.md](adr/0051-move-the-forky-tag-automatically.md) — **Accepted:** amends ADR-0038 to ADR-0041 and ADR-0050: a publish run moves `:forky` after the checks that move trixie's `latest`; the way back is `FORKY_HOLD` and then a `promote=true` dispatch
+- [adr/0066-build-only-what-a-change-needs-in-ci.md](adr/0066-build-only-what-a-change-needs-in-ci.md) — **Accepted:** amends ADR-0050: sysexts build at zstd level 3 and only new ones get level 19, a pull request builds each suite once and only for a sysext input, pull request jobs skip the disk cleanup, and an outdated forky job ends before the build or the packaging
 - [adr/0053-stop-distributing-the-notesd-sysext.md](adr/0053-stop-distributing-the-notesd-sysext.md) — **Accepted:** finishes ADR-0044 by removing the notesd sysext from builds and the base catalog, without touching installed state
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available
-- [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** base ships the socket, units and polkit actions of `org.frostyard.SystemImage`; one method, `Upgrade`, runs the unchanged stager through `updex system-image-server`; image builds need `frostyard-updex` 2.7.0 or later
+- [adr/0054-serve-system-image-updates-over-varlink.md](adr/0054-serve-system-image-updates-over-varlink.md) — **Accepted:** introduces the base socket, units and separate polkit actions for `org.frostyard.SystemImage`; `Upgrade` runs the unchanged stager through `updex system-image-server`
 - [adr/0063-ship-nsl-in-snow-and-snowfield.md](adr/0063-ship-nsl-in-snow-and-snowfield.md) — **Accepted:** ship the nsl deb on both suites; users hand off existing Homebrew installs explicitly.
 - [adr/0056-use-igloo-on-forky-snow.md](adr/0056-use-igloo-on-forky-snow.md) — **Proposed:** select native Igloo on Forky Snow and Snowfield; keep the Ptyxis desktop ID and command usable across update and rollback
 - [adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md](adr/0060-grant-vhost-vsock-access-at-the-snow-seat.md) — **Accepted:** let the active local user on Snow and Snowfield open vhost-vsock without joining `kvm`
@@ -99,7 +100,7 @@ states intent; the categories below hold the record.
 ### Specs
 
 - [specs/bootc-secure-lab-handoff.md](specs/bootc-secure-lab-handoff.md) — planned manual Snow bootc Firn install → signed update → rollback manifest and lab evidence contract; fixture coverage is not live proof
-- [specs/system-image-varlink.md](specs/system-image-varlink.md) — the Varlink interface `org.frostyard.SystemImage`: socket, polkit actions, `Upgrade`, its replies and errors
+- [specs/system-image-varlink.md](specs/system-image-varlink.md) — the Varlink interface `org.frostyard.SystemImage`: socket, polkit actions, `Upgrade` and `RollBack`, their replies and errors
 
 - [specs/shell-setup.md](specs/shell-setup.md) — opt-in shell loaders, ordered links and shortcut ownership
 
