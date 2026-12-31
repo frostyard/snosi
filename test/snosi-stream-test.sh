@@ -108,7 +108,8 @@ STUB
 
 cat >"$bin/podman" <<'STUB'
 #!/bin/bash
-[[ ${CONTAINERS_STORAGE_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" ]] || exit 99
+[[ ${CONTAINERS_STORAGE_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" &&
+   ${CONTAINERS_CONF_OVERRIDE:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer.conf" ]] || exit 99
 printf '%s\n' "$*" >>"$FIXTURE_STATE/podman-calls"
 printf 'podman %s\n' "$*" >>"$FIXTURE_STATE/all-calls"
 case ${1-} in
@@ -575,6 +576,11 @@ status "$TARGET_FORKY" "$manifest" true '' '' false >"$work/state/status-locked"
 status "$TARGET_FORKY" "$manifest" false '' '' false >"$work/state/status-unlocked"
 stream_run forky
 check_rc 0 "a forky switch succeeds"
+if [[ ! -e $work/run/transfer-fixture/state/download-in-progress ]]; then
+    pass 'successful switch clears the transfer marker'
+else
+    fail 'successful switch left a transfer marker'
+fi
 check_podman_calls "a forky switch pulls under the strict policy and verifies the tag" \
     'image prune -f' \
     "pull --quiet --signature-policy $POLICY_PATH $TARGET_FORKY" \

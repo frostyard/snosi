@@ -10,6 +10,7 @@ bootc_transfer_fixture() {
     sed -e "s|/var/lib/snosi-bootc-transfer|$fixture/state|g" \
         -e "s|/run/snosi-bootc-transfer|$fixture/runtime|g" \
         "$configs/bootc-transfer-storage.conf" >"$fixture/config/bootc-transfer-storage.conf"
-    sed "s|/run/snosi-bootc-transfer|$fixture/runtime|g" \
+    sed -e "s|/var/lib/snosi-bootc-transfer|$fixture/state|g" \
+        -e "s|/run/snosi-bootc-transfer|$fixture/runtime|g" \
         "$configs/bootc-transfer.conf" >"$fixture/config/bootc-transfer.conf"
 }

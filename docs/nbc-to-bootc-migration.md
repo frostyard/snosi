@@ -79,8 +79,9 @@ entry is not itself evidence of a published signed image or live secure install.
   OCI cache, and the deployment all share the target until images are
   embedded in the ISO.
 - **Steady state:** `/var` needs **~2× image-size headroom** for updates:
-  the hourly updater pulls via podman into `/var/lib/containers` before
-  `bootc switch` copies it into the composefs repo. The updater prunes the
+  the hourly updater pulls via Podman into its private cache at
+  `/var/lib/snosi-bootc-transfer/storage` before bootc imports it into the
+  composefs repo. The updater prunes the
   transfer cache *before* each pull (PR #351), but the headroom must exist.
 
 ## 3. Back up host state (before wiping)

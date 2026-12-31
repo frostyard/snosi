@@ -309,11 +309,15 @@ fi
 
 transfer_prepare
 transfer_retire_legacy_tag "$target"
+transfer_begin
 transfer_podman image prune -f >/dev/null || true
 
 # The pull carries the strict policy: the verified image is the only thing that
 # can be staged, and a failed pull stops everything (ADR-0025, ADR-0042).
-if ! pulled_id=$(transfer_podman pull --quiet --signature-policy "$BOOTC_POLICY" "$target"); then
+if pulled_id=$(transfer_podman pull --quiet --signature-policy "$BOOTC_POLICY" "$target"); then
+    :
+else
+    transfer_pull_failed "$?"
     echo "snosi-stream: the pull of $target under $BOOTC_POLICY failed; nothing was pulled or staged" >&2
     exit 1
 fi
@@ -402,6 +406,8 @@ else
     # prune the dangling transfer images to keep podman storage bounded.
     transfer_podman image prune -f >/dev/null || true
 fi
+
+transfer_complete
 
 # Only a successful switch or rollback reaches here, so a failed run never
 # reboots (ADR-0042).

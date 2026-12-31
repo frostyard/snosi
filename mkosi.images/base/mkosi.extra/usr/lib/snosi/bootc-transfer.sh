@@ -25,20 +25,21 @@ transfer_paths() {
         transfer_config=$SNOSI_TRANSFER_TEST_ROOT/config
         transfer_legacy=$SNOSI_TRANSFER_TEST_ROOT/legacy
     fi
+    transfer_marker=$transfer_state/download-in-progress
+    transfer_started=false
 }
 
 # Scope the storage choice to Podman and the local import (including bootc's
-# skopeo subprocess). Don't let a remote connection, modules, driver or
-# storage override redirect commands to the ordinary store.
+# skopeo subprocess). Don't let a remote connection or a storage override
+# redirect commands to the ordinary store.
 transfer_exec() {
-    env -u CONTAINER_HOST -u CONTAINER_CONNECTION -u CONTAINERS_CONF_OVERRIDE \
-        -u CONTAINERS_CONF_MODULES -u STORAGE_DRIVER -u STORAGE_OPTS \
-        CONTAINERS_CONF="$transfer_config/bootc-transfer.conf" \
+    env -u CONTAINER_HOST -u CONTAINER_CONNECTION -u STORAGE_DRIVER -u STORAGE_OPTS \
         CONTAINERS_STORAGE_CONF="$transfer_config/bootc-transfer-storage.conf" "$@"
 }
 
 transfer_podman() {
-    transfer_exec podman "$@"
+    # Add private libpod state and file locks without replacing containers.conf.
+    CONTAINERS_CONF_OVERRIDE="$transfer_config/bootc-transfer.conf" transfer_exec podman "$@"
 }
 
 transfer_error() {
@@ -46,38 +47,40 @@ transfer_error() {
     return 1
 }
 
-# Only inspect metadata; don't start Podman, mount layers or read layer data.
-# 0 = usable, 2 = inconsistent, 1 = cannot safely inspect.
-transfer_probe() {
-    local graph=$transfer_state/storage index ids id layers=$transfer_state/storage/overlay-layers
-    for index in "$layers" "$graph/overlay"; do
-        if [[ -L $index || ( -e $index && ( ! -d $index || ! -x $index ) ) ]]; then
-            return 1
-        fi
-    done
-    for index in "$layers"/{layers,volatile-layers}.json; do
-        [[ ! -L $index ]] || return 1
-        [[ -e $index ]] || continue
-        [[ -f $index ]] || return 1
-        # An absent/empty layer index is valid in a just-created store.
-        [[ -s $index ]] || continue
-        ids=$(jq -rs '
-            if length == 1 and (.[0] | type) == "array" and
-                all(.[0][]; .id | type == "string" and test("^[0-9a-f]{64}$"))
-            then .[0][].id else error("invalid overlay layer index") end
-        ' "$index") || return 1
-        while IFS= read -r id; do
-            [[ -n $id ]] || continue
-            [[ ! -L $graph/overlay/$id ]] || return 1
-            if [[ ! -d $graph/overlay/$id ]]; then
-                return 2
-            fi
-        done <<<"$ids"
-    done
+# Mountinfo paths are escaped by the kernel. Keep them escaped while sorting
+# deepest first (also keep duplicates for stacked mounts at the same path).
+transfer_mounts() {
+    local table=/proc/self/mountinfo
+    if [[ -n ${SNOSI_TRANSFER_TEST_ROOT-} && -f $SNOSI_TRANSFER_TEST_ROOT/mountinfo ]]; then
+        table=$SNOSI_TRANSFER_TEST_ROOT/mountinfo
+    fi
+    awk -v state="$transfer_state" -v run="$transfer_run" '
+        $5 == state || $5 == run { exit 1 }
+        index($5, state "/") == 1 || index($5, run "/") == 1 { print length($5), $5 }
+    ' "$table" | sort -rn
+}
+
+transfer_unmount() {
+    local mounts encoded path
+    mounts=$(transfer_mounts) || { transfer_error 'cannot read mount table or private cache parent is mounted'; return 1; }
+    [[ -n $mounts ]] || return 0
+    while read -r _ encoded; do
+        # Convert mountinfo octal escapes to bash printf's \0NNN form.
+        printf -v path '%b' "${encoded//\\/\\0}"
+        case $path in
+            "$transfer_state/"*|"$transfer_run/"*) ;;
+            *) transfer_error 'unexpected private cache mount path'; return 1 ;;
+        esac
+        umount --no-canonicalize -- "$path" || { transfer_error "could not unmount $path"; return 1; }
+    done <<<"$mounts"
+    mounts=$(transfer_mounts) && [[ -z $mounts ]] || {
+        transfer_error 'private cache still has mounts after cleanup'
+        return 1
+    }
 }
 
 transfer_prepare() {
-    local path rc=0 pending=$transfer_state/reset-pending
+    local path
     for path in "$transfer_config"/bootc-transfer{,-storage}.conf; do
         [[ -f $path && -r $path ]] || { transfer_error "missing configuration $path"; return 1; }
     done
@@ -86,25 +89,13 @@ transfer_prepare() {
             [[ -d $path && ! -L $path && -O $path ]] || { transfer_error "unsafe parent $path"; return 1; }
         done
     fi
-    # --one-file-system alone misses bind mounts. Check before using the
-    # store, including mounts at the roots and nested under either cache.
-    if ! awk -v state="$transfer_state" -v run="$transfer_run" '
-        $5 == state || index($5, state "/") == 1 ||
-        $5 == run   || index($5, run "/") == 1 { exit 1 }
-    ' /proc/self/mountinfo; then
-        transfer_error 'private storage contains a mount or mount table is unreadable'
-        return 1
-    fi
-    # The cache parents are fixed, private directories on the host's /var
-    # and /run. Never follow a symlink at a parent or storage root.
-    for path in "$transfer_state" "$transfer_run" \
-        "$transfer_state/storage" "$transfer_run/storage" "$transfer_run/tmp"; do
+    # The fixed cache parents must be private real directories. Don't descend
+    # into an alias, and detach stale mounts before inspecting their children.
+    for path in "$transfer_state" "$transfer_run"; do
         if [[ -L $path || ( -e $path && ( ! -d $path || ! -O $path ) ) ]]; then
             transfer_error "unsafe directory $path"
             return 1
         fi
-    done
-    for path in "$transfer_state" "$transfer_run"; do
         if [[ ! -d $path ]]; then
             (umask 077; mkdir -- "$path") || { transfer_error "cannot create $path"; return 1; }
         fi
@@ -113,25 +104,60 @@ transfer_prepare() {
             return 1
         fi
     done
-    if [[ -L $pending || ( -e $pending && ! -f $pending ) ]]; then
-        transfer_error 'unsafe reset marker'
+    transfer_unmount || return 1
+    for path in "$transfer_state/storage" "$transfer_run/storage" "$transfer_run/tmp"; do
+        if [[ -L $path || ( -e $path && ( ! -d $path || ! -O $path ) ) ]]; then
+            transfer_error "unsafe directory $path"
+            return 1
+        fi
+    done
+    if [[ -L $transfer_marker || ( -e $transfer_marker && ! -f $transfer_marker ) ]]; then
+        transfer_error 'unsafe download marker'
         return 1
     fi
-    if [[ ! -f $pending ]]; then
-        transfer_probe || rc=$?
-        if (( rc == 1 )); then
-            transfer_error 'cannot inspect private storage safely'
-            return 1
-        fi
-    fi
-    if (( rc == 2 )) || [[ -f $pending ]]; then
-        echo 'OS update cache is inconsistent; discarding the private download store' >&2
-        if ! (umask 077; touch -- "$pending") ||
-            ! rm -rf --one-file-system -- "$transfer_state/storage" "$transfer_run/storage" "$transfer_run/tmp" ||
-            ! rm -- "$pending"; then
+    if [[ -f $transfer_marker ]]; then
+        echo 'Previous OS image transfer was interrupted; discarding the private download store' >&2
+        # Keep the marker during the reset too. Another interruption here
+        # must not turn a partially removed cache into a clean one.
+        rm -rf --one-file-system -- "$transfer_state/storage" "$transfer_run/storage" "$transfer_run/tmp" || {
             transfer_error 'reset failed'
             return 1
-        fi
+        }
+    fi
+}
+
+transfer_begin() {
+    # Persist both the marker and the directory entries before any store
+    # mutation, including the first pull on a just-created cache parent.
+    if ! (umask 077; touch -- "$transfer_marker") ||
+            ! sync -- "$transfer_marker" "$transfer_state" "${transfer_state%/*}"; then
+        transfer_error 'cannot persist download marker'
+        return 1
+    fi
+    transfer_started=true
+}
+
+transfer_complete() {
+    [[ $transfer_started == true ]] || return 0
+    # sync -f uses syncfs(2). The disk cache and marker share this filesystem;
+    # the runtime cache lives on /run and needn't survive a power cut.
+    if ! sync -f -- "$transfer_state" || ! rm -- "$transfer_marker" ||
+            ! sync -- "$transfer_state"; then
+        echo 'OS update cache: could not durably finish the transfer' >&2
+        return 1
+    fi
+    transfer_started=false
+}
+
+transfer_pull_failed() {
+    if (( $1 < 126 )); then
+        # A normal error (for example a network failure) leaves reusable
+        # complete layers; don't discard them on the next attempt.
+        transfer_complete
+    else
+        # Shell launch/signal status: leave the durable marker in place,
+        # including if a caller reports a concurrently queued rollback.
+        transfer_started=false
     fi
 }
 

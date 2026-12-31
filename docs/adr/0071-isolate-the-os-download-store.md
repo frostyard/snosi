@@ -19,11 +19,13 @@ the private storage profile; Podman used for the transfer, inventory capture
 and pruning gets the same profile. Both entry points hold
 `/run/snosi/update-stage.lock` for the whole operation.
 
-Check the private layer indexes for references to missing backing
-directories before transfer. Discard and refill the private store on that
-specific inconsistency. Do not repair the default store. Retire only the
-legacy OS tag for the image being fetched, without force or parent-image
-pruning. When an image is in use, try to remove just its tag, not the image.
+Persist a transfer-in-progress marker before touching the private store.
+Only clear it after syncing the store on successful completion or a normal
+pull error. If it survives an interruption or a failed import, unmount any
+leftover mounts inside the private cache, discard it and download again.
+Do not inspect or repair layers in the shared store. Retire only the legacy
+OS tag for the image being fetched, without force or parent-image pruning.
+When an image is in use, try to remove just its tag, not the image.
 
 ## Consequences
 
@@ -44,8 +46,9 @@ registry path. Recovery starts only after booting an image with this code.
 
 - **Repair the shared Podman store:** a damaged record can belong to a
   workload; the update path has no mandate to remove it.
-- **Run a full checker on every update:** not needed for detecting absent
-  backing directories, and the cost can scale with stored image bytes.
+- **Inspect the layer index or run a full checker:** presence of directories
+  doesn't show that their contents survived an interrupted write. A complete
+  check can also scale with stored image bytes.
 
 ## References
 

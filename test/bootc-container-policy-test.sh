@@ -511,7 +511,8 @@ if [[ $1 == --remote=false ]]; then
     exit
 fi
 [[ ${CONTAINERS_STORAGE_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" &&
-   ${CONTAINERS_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer.conf" &&
+   ${CONTAINERS_CONF_OVERRIDE:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer.conf" &&
+   ${CONTAINERS_CONF:-} == "${EXPECTED_CONTAINERS_CONF:-}" &&
    ! -v CONTAINER_HOST && ! -v STORAGE_DRIVER ]] || exit 99
 case "$1" in
 image)
@@ -548,6 +549,8 @@ image)
 pull)
     if [[ -v EXPECT_CACHE_SENTINEL ]]; then
         flock -n "$SNOSI_RUN_DIR/update-stage.lock" true && exit 99
+        [[ -f $SNOSI_TRANSFER_TEST_ROOT/state/download-in-progress &&
+           -f $FIXTURE_STATE/marker-synced ]] || exit 99
         if [[ $EXPECT_CACHE_SENTINEL == yes ]]; then
             [[ -f $SNOSI_TRANSFER_TEST_ROOT/state/storage/sentinel ]] || exit 99
         else
@@ -567,6 +570,7 @@ pull)
         echo 'network is unreachable' >&2
         exit 1
     fi
+    [[ ${PULL_RC:-0} == 0 ]] || exit "$PULL_RC"
     printf '%s\n' "$PULLED_CONFIG_ID"
     ;;
 # ADR-0014 packages.txt capture: bootc-update-stage runs `podman create`,
@@ -1337,7 +1341,7 @@ run_stager_hostile_env_fixture() {
     run_stager "$work" "$before" "$locked" "$unlocked" \
         HOME="$work/home" CONTAINERS_POLICY="$permissive" \
         SIGNATURE_POLICY="$permissive" BOOTC_POLICY="$permissive" \
-        CONTAINERS_CONF="$permissive" CONTAINERS_STORAGE_CONF="$permissive" \
+        CONTAINERS_CONF="$permissive" EXPECTED_CONTAINERS_CONF="$permissive" CONTAINERS_STORAGE_CONF="$permissive" \
         CONTAINER_HOST=unix:///tmp/unwanted.sock STORAGE_DRIVER=vfs
     rc=$CASE_RC
 
@@ -1355,20 +1359,40 @@ run_stager_hostile_env_fixture() {
 }
 run_stager_hostile_env_fixture
 
-run_transfer_fixture() { # healthy|broken|reset-fails|unsafe
-    local kind=$1 work before locked unlocked fixture graph id expected=no
+run_transfer_fixture() { # healthy|interrupted|mount|reset-fails|unsafe|pull-error|pull-signal|import-error
+    local kind=$1 work before locked unlocked fixture graph marker
+    local expected=yes pull_rc=0 import_rc=0
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
     fixture=$work/run/transfer-fixture
     graph=$fixture/state/storage
-    id=$(printf 'a%.0s' {1..64})
-    mkdir -p "$graph/overlay-layers" "$fixture/runtime/storage" "$fixture/legacy"
+    marker=$fixture/state/download-in-progress
+    mkdir -p "$graph" "$fixture/runtime/storage" "$fixture/legacy"
     chmod 700 "$fixture/state" "$fixture/runtime"
-    printf '[{"id":"%s"}]\n' "$id" >"$graph/overlay-layers/layers.json"
     touch "$graph/sentinel" "$fixture/runtime/storage/sentinel" "$fixture/legacy/unrelated-image"
+    cat >"$work/bin/sync" <<'STUB'
+#!/bin/bash
+marker=$SNOSI_TRANSFER_TEST_ROOT/state/download-in-progress
+if [[ $1 == -f ]]; then
+    [[ -f $marker && $3 == "${marker%/*}" ]] || exit 99
+    touch "$FIXTURE_STATE/store-synced"
+elif [[ $2 == "$marker" ]]; then
+    [[ -f $marker ]] || exit 99
+    touch "$FIXTURE_STATE/marker-synced"
+else
+    [[ ! -e $marker && -e $FIXTURE_STATE/store-synced ]] || exit 99
+fi
+STUB
+    chmod +x "$work/bin/sync"
     case $kind in
-        healthy) mkdir -p "$graph/overlay/$id"; expected=yes ;;
+        interrupted|mount|reset-fails) touch "$marker"; expected=no ;;
+        unsafe) ln -s "$fixture/legacy/unrelated-image" "$marker" ;;
+        pull-error) pull_rc=125 ;;
+        pull-signal) pull_rc=143 ;;
+        import-error) import_rc=1 ;;
+    esac
+    case $kind in
         reset-fails)
             cat >"$work/bin/rm" <<'STUB'
 #!/bin/bash
@@ -1377,15 +1401,30 @@ exec /usr/bin/rm "$@"
 STUB
             chmod +x "$work/bin/rm"
             ;;
-        unsafe) ln -s "$fixture/legacy" "$graph/overlay" ;;
+        mount)
+            # Parent appears first, child uses mountinfo's space escape.
+            printf '1 0 0:1 / %s - none none rw\n' "$graph/merged" "$graph/merged/child\040dir" "$fixture/legacy" >"$fixture/mountinfo"
+            cat >"$work/bin/umount" <<'STUB'
+#!/bin/bash
+[[ $1 == --no-canonicalize && $2 == -- ]] || exit 99
+flock -n "$SNOSI_RUN_DIR/update-stage.lock" true && exit 99
+printf '%s\n' "$3" >>"$FIXTURE_STATE/unmounted"
+encoded=${3// /\\040}
+table=$SNOSI_TRANSFER_TEST_ROOT/mountinfo
+TARGET="$encoded" awk '$5 != ENVIRON["TARGET"]' "$table" >"$table.new" && mv "$table.new" "$table"
+STUB
+            chmod +x "$work/bin/umount"
+            ;;
     esac
     before=$(staged_status "$old" '' containers-storage false)
     locked=$(staged_status "$old" "$manifest" containers-storage true)
     unlocked=$(staged_status "$old" "$manifest" containers-storage false)
-    run_stager "$work" "$before" "$locked" "$unlocked" EXPECT_CACHE_SENTINEL="$expected" LEGACY_RM_RC=2
+    run_stager "$work" "$before" "$locked" "$unlocked" EXPECT_CACHE_SENTINEL="$expected" \
+        LEGACY_RM_RC=2 PULL_RC="$pull_rc" BOOTC_STAGE_RC="$import_rc"
     case $kind in
-        healthy|broken)
-            if [[ $CASE_RC == 0 && -f $graph/downloaded && -f $fixture/legacy/unrelated-image ]] &&
+        healthy|interrupted|mount)
+            if [[ $CASE_RC == 0 && -f $graph/downloaded && -f $fixture/legacy/unrelated-image &&
+                  ! -e $marker && -f $work/state/store-synced ]] &&
                diff -u <(printf '%s\n' 'info --format {{.Store.GraphRoot}}' \
                    'image exists ghcr.io/frostyard/snow:latest' 'image rm --no-prune ghcr.io/frostyard/snow:latest' \
                    'image untag ghcr.io/frostyard/snow:latest ghcr.io/frostyard/snow:latest') "$work/state/legacy-calls"; then
@@ -1393,10 +1432,17 @@ STUB
             else
                 fail "$kind cache: did not recover/update safely ($(cat "$work/output"))"
             fi
+            if [[ $kind == mount ]]; then
+                if diff -u <(printf '%s\n' "$graph/merged/child dir" "$graph/merged") "$work/state/unmounted"; then
+                    pass 'unmounts only private leftover mounts, deepest first'
+                else
+                    fail 'leftover mount cleanup touched the wrong mounts or used the wrong order'
+                fi
+            fi
             ;;
         reset-fails|unsafe)
             if [[ $CASE_RC != 0 && ! -s $work/state/podman-calls && ! -e $work/state/legacy-calls &&
-                  ! -e $work/state/operation && -f $graph/sentinel ]] &&
+                  ! -e $work/state/operation && -f $graph/sentinel && -f $marker ]] &&
                   grep -Fq 'stopping before download or staging' "$work/output" &&
                   grep -Fxq 'outcome=failed' "$work/run/update-check"; then
                 pass "$kind cache: failure is reported and no download or staging was attempted"
@@ -1404,12 +1450,26 @@ STUB
                 fail "$kind cache: preflight did not fail safely ($(cat "$work/output"))"
             fi
             ;;
+        pull-error)
+            if [[ $CASE_RC != 0 && -f $graph/sentinel && ! -e $marker &&
+                  -f $work/state/store-synced && ! -e $work/state/operation ]]; then
+                pass 'normal pull failure syncs and retains cache, without staging'
+            else
+                fail "normal pull failure did not preserve the cache ($(cat "$work/output"))"
+            fi
+            ;;
+        pull-signal|import-error)
+            if [[ $CASE_RC != 0 && -f $marker && ! -e $work/state/store-synced ]]; then
+                pass "$kind leaves a marker for the next run to discard the cache"
+            else
+                fail "$kind did not leave the marker ($(cat "$work/output"))"
+            fi
+            ;;
     esac
 }
-run_transfer_fixture healthy
-run_transfer_fixture broken
-run_transfer_fixture reset-fails
-run_transfer_fixture unsafe
+for scenario in healthy interrupted mount reset-fails unsafe pull-error pull-signal import-error; do
+    run_transfer_fixture "$scenario"
+done
 
 check_transfer_image_guard() {
     local work base file profile

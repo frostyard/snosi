@@ -53,6 +53,10 @@ print_result() { # token message
 # Only explicit completion paths may report success. In particular, Bash can
 # enter the EXIT trap with status zero when killed during an external command.
 complete_run() { # token message
+    if ! transfer_complete; then
+        transfer_failed=true
+        exit 1
+    fi
     run_result=$1
     run_message=$2
     exit 0
@@ -337,11 +341,21 @@ if ! transfer_prepare; then
     exit 1
 fi
 transfer_retire_legacy_tag "$image"
+if ! transfer_begin; then
+    transfer_failed=true
+    exit 1
+fi
 transfer_podman image prune -f >/dev/null || true
 
 # A failed pull does not invalidate a real deployment staged earlier. Reassert
 # it when bootc reports one; otherwise remove a stale runtime semaphore.
-if ! pulled_id=$(cap transfer_podman pull --quiet --signature-policy "$BOOTC_POLICY" "$image"); then
+if pulled_id=$(cap transfer_podman pull --quiet --signature-policy "$BOOTC_POLICY" "$image"); then
+    :
+else
+    if ! transfer_pull_failed "$?"; then
+        transfer_failed=true
+        exit 1
+    fi
     refresh_stage_status || true # If status is unavailable, use the last known stage.
     if [[ -n "$staged" ]]; then
         write_staged_semaphore "$staged"

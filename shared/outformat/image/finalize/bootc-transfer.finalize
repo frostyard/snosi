@@ -21,3 +21,4 @@ for setting in 'driver = "overlay"' 'graphroot = "/var/lib/snosi-bootc-transfer/
     grep -Fxq "$setting" "$usr/lib/snosi/containers/bootc-transfer-storage.conf" || fail "missing setting: $setting"
 done
 grep -Fxq 'tmp_dir = "/run/snosi-bootc-transfer/tmp"' "$usr/lib/snosi/containers/bootc-transfer.conf" || fail 'Podman runtime is not private'
+grep -Fxq 'lock_type = "file"' "$usr/lib/snosi/containers/bootc-transfer.conf" || fail 'Podman locks are not private'

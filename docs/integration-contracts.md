@@ -112,10 +112,11 @@ Managed pulls, temporary package-list containers, and dangling-image pruning
 use `/var/lib/snosi-bootc-transfer/storage`, with run state under
 `/run/snosi-bootc-transfer`. Bootc sees the same overlay store only for the
 local import. Both callers hold `/run/snosi/update-stage.lock` during the
-preflight and transfer. The preflight reads the layer indexes and probes
-backing directories, not layer contents. A missing backing directory causes
-a private-store reset and cold download; an uninspectable index or failed
-reset stops the attempt before pull or stage. The default Podman store is
+preflight and transfer. A durable marker is written before the pull and
+removed only after syncing the private store at the end of the transfer or
+a normal pull error. The preflight unmounts leftover mounts inside the
+private store. If a marker remains, it also resets the store before pulling
+again. A failed reset stops the attempt before pull or stage. The default Podman store is
 not checked, repaired, or pruned by these callers. They only try to retire
 the exact legacy OS tag before downloading into the private store.
 See [ADR-0071](adr/0071-isolate-the-os-download-store.md).
