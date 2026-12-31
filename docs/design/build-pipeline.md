@@ -380,8 +380,9 @@ are masked. The most recent build-root compatibility recheck is in `AGENTS.md`.
 
 ## Runtime update and policy
 
-The base's `bootc-update-stage.timer` invokes
-`mkosi.images/base/mkosi.extra/usr/libexec/bootc-update-stage`: it uses
+The base's `bootc-update-stage.timer` starts the stager (through a
+[timer-only gate](#metered-connections) on Snow and Snowfield).
+`mkosi.images/base/mkosi.extra/usr/libexec/bootc-update-stage` uses
 Podman to pull under the strict update policy in
 `/usr/lib/snosi/containers/bootc-policy.json` (ADR-0025; the system
 `/etc/containers/policy.json` accepts workload images), prunes stale
@@ -408,6 +409,36 @@ FAT device cache flush if the ESP is mounted there. It does not mount the
 ESP; encrypted installs on bootc 1.17.5 may have no `/boot` automount, in
 which case the drop-in does not flush the ESP
 ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
+
+### Metered connections
+
+The Snow and Snowfield tree redirects `bootc-update-stage.timer`,
+`brew-update.timer`, `brew-upgrade.timer` and `updex-update.timer` to instances of
+`snosi-update-unmetered@.service`. After network-online, the dispatcher
+uses the base-owned `/usr/libexec/snosi-network-is-metered`, also used by
+the [automatic Flatpak updater](../adr/0073-review-flatpak-permission-changes.md).
+The helper reads NetworkManager's system-wide D-Bus `Metered` property
+via `Properties.Get` with a two-second reply timeout and no service
+auto-start.
+Only `1` (yes) or `3` (guess yes) causes a skip. Unknown, no
+NetworkManager and failed queries leave the original update path available.
+
+A skip completes the dispatcher successfully, logs a deferral and leaves
+the original service, bootc deployment state and last check untouched.
+On other results it starts and waits for the original service, which still
+reports its own failures. The timer schedules do not change; the Homebrew
+intervals still count from when the scheduled attempt ends. On the next
+run the dispatcher asks again.
+It does not interrupt an already running update on a network change.
+The bootc instance's separate runtime marker gives the MOTD and
+`snosi-update-status` a last-scheduled-run advisory without treating a
+skip as a check or a failure. Homebrew and feature deferrals are visible
+only in the journal. See the [reader contract](../integration-contracts.md#bootc-status-and-update-state)
+and [ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md).
+`test/metered-updates-test.py` exercises the gate with stubbed D-Bus and
+systemctl; it does not prove a live timer fired.
+
+### Manual image updates
 
 A program without root can start the same stager through
 `/run/frostyard/org.frostyard.SystemImage`

@@ -307,9 +307,33 @@ sudo snosi-stream
 systemctl list-timers bootc-update-stage.timer
 ```
 
-Published bootc images check for updates hourly, stage an available deployment,
-and apply it at the next natural reboot. They do not force a reboot. To return
-to the previous deployment:
+The OS update timer runs hourly. It stages an available deployment for the
+next natural reboot; it never forces a reboot.
+
+On Snow and Snowfield, scheduled OS, Homebrew and feature (sysext) updates
+skip a connection that NetworkManager reports as metered. They check again
+at the next scheduled run. If a scheduled OS update run was deferred, the login
+message (MOTD) and `sudo snosi-update-status` say so until a later
+scheduled run proceeds or the system reboots. Homebrew and feature deferrals
+appear only in the journal. There is no new desktop notification. To find the
+deferrals:
+
+```bash
+journalctl -u snosi-update-unmetered@bootc-update-stage.service
+journalctl -u snosi-update-unmetered@brew-update.service -u snosi-update-unmetered@brew-upgrade.service
+journalctl -u snosi-update-unmetered@updex-update.service
+```
+
+To stage an OS update now, use Snow Manager or run
+`sudo systemctl start bootc-update-stage.service`. Manual `brew update`
+and `brew upgrade` also still work. To update features now, use Snow Manager
+or run `sudo updex features update`. Manual updates can use metered data.
+If the connection is always marked metered, use manual updates or switch
+to an unmetered connection; these timers will not force downloads. This is
+not a system-wide data limit: firmware metadata refresh still runs, and
+Snow Manager fetches Homebrew's list when opened.
+
+To return to the previous deployment:
 
 ```bash
 sudo bootc rollback
@@ -341,6 +365,14 @@ or wallet.
 Enrollment data is stored on the device or in `/var/lib/fprint`, depending on
 the reader, and is not part of the image. Check the device's behavior before
 disposing of it or transferring it to another user.
+
+### Printers
+
+Add a printer from the desktop's printer settings. Driverless (IPP Everywhere)
+printers need no driver. Snow and Snowfield also include the Brother laser
+(brlaser), Epson ESC/P-R and foo2zjs drivers for printers that need one.
+Printers that need downloaded firmware (HP LaserJet 1000, 1005, 1018, 1020,
+P1005-P1008, P1505) don't work on Snow.
 
 ## Try the next Debian release (forky)
 

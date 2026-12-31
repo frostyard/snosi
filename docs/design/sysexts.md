@@ -977,8 +977,14 @@ and links a revision, and the revision takes effect at the next boot (see
 reboots the machine. The timer runs every 6 hours
 (`OnCalendar=*-*-* 00/6:00:00`) with a 1 hour random delay
 (`RandomizedDelaySec=3600s`), catches up after downtime (`Persistent=true`)
-and runs only on AC power (`ConditionACPower=true`). See
+and starts a service that runs only on AC power (`ConditionACPower=true`). See
 [updex ADR-0016](https://github.com/frostyard/updex/blob/main/docs/adr/0016-automatic-sysext-updates-apply-at-next-boot.md).
+
+On Snow and Snowfield, a [timer-only gate](build-pipeline.md#metered-connections)
+defers scheduled runs on metered connections and rechecks at the next
+scheduled run. Manual `updex features update` and Snow Manager's feature
+update still work while metered. The service's AC-power condition and
+`updex-suite-switch.service` do not change.
 
 An existing host gets the timer when `preset-reconcile.service` sees it as a
 new unit in `/usr/share/snosi/enablement-manifest.txt`. On the first upgrade
@@ -1029,7 +1035,9 @@ which the next live refresh or boot merges); `features check` also shows the
 newest available version. `LINKED` different from `RUNNING` means an update
 waits for a live refresh or a reboot. `updex daemon status` shows
 whether the timer is enabled, its next run and the last result;
-`journalctl -u updex-update.service` shows the runs.
+`journalctl -u updex-update.service` shows the runs. On Snow and Snowfield,
+`journalctl -u snosi-update-unmetered@updex-update.service` shows metered
+deferrals, which do not run the update service or write an update result.
 
 **A revision that needs a base change.** When a sysext revision depends on a
 base change, set `UPDEX_MIN_IMAGE_VERSION=<14-digit IMAGE_VERSION>` in its

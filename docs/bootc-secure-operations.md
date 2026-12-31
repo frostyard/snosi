@@ -68,8 +68,10 @@ deployment is never finalized at shutdown. Only a matching deployment is
 unlocked with `bootc upgrade --from-downloaded`, which performs no new fetch. A
 mismatch stays locked, so it never applies, and the next run replaces it.
 A locked deployment whose digest equals the verified update is unlocked on
-the next run, even when an operator staged it with `--download-only`. To hold
-updates, mask `bootc-update-stage.timer`.
+the next run that checks the registry, even when an operator staged it with
+`--download-only`. Snow and Snowfield
+[defer scheduled checks on metered connections](installing.md#after-installation).
+To hold scheduled OS updates, mask `bootc-update-stage.timer`.
 
 Stager runs are serialized by a lock in `/run/snosi`, so two runs cannot
 interleave their stage and unlock. An operator who runs `bootc switch` or

@@ -603,6 +603,9 @@ jobs:
       - name: Test OS update timer preset
         run: ./test/bootc-update-timer-preset-test.sh
 
+      - name: Test metered update deferrals
+        run: python3 ./test/metered-updates-test.py
+
       - name: Test preset reconciliation with real systemctl --root
         run: ./test/preset-reconcile-test.sh
 
