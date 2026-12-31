@@ -21,6 +21,15 @@ tar --exclude='*/.github' -xzf "$ARCHIVE" -C "$DESTINATION" --strip-components=1
 # GNOME loads the extension-local compiled schema. Regenerate it from the
 # pinned XML rather than relying on the binary bundled in the archive.
 glib-compile-schemas --strict "$DESTINATION/schemas"
+# Compile the archive's translations into the extension's locale tree. GNOME
+# Shell loads locale/<lang>/LC_MESSAGES/<gettext-domain>.mo from the extension
+# directory; metadata.json declares the domain logo-menu.
+for po in "$DESTINATION"/po/*.po; do
+  [[ -e "$po" ]] || continue
+  lang=$(basename "$po" .po)
+  mkdir -p "$DESTINATION/locale/$lang/LC_MESSAGES"
+  msgfmt -o "$DESTINATION/locale/$lang/LC_MESSAGES/logo-menu.mo" "$po"
+done
 # set the permissions: 755 for directories and 644 for files in the logomenu directory
 find "$DESTINATION" -type d -exec chmod 755 {} +
 find "$DESTINATION" -type f -exec chmod 644 {} +

@@ -39,7 +39,8 @@ that refresh time when checking result age. The proof must also confirm that
 store apps still appear after sign-out and restart without reopening Bazaar.
 Those are live checks, not claims of the compiled fixture.
 
-The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
+The Snow extension fixtures also use `gjs`, `glib-compile-schemas`, and
+`msgfmt` and `msgunfmt` from `gettext`.
 
 `test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
 `flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
@@ -319,7 +320,8 @@ metadata fixtures for Trixie and Forky. It also checks that the guard names a
 missing extension or Shell major. The fixtures need no image build and do not
 resolve current APT candidates.
 `test/snow-extension-build.test.mjs` verifies that the Logo Menu build
-installs a freshly compiled local schema from the archive XML.
+installs a freshly compiled local schema from the archive XML and compiles
+the archive's `po/*.po` files into the extension's locale tree.
 `test/igloo-terminal.test.mjs` checks Forky's compiled Igloo default,
 unchanged menu code, and Ptyxis compatibility alias. Neither test runs a
 GNOME session. In a desktop smoke test on both suites, open **All Apps** from
