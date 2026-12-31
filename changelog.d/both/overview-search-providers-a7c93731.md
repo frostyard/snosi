@@ -1,2 +1,2 @@
 ### Changed
-- Snow and Snowfield now show Bazaar app-store results and Calculator answers in the overview by default, without overriding account choices.
+- Snow and Snowfield show Bazaar store apps in overview search after the app store has been opened once; Calculator answers work immediately, without overriding account choices.

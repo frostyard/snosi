@@ -25,8 +25,15 @@ supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 `org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
 Snow's defaults in a temporary directory, checks the folder layout and the
 Bazaar and Calculator search-provider defaults, and verifies that
-higher-priority folder and provider lists win. It does not start GNOME or
-require either search provider to be installed.
+higher-priority folder and provider lists win. It does not start GNOME, Bazaar,
+or either search provider, and it does not build Bazaar's caches or prove live
+result availability or freshness.
+
+The separate live VM proof must record the new-account before/after behavior:
+Bazaar store apps appear only after Bazaar's window has been opened once, while
+Calculator answers work immediately. It must confirm that store apps still
+appear after sign-out and restart without reopening Bazaar, and record how old
+results can get. Those are live checks, not claims of the compiled fixture.
 
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,

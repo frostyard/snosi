@@ -325,6 +325,9 @@ override therefore lists only `io.github.kolunmi.Bazaar.desktop` and
 write to an account's dconf database. An account's explicit `enabled` value,
 including an empty list, overrides this default; its other search settings are
 unchanged. GNOME Shell ignores an enabled ID when its provider is not installed.
+On a new account, enabling Bazaar's provider does not by itself populate
+results: store apps show up only after Bazaar's window has been opened once.
+Calculator answers work immediately.
 
 ## First login
 
