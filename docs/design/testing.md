@@ -26,7 +26,8 @@ supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 Snow's defaults in a temporary directory, checks the folder layout and
 verifies that a higher-priority folder list wins. It does not start GNOME.
 
-The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
+The Snow extension fixtures also use `gjs`, `glib-compile-schemas`, and
+`msgfmt` and `msgunfmt` from `gettext`.
 
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
@@ -293,7 +294,8 @@ metadata fixtures for Trixie and Forky. It also checks that the guard names a
 missing extension or Shell major. The fixtures need no image build and do not
 resolve current APT candidates.
 `test/snow-extension-build.test.mjs` verifies that the Logo Menu build
-installs a freshly compiled local schema from the archive XML.
+installs a freshly compiled local schema from the archive XML and compiles
+the archive's `po/*.po` files into the extension's locale tree.
 `test/igloo-terminal.test.mjs` checks Forky's compiled Igloo default,
 unchanged menu code, and Ptyxis compatibility alias. Neither test runs a
 GNOME session. In a desktop smoke test on both suites, open **All Apps** from
