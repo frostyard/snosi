@@ -52,6 +52,7 @@ verify:
 	python3 ./test/snow-avatar-test.py
 	python3 ./test/snow-feature-launchers-test.py
 	python3 ./test/snow-app-folders-test.py
+	/usr/bin/python3 ./test/snow-flatpak-update-test.py
 	python3 ./test/debian-leftovers-test.py
 	python3 ./test/retirement-plan-test.py
 	python3 ./test/feature-catalog-test.py
