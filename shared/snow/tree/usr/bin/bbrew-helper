@@ -1,15 +1,33 @@
 #!/usr/bin/bash
 set -euo pipefail
 
+fail() {
+    printf '\n%s\n' "$1" >&2
+    # brew-setup gives the Homebrew installation to UID 1000.
+    if (( EUID != 1000 )); then
+        printf '%s\n' 'Homebrew on this computer belongs to the first account that was created.' \
+            'Only that account can install or update Homebrew apps.' \
+            'You can find apps in the App Store (Bazaar).' >&2
+    fi
+    if [[ -t 0 ]]; then
+        read -r -n 1 -s -p 'Press any key to close.' || true
+        printf '\n' >&2
+    fi
+    exit 1
+}
+
 # Set up brew
 BREW_PATH="/home/linuxbrew/.linuxbrew/bin/brew"
-if [ -f "$BREW_PATH" ]; then
-    eval "$($BREW_PATH shellenv)"
+if [[ -f "$BREW_PATH" ]]; then
+    if ! brew_env=$("$BREW_PATH" shellenv) || ! eval "$brew_env"; then
+        fail 'Bold Brew could not set up Homebrew.'
+    fi
 fi
 
-# Install bbrew if not already installed
+# Install bbrew if not already installed, and only as the Homebrew owner.
 if ! command -v bbrew >/dev/null 2>&1; then
-    brew install "valkyrie00/bbrew/bbrew"
+    (( EUID == 1000 )) || fail 'Bold Brew is not installed.'
+    brew install "valkyrie00/bbrew/bbrew" || fail 'Bold Brew could not be installed. Try again later.'
 fi
 
-bbrew "$@"
+bbrew "$@" || fail 'Bold Brew did not run successfully.'
