@@ -289,13 +289,16 @@ and call no Flatpak, and outside `docs/`, `.memory/`, `test/` and `*.md` no
 tracked file may name the removed `io.missioncenter.MissionCenter` Flatpak.
 `test/snow-gtk-theme-test.py` guards the Snow GTK theme
 ([ADR-0034](../adr/0034-snow-gtk-theme.md),
-[ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). It checks the
+[ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md),
+[ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)). It checks the
 sha256 pin of `test/fixtures/frostyard-design/colors.css`, the byte copy of
-core's design tokens. Every hex or `rgb()` colour in the theme's stylesheets
-must be one of those tokens; only the alpha may differ. The legacy libadwaita import target
-must exist without applying any CSS, and `/etc/skel` must not ship a GTK 4
-user stylesheet. The gschema override must name `Snow` and the dark scheme,
-and its font must have its package in the Snow package list.
+core's design tokens. Every hex or `rgb()` colour in the checked stylesheets
+must be one of those tokens; only the alpha may differ. Trixie must keep the
+inert import target and ship no GTK 4 user stylesheet in skel. Forky must
+seed only the one-line import and keep every override inside the
+normal-contrast dark query, with no accent definitions. The gschema override
+must name `Snow` and the dark scheme, and its font must have its package in
+the Snow package list.
 On trixie, `Snow-light` must import GTK's light stylesheet and Snow's GTK 3 one.
 The test runs the `snow-gtk-style` program from start to stop signal against a
 stand-in for GSettings and dconf's service: the theme at the start, after each
@@ -311,10 +314,12 @@ must be the current output of
 `artwork/wallpaper/generate_snow_wallpaper.py --check`, paint only tokens
 (a named colour such as `white` fails), and be the pair that `snow.xml`,
 `picture-uri` and `picture-uri-dark` name. The palette, cascade and
-wallpaper paint checks also run on bad fixtures. The test needs no GTK. The
-stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
-Broadway, and the wallpapers were loaded through GdkPixbuf, when they were
-written; CI does not repeat any of that.
+wallpaper paint checks also run on bad fixtures. The test needs no GTK and
+checks the Forky media query's structure, not GTK's parser or rendering. The
+original stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
+Broadway, and the wallpapers were loaded through GdkPixbuf; CI does not repeat
+that. For visual evidence of the Forky palette, exercise the native apps in
+light, dark and high contrast and switch styles while windows are open.
 
 `test/snow-flatpak-gtk-themes-test.sh` uses real tmpfiles and disposable
 Flatpak installations. It checks that an existing architecture directory

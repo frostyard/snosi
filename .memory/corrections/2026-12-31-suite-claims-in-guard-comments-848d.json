@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow GTK theme suite overlays",
+  "correction": "When a suite overlay changes a guarded contract, check the workflow step's explanatory comments and the ADR index as well as the test and design docs. The shared Snow libadwaita target stays inert, but the Forky overlay replaces it and seeds an import, so the validation step must state both suites' rules.",
+  "evidence": "Review of 748a1b74d536 caught the obsolete comment-only and no-skel claims in .github/workflows/validate.yml.",
+  "promoted_to": ""
+}

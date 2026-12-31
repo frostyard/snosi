@@ -254,6 +254,7 @@ frostyard/core's design system
 | GTK 4 theme, trixie, dark style | `Snow/gtk-4.0/gtk.css` | GTK 4 apps without libadwaita (GTK's dark built-in theme) |
 | GTK 4 theme, trixie, light style | `Snow-light/gtk-4.0/gtk.css` | the same apps (GTK's light built-in theme) |
 | GTK 4 theme, forky | `Snow/gtk-4.0/gtk.css` | the same apps (GTK's built-in theme, which follows the style) |
+| Libadwaita colours, forky | `Snow/libadwaita/gtk.css` | Native apps with the user import, in normal-contrast dark style |
 
 Trixie's GTK 4.18 reads only `gtk-theme` for these apps, so the user service
 `snow-gtk-style.service` sets it to `Snow-light` while `color-scheme` is not
@@ -264,12 +265,17 @@ stops. It reads through the session's dconf profile and writes only to
 administrator wins, and nothing persists
 ([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)).
 
-Libadwaita ignores `gtk-theme` and uses its own light and dark palettes
-([ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). New
-accounts receive no GTK 4 user stylesheet. Existing accounts may still
-import `/usr/share/themes/Snow/libadwaita/gtk.css`; the file is kept with no
-rules so the import succeeds and the app follows the selected style. Flatpak
-apps still receive the colour-scheme and accent settings through the portal.
+Libadwaita ignores `gtk-theme`. On trixie it uses stock colours in both
+styles; the import target is comment-only and skel ships no user stylesheet
+([ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). Forky
+seeds `/etc/skel/.config/gtk-4.0/gtk.css` with one line importing
+`/usr/share/themes/Snow/libadwaita/gtk.css`. Its version of the target restores
+Snow's blue in dark style at normal contrast; light style and high contrast
+stay stock, and the user's accent applies in every style
+([ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)). Existing
+homes are unchanged: an old import still works on both suites, and an
+account without it keeps stock colours. Flatpak apps still receive the
+colour-scheme and accent settings through the portal.
 
 The portal also reports the GTK 3 theme name, but a Flatpak cannot load
 Snow's host stylesheets. Snow and Snowfield ship stock Adwaita aliases for
@@ -301,11 +307,13 @@ by hand.
 core's tokens. `test/snow-gtk-theme-test.py` rejects:
 
 - a theme colour or wallpaper paint that is not a token;
-- a missing or active legacy libadwaita import target;
+- a missing or active import target on trixie, or a palette rule outside
+  normal-contrast dark style or a pinned accent on forky;
 - on trixie, a `Snow-light` theme or style service that is missing, does not
   follow the style, or could write to a user's own settings; on forky, a GTK 4
   theme that does not follow the style, or any part of that service;
-- a GTK 4 user stylesheet in `/etc/skel`;
+- a GTK 4 stylesheet in shared or trixie skel, or anything other than the
+  one-line import in forky's skel stylesheet;
 - a font setting whose package is missing;
 - a wallpaper SVG that differs from the generator's output, or that
   `snow.xml` and the gschema defaults do not name.
