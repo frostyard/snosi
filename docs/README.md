@@ -91,6 +91,7 @@ states intent; the categories below hold the record.
 - [adr/0059-keep-local-package-history-and-staged-notes.md](adr/0059-keep-local-package-history-and-staged-notes.md) — **Accepted:** expose staged notes and keep readable local package history
 - [adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md](adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md) — **Proposed:** give GTK 3 Flatpaks stock Adwaita variants when the Settings portal names a Snow theme, without changing native GTK or user settings
 - [adr/0071-offer-appimage-help-on-snow.md](adr/0071-offer-appimage-help-on-snow.md) — **Proposed:** offer help for both AppImage types without setting a system default
+- [adr/0072-offer-download-help-for-deb-and-exe.md](adr/0072-offer-download-help-for-deb-and-exe.md) — **Proposed:** offer Snow app help for Debian packages and Windows programs without removing installed handlers
 
 ### Design
 

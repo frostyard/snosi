@@ -305,7 +305,7 @@ stand-in for GSettings and dconf's service: the theme at the start, after each
 style change or administrator's lock and after the stop. The program must keep
 the session's dconf profile and write only its own database. The test also checks
 the database order of the `user` profile, the unit's ordering, the mode and
-`python3-gi`. Forky must import GTK's own stylesheet and
+`python3-gi` in the shared Snow package list. Forky must import GTK's own stylesheet and
 ship no part of the service
 ([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)). Real
 dconf, systemd and GTK were checked in a VM, not in CI.
@@ -659,3 +659,35 @@ publisher fixture, bootc publication guards, sysext signatures and runtime
 `/etc` policy without credentials or live artifacts. See [CI/CD](ci-cd.md)
 for the workflow boundaries and [build pipeline](build-pipeline.md) for
 runtime update state.
+
+## Snow app downloads
+
+[ADR-0072](../adr/0072-offer-download-help-for-deb-and-exe.md) covers the
+`.deb` and `.exe` system defaults. `test/default-apps-test.sh` uses isolated
+XDG directories, real GIO MIME lookup and launch, and stub desktop commands;
+it does not exercise Files, GNOME activation or the actual Flatpaks.
+
+Run the following on **each** of trixie and forky Snow, with the core Flatpaks
+present. Log in after deploying the image so the user environment generator
+has run. Use a disposable user and an inert Debian package, Windows PE `.exe`,
+`.msi`, and ZIP. Record the `.msi` and ZIP behavior on an unchanged image for
+comparison. Do not run any Windows program for this check.
+
+1. With no saved defaults and no Windows runner, double-click the `.deb` and
+   `.exe` in Files. Both show **How to get apps on Snow**, not a File Roller
+   error or a search for a command. Capture both dialogs. Close does nothing;
+   Open App Store opens Bazaar without the file. No download is installed or
+   run. File Roller is still offered in **Open With** for both.
+2. Install Bottles without setting it as a default. Before setup, open the
+   `.exe` and record what Bottles shows. Then set up its components and create
+   a bottle; double-click the `.exe` again. Capture the bottle picker before
+   selecting anything. Cancel without starting the program. The `.deb` still
+   shows Snow's help. Repeat the handoff with the other Flatpak installation
+   scope (per-user vs. system), removing the first copy before installing the
+   second.
+3. While Bottles is installed, use **Open With** to open each file once with
+   File Roller, then set File Roller as the default for each and open them
+   again. Those opens go directly to File Roller, not help or Bottles; its
+   own messages for those formats are unchanged. Clear the saved choices and
+   recheck the help and handoff. With and without Bottles, verify the `.msi`
+   still uses its previous handler (or has none) and ZIP opens in File Roller.

@@ -351,6 +351,19 @@ so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
 these cases in an isolated GIO fixture. The window does not run the file and
 only opens Bazaar on request.
 
+The same window also covers `.deb` and Windows `.exe` downloads
+([ADR-0072](../adr/0072-offer-download-help-for-deb-and-exe.md)). The late
+XDG directory's `applications/gnome-mimeapps.list` sets the Debian package
+and parent Windows executable defaults. Both suites include `python3-gi` for
+the opener. The change does not affect `.msi` or other archive
+associations. GIO honors earlier defaults and exact handlers on Windows
+subtypes before the parent default. If the Snow opener is selected for a
+`.deb` or `.exe`, it hands the file to an installed handler registered for
+that format (for example, Bottles for `.exe`) or shows help. File Roller is
+skipped for this handoff only; it is still offered in Open With and works
+when selected. The opener does not change APT or save a MIME preference.
+See the [VM checks](testing.md#snow-app-downloads).
+
 ## First login
 
 Snow and Snowfield start chairlift's first run at the first graphical login
