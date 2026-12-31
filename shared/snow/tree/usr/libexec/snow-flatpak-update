@@ -169,11 +169,11 @@ def update(installation, label, held):
             for operation in operations:
                 operation_ref = operation.get_ref()
                 needs_system_runtime = (
-                    label == "system" and operation_ref in moves.values()
+                    label == "system" and operation_ref.startswith("runtime/")
                     and operation.get_operation_type() == Flatpak.TransactionOperationType.INSTALL
                 )
                 if not approved(operation, moves) or (needs_system_runtime and not in_sudo_group()):
-                    # Stop before Flatpak pulls content for a new runtime
+                    # Stop before Flatpak pulls a platform or extension
                     # that the signed-in account isn't expected to install.
                     held.add((label, refname, operation_ref, operation.get_commit() or ""))
                     deferred = True

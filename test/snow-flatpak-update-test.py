@@ -307,7 +307,7 @@ class UpdateTest(unittest.TestCase):
         for scope in ("user", "system"):
             cases = ["move", "eol", "pinned-eol", "app-access", "runtime-usb", "download", "space"]
             if scope == "system":
-                cases.append("non-admin")
+                cases.extend(("non-admin", "non-admin-extension"))
                 if os.getuid() != 0:
                     cases.append("cleanup-denied")
             for case in cases:
@@ -411,7 +411,20 @@ class UpdateTest(unittest.TestCase):
             return worker.Flatpak.Installation.new_for_path(Gio.File.new_for_path(install_dir), True)
 
         held = set()
-        if case == "non-admin":
+        if case.startswith("non-admin"):
+            if case == "non-admin-extension":
+                with patch.dict(os.environ, FLATPAK_USER_DIR=install_dir):
+                    flatpak("install", "--user", "--noninteractive", "fixture", new_ref, extension_ref)
+                self.assertTrue(installed(new_ref))
+                self.assertTrue(installed(extension_ref))
+                self.assertFalse(installed(app_extension_ref))
+                blocked = app_extension_ref
+                missing = [app_extension_ref]
+            else:
+                with patch.dict(os.environ, FLATPAK_USER_DIR=install_dir):
+                    flatpak("install", "--user", "--noninteractive", "fixture", extension_ref, app_extension_ref)
+                blocked = new_ref
+                missing = [new_ref]
             # Use real resolution; no operations (including pulls) may start.
             create = worker.Flatpak.Transaction.new_for_installation
             started = Mock(return_value=None)
@@ -424,15 +437,15 @@ class UpdateTest(unittest.TestCase):
             with patch.object(worker.Flatpak.Transaction, "new_for_installation", observe):
                 self.assertTrue(worker.update(new_installation(), scope, held))
             started.assert_not_called()
-            destination = flatpak("remote-info", "--system", "--show-commit", "fixture", new_ref)
-            self.assertEqual(held, {(scope, app_ref, new_ref, destination)})
+            pending_ref = flatpak("remote-info", "--system", "--show-commit", "fixture", blocked)
+            self.assertEqual(held, {(scope, app_ref, blocked, pending_ref)})
             self.assertEqual(app_commit(), initial)
-            self.assertFalse(installed(new_ref))
+            for ref in missing:
+                self.assertFalse(installed(ref))
             # An administrator installs the dependency refs. The same
             # non-admin session can now update the app without the gate.
             with patch.dict(os.environ, FLATPAK_USER_DIR=install_dir):
-                flatpak("install", "--user", "--noninteractive", "fixture",
-                        new_ref, extension_ref, app_extension_ref)
+                flatpak("install", "--user", "--noninteractive", "fixture", *missing)
             held.clear()
 
         if permission_case:
@@ -504,7 +517,7 @@ class UpdateTest(unittest.TestCase):
         self.assertTrue(installed(app_extension_ref))
         # Only an unpinned EOL runtime made unused by the successful move
         # is pruned. The same ref, explicitly installed, stays pinned.
-        self.assertEqual(installed(old_ref), case in {"move", "pinned-eol", "cleanup-denied", "non-admin"})
+        self.assertEqual(installed(old_ref), case in {"move", "pinned-eol", "cleanup-denied"} or case.startswith("non-admin"))
 
     def exercise_remote(self, root, payloads, port):
         repo, runtime = root / "remote", root / "runtime"
@@ -591,7 +604,7 @@ if __name__ == "__main__":
         scope, case = sys.argv[2:]
         with test.isolated_remote() as (root, payloads, port), \
              patch.object(worker, "metered", return_value=False), \
-             patch.object(worker, "in_sudo_group", return_value=(scope == "system" and case != "non-admin")):
+             patch.object(worker, "in_sudo_group", return_value=(scope == "system" and not case.startswith("non-admin"))):
             test.exercise_runtime_move(root, payloads, port, scope, case)
     else:
         unittest.main()
