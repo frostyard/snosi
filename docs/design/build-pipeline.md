@@ -187,6 +187,10 @@ Image builds have four phases, in order:
    `/usr/libexec/snosi-health-report`, and it fails a build that ships
    `/etc/snosi-health` ([ADR-0029](../adr/0029-snosi-health-records-problems.md),
    [ADR-0030](../adr/0030-floe-sends-problem-reports-with-admin-consent.md)).
+   `shared/outformat/image/finalize/bootc-finalize-durable.finalize` rejects a
+   finished bootc image without a readable, non-empty regular
+   `bootc-finalize-staged.service.d/10-durable.conf` under
+   `/usr/lib/systemd/system/`.
    `shared/bootc-secure/finalize/coredump.finalize` (secure composition)
    fails the build unless systemd-coredump ships with `Storage=none`,
    `ProcessSizeMax` at most 1G, `%d` and `%F` in `kernel.core_pattern`, no
@@ -397,6 +401,13 @@ line distinguishes a verified download from a verified unlock; see the
 [update state contract](../integration-contracts.md#bootc-status-and-update-state).
 The desktop helper is ack-gated per digest and requires `libnotify-bin` on
 graphical products.
+
+At shutdown, the `bootc-finalize-staged.service` drop-in syncs `/sysroot` to
+reduce the risk of losing merged `/etc`. It also syncs `/boot` and requests a
+FAT device cache flush if the ESP is mounted there. It does not mount the
+ESP; encrypted installs on bootc 1.17.5 may have no `/boot` automount, in
+which case the drop-in does not flush the ESP
+([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
 
 A program without root can start the same stager through
 `/run/frostyard/org.frostyard.SystemImage`

@@ -27,6 +27,8 @@ expected_associations='x-scheme-handler/mailto=org.mozilla.thunderbird_esr.deskt
 x-scheme-handler/appstream=io.github.kolunmi.Bazaar.desktop
 application/vnd.flatpak.ref=io.github.kolunmi.Bazaar.desktop
 application/vnd.flatpak=io.github.kolunmi.Bazaar.desktop
+audio/flac=org.gnome.Decibels.desktop
+audio/x-flac=org.gnome.Decibels.desktop
 application/zip=org.gnome.FileRoller.desktop
 application/x-7z-compressed=org.gnome.FileRoller.desktop
 application/vnd.rar=org.gnome.FileRoller.desktop
@@ -84,13 +86,16 @@ Exec=$exec %u
 MimeType=$mime
 EOF
 }
-for executable in thunderbird firefox bazaar warehouse file-roller nautilus; do
+for executable in thunderbird firefox bazaar warehouse file-roller nautilus decibels; do
     printf '#!/bin/sh\nexit 0\n' > "$bin/$executable"
     chmod +x "$bin/$executable"
 done
 make_desktop org.mozilla.thunderbird_esr thunderbird 'x-scheme-handler/mailto;'
 make_desktop io.github.kolunmi.Bazaar bazaar 'x-scheme-handler/appstream;application/vnd.flatpak.ref;application/vnd.flatpak'
-make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;'
+# Relevant Flatpak declarations: Firefox claims canonical audio/flac;
+# Audio Player claims audio/mpeg and the audio/x-flac alias instead.
+make_desktop org.gnome.Decibels decibels 'audio/mpeg;audio/x-flac;audio/x-mp3;audio/x-mpeg;'
+make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;audio/flac;'
 make_desktop io.github.flattool.Warehouse warehouse 'application/vnd.flatpak.ref;application/vnd.flatpak;x-scheme-handler/appstream'
 make_desktop org.gnome.FileRoller file-roller 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
 make_desktop org.gnome.Nautilus nautilus 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
@@ -101,6 +106,9 @@ x-scheme-handler/mailto=org.mozilla.firefox.desktop;
 x-scheme-handler/appstream=io.github.flattool.Warehouse.desktop;
 application/vnd.flatpak.ref=io.github.flattool.Warehouse.desktop;
 application/vnd.flatpak=io.github.flattool.Warehouse.desktop;
+audio/flac=org.mozilla.firefox.desktop;
+audio/mpeg=org.gnome.Decibels.desktop;
+audio/x-flac=org.gnome.Decibels.desktop;
 application/zip=org.gnome.Nautilus.desktop;
 application/x-7z-compressed=org.gnome.Nautilus.desktop;
 application/vnd.rar=org.gnome.Nautilus.desktop;
@@ -135,11 +143,22 @@ expect_no_mime() {
         fail "gio mime $mime unexpectedly has a default: $default_line"
 }
 
+default_lines() {
+    local mime output
+    for mime in "$@"; do
+        output=$(run_gio_mime "$mime")
+        printf '%s=%s\n' "$mime" "${output%%$'\n'*}"
+    done
+}
+
 # All-suggested-app case.
 expect_mime x-scheme-handler/mailto org.mozilla.thunderbird_esr.desktop
 expect_mime x-scheme-handler/appstream io.github.kolunmi.Bazaar.desktop
 expect_mime application/vnd.flatpak.ref io.github.kolunmi.Bazaar.desktop
 expect_mime application/vnd.flatpak io.github.kolunmi.Bazaar.desktop
+expect_mime audio/flac org.gnome.Decibels.desktop
+expect_mime audio/x-flac org.gnome.Decibels.desktop
+expect_mime audio/mpeg org.gnome.Decibels.desktop
 expect_mime application/zip org.gnome.FileRoller.desktop
 expect_mime application/x-7z-compressed org.gnome.FileRoller.desktop
 expect_mime application/vnd.rar org.gnome.FileRoller.desktop
@@ -154,6 +173,7 @@ x-scheme-handler/mailto=org.mozilla.firefox.desktop
 x-scheme-handler/appstream=io.github.flattool.Warehouse.desktop
 application/vnd.flatpak.ref=io.github.flattool.Warehouse.desktop
 application/vnd.flatpak=io.github.flattool.Warehouse.desktop
+audio/flac=org.mozilla.firefox.desktop
 application/zip=org.gnome.Nautilus.desktop
 application/x-7z-compressed=org.gnome.Nautilus.desktop
 application/vnd.rar=org.gnome.Nautilus.desktop
@@ -163,15 +183,31 @@ expect_mime x-scheme-handler/mailto org.mozilla.firefox.desktop
 expect_mime x-scheme-handler/appstream io.github.flattool.Warehouse.desktop
 expect_mime application/vnd.flatpak.ref io.github.flattool.Warehouse.desktop
 expect_mime application/vnd.flatpak io.github.flattool.Warehouse.desktop
+expect_mime audio/flac org.mozilla.firefox.desktop
 expect_mime application/zip org.gnome.Nautilus.desktop
 pass 'GIO user choices override Snow defaults'
 
-# Native/core-only fallthrough: remove the system list and every suggested
-# desktop entry, and leave no user MIME choice written.
+# Missing Audio Player must leave the previous fallbacks unchanged. Remove
+# its desktop entry and cache registrations but keep Snow's system list.
+rm -f "$config/mimeapps.list" "$apps/org.gnome.Decibels.desktop"
+sed -i '/org\.gnome\.Decibels\.desktop/d' "$apps/mimeinfo.cache"
+expect_mime audio/flac org.mozilla.firefox.desktop
+expect_no_mime audio/x-flac
+expect_no_mime audio/mpeg
+fallback_with_list=$(default_lines audio/flac audio/x-flac audio/mpeg)
+rm -f "$system_config/gnome-mimeapps.list"
+fallback_without_list=$(default_lines audio/flac audio/x-flac audio/mpeg)
+[[ $fallback_with_list == "$fallback_without_list" ]] ||
+    fail 'Snow defaults change MIME fallback when Audio Player is absent'
+pass 'GIO missing-Audio-Player fallbacks match the list-free behavior'
+
+# Native/core-only fallthrough: remove every remaining suggested desktop
+# entry; the system list and user MIME choice are already absent.
 rm -f "$config/mimeapps.list" "$system_config/gnome-mimeapps.list"
 rm -f "$apps/org.mozilla.thunderbird_esr.desktop" \
       "$apps/io.github.kolunmi.Bazaar.desktop" \
       "$apps/io.github.flattool.Warehouse.desktop" \
+      "$apps/org.gnome.Decibels.desktop" \
       "$apps/org.gnome.FileRoller.desktop"
 [[ ! -e $config/mimeapps.list ]] || fail 'native/core fixture unexpectedly has a user MIME choice'
 [[ ! -e $system_config/gnome-mimeapps.list ]] || fail 'native/core fixture unexpectedly has the system MIME list'
@@ -215,7 +251,7 @@ grep -Fxq "Exec=$help_exec %f" "$shipped_help/$help_id.desktop" ||
     fail 'app install help does not launch the shipped helper'
 sed "s|^Exec=$help_exec |Exec=$bin/snow-app-install-help |" \
     "$shipped_help/$help_id.desktop" > "$help_apps/$help_id.desktop"
-cp "$shipped_help/"*.list "$help_apps/"
+cp "$shipped_help/mimeapps.list" "$help_apps/"
 cp "$tree$help_exec" "$bin/"
 fallback_dirs="${generated#*=}"
 fallback_dirs="${fallback_dirs%:*}:$work$help_data"
@@ -256,13 +292,13 @@ expect_help_for "$work/type 1.AppImage" "$type1"
 expect_help_for "$work/type 2.AppImage" "$type2"
 pass 'GIO opens help for both AppImage variants without other handlers'
 
-# Model the disk-image defaults in Debian trixie gnome-session-common
-# 48.0-1+deb13u1 and the mounter entry from gnome-disk-utility. GIO reaches
-# the ISO parent for type 1 and the raw disk-image ancestor (via SquashFS)
-# for type 2.
+# Model the disk-image defaults in Debian gnome-session-common's
+# /usr/share/applications/gnome-mimeapps.list and the mounter entry from
+# gnome-disk-utility. GIO reaches the ISO parent for type 1 and the raw
+# disk-image ancestor (via SquashFS) for type 2.
 cat > "$apps/gnome-mimeapps.list" <<'EOF'
 [Default Applications]
-application/x-cd-image=gnome-disk-image-mounter.desktop;gnome-disk-image-writer.desktop
+application/x-cd-image=gnome-disk-image-mounter.desktop
 application/x-raw-disk-image=gnome-disk-image-mounter.desktop;gnome-disk-image-writer.desktop
 EOF
 mounter=gnome-disk-image-mounter
@@ -431,7 +467,7 @@ EOF
 done
 
 # Forky's Debian defaults are still in place from the suite loop. The
-# origin/main configuration adds no defaults for these files: GIO picks File
+# Debian package default leaves these types untouched: GIO picks File
 # Roller even if Wine is registered in the earlier per-user export directory.
 # Use inert MIME signatures, not runnable programs. Cover the Windows parent
 # type as well as PE, including content-based detection without a suffix.

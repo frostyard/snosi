@@ -162,13 +162,29 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 [`snosi-kargs`](../snosi-kargs.md) signs a global ESP addon measured into PCR
 12, outside signed-PCR-11 LUKS unlock policy.
 
+## Snow menu
+
+On Snow and Snowfield, the snowflake's main menu offers **All Apps** (GNOME's
+app grid), **Snow Manager**, **Settings**, **App Store**, **Files**,
+**Terminal**, **Help** and **About**. Snow disables the hot corner and Logo
+Menu hides the Activities button by default, so keep **All Apps** in the menu.
+Launchers depend on the target app or command being available. With the default
+App Store setting, the menu opens an installed Bazaar, including a per-user
+copy, without installing it. Help opens the Snow documentation when a browser
+handles HTTPS links.
+
+Bold Brew, DistroShelf, Extension Manager and System Monitor no longer appear
+in the menu; their app distribution is unchanged. The update does not edit
+saved menu settings. The removed items' keys remain in the schema but no
+longer affect the menu.
+
 ## Snow terminal
 
 Snow and Snowfield use the native Igloo package on Forky and keep Ptyxis
 on Trixie ([ADR-0056](../adr/0056-use-igloo-on-forky-snow.md)). On Forky,
-**Terminal** in app search and the dock, Logomenu's Terminal and Bold Brew
-items, the Bold Brew launcher and the factory Ctrl+Alt+T shortcut lead
-to native Igloo. Files offers the packaged Igloo action for the current
+**Terminal** in app search and the dock, the default Logo Menu **Terminal**
+command, the Bold Brew desktop launcher and the factory Ctrl+Alt+T shortcut
+lead to native Igloo. Files offers the packaged Igloo action for the current
 folder or a single selected folder if it has a local filesystem path. This
 includes mounted network folders exposed through GVfs FUSE; the action
 is absent for locations without a local path.
@@ -332,6 +348,12 @@ that path, so this file does not replace a package conffile.
 - `.flatpakref`, `.flatpak`, and `appstream:` use
   `io.github.kolunmi.Bazaar.desktop`. Bazaar and the archive app File Roller
   are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
+- FLAC (`audio/flac` and its `audio/x-flac` alias) uses
+  `org.gnome.Decibels.desktop` when Audio Player is installed; otherwise GIO
+  keeps the existing handler. Audio Player is also a core Snow app in
+  [`flatpaks/snow.json`](../../flatpaks/snow.json). The explicit names matter
+  because Firefox declares `audio/flac`, while Audio Player declares the
+  `audio/x-flac` alias rather than that canonical type.
 - ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
 
 Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
@@ -352,14 +374,15 @@ these cases in an isolated GIO fixture. The window does not run the file and
 only opens Bazaar on request.
 
 The same window also covers `.deb` downloads
-([ADR-0072](../adr/0072-offer-download-help-for-debian-packages.md)). Snow's
+([ADR-0073](../adr/0073-offer-download-help-for-debian-packages.md)). Snow's
 `/etc/xdg/gnome-mimeapps.list` sets the Debian package default ahead of
 Debian's File Roller default. Both suites include `python3-gi` for the
 opener. It forwards `.deb` files to an eligible exact-type handler other
 than File Roller if one is installed, even if it is not set as the default.
-Otherwise it shows help without forwarding the download. File Roller stays
-in Open With, saved defaults still win, and ordinary archive associations
-and APT are unchanged. See the [VM checks](testing.md#snow-app-downloads).
+If no eligible handler is found or its launch fails, it shows help without
+passing the download to the window. File Roller stays in Open With, saved
+defaults still win, and ordinary archive associations and APT are unchanged.
+See the [VM checks](testing.md#snow-app-downloads).
 
 ## First login
 

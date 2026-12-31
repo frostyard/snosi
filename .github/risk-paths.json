@@ -34,6 +34,8 @@
     { "glob": "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/snosi-system-image{.socket,@.service}", "level": "L1", "why": "authentication: the socket open to every user and the root service that asks polkit and runs the update stager (ADR-0054)" },
     { "glob": "mkosi.images/base/mkosi.extra/usr/share/polkit-1/actions/**", "level": "L1", "why": "authentication: the polkit actions that decide who may update the system image (ADR-0054)" },
     { "glob": "**/usr/bin/snosi-stream", "level": "L1", "why": "update-verification: switches the OS image between the trixie and forky streams with a strict-policy pull and locked staging" },
+    { "glob": "**/bootc-finalize-staged.service.d/**", "level": "L1", "why": "secure-boot: controls writeback of the boot menu and merged deployment state at shutdown" },
+    { "glob": "shared/outformat/image/{mkosi.conf,finalize/bootc-finalize-durable.finalize}", "level": "L1", "why": "secure-boot: gates bootc image packaging on shipping the finalizer's durability drop-in" },
     { "glob": "shared/download/verif*.sh", "level": "L1", "why": "update-verification: checksum and build-provenance attestation checks of downloads" },
     { "glob": "shared/download/{image,sysext}-checksums.json", "level": "L1", "why": "update-verification: the URL, SHA-256 and attestation signer pins that verified_download and verify-attestations.sh trust (ADR-0024)" },
     { "glob": "**/*.transfer", "level": "L1", "why": "update-verification: sysupdate transfer files that set the sysext source and Verify=true" },

@@ -1,11 +1,8 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-# Compatibility path for the Logomenu "System Monitor" item. Logomenu up to
-# 8927224 defaulted menu-button-system-monitor to this path; the pinned
-# Logomenu now defaults to gnome-system-monitor. A user value that still
-# names this path must keep launching a program the image ships. Snow and
-# Snowfield ship the Debian gnome-system-monitor package
-# (shared/packages/snow/mkosi.conf); the Mission Center Flatpak is no
-# longer installed or launched from here.
+# Older Logo Menu builds used this command for System Monitor. Keep it for
+# saved commands that name it, even though the current menu has no such item.
+# Snow and Snowfield ship Debian's gnome-system-monitor, not the Mission Center
+# Flatpak.
 exec /usr/bin/gnome-system-monitor "$@"

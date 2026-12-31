@@ -1,11 +1,11 @@
-# 0072 — Offer download help for Debian packages
+# 0073 — Offer download help for Debian packages
 
 - **Status:** Proposed
 - **Date:** 2026-12-31
 
 ## Context
 
-Snow and Snowfield include File Roller. Debian's `gnome-session-common`
+Snow and Snowfield offer File Roller as a core Flatpak. Debian's `gnome-session-common`
 prioritizes it for Debian packages when GNOME Software is absent. Sending
 that download to an archive app does not explain where to get Snow apps.
 
@@ -20,8 +20,8 @@ and do not write user choices.
 `org.frostyard.Snow.AppDownload.desktop` runs an unprivileged opener. For a
 Debian package it tries the first exact-type handler in GIO association
 order, skipping itself and File Roller. GIO launches the desktop entry with
-its normal file or URI handling. If no eligible handler can be launched, the
-opener starts the shared help window without the file.
+its normal file or URI handling. If no eligible handler is found or its launch
+fails, the opener starts the shared help window without the file.
 
 ## Consequences
 
