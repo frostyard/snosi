@@ -57,9 +57,6 @@ if grep -Fq "$help_id.desktop" "$list"; then
 fi
 [[ ! -e $tree/usr/share/applications/$help_id.desktop ]] ||
     fail 'app install help must not compete in the main applications directory'
-{ printf '[Default Applications]\n'; printf '%s=%s;\n' "$deb" "$download" "$windows" "$download"; } |
-    cmp -s - <(sed '/^#/d' "$shipped_help/gnome-mimeapps.list") ||
-    fail 'download defaults must change only the Debian package type and the Windows parent type'
 grep -Eq '^ +python3-gi$' "$root/shared/packages/snow/mkosi.conf" ||
     fail 'both suites must ship Python GIO bindings for download handoff'
 pass 'static default-app associations and shared-path guards'
@@ -221,7 +218,7 @@ grep -Fxq "Exec=$help_exec %f" "$shipped_help/$help_id.desktop" ||
     fail 'app install help does not launch the shipped helper'
 sed "s|^Exec=$help_exec |Exec=$bin/snow-app-install-help |" \
     "$shipped_help/$help_id.desktop" > "$help_apps/$help_id.desktop"
-cp "$shipped_help/mimeapps.list" "$help_apps/"
+cp "$shipped_help/"*.list "$help_apps/"
 cp "$tree$help_exec" "$bin/"
 fallback_dirs="${generated#*=}"
 fallback_dirs="${fallback_dirs%:*}:$work$help_data"
@@ -262,13 +259,13 @@ expect_help_for "$work/type 1.AppImage" "$type1"
 expect_help_for "$work/type 2.AppImage" "$type2"
 pass 'GIO opens help for both AppImage variants without other handlers'
 
-# Model the disk-image defaults in Debian gnome-session-common's
-# /usr/share/applications/gnome-mimeapps.list and the mounter entry from
-# gnome-disk-utility. GIO reaches the ISO parent for type 1 and the raw
-# disk-image ancestor (via SquashFS) for type 2.
+# Model the disk-image defaults in Debian trixie gnome-session-common
+# 48.0-1+deb13u1 and the mounter entry from gnome-disk-utility. GIO reaches
+# the ISO parent for type 1 and the raw disk-image ancestor (via SquashFS)
+# for type 2.
 cat > "$apps/gnome-mimeapps.list" <<'EOF'
 [Default Applications]
-application/x-cd-image=gnome-disk-image-mounter.desktop
+application/x-cd-image=gnome-disk-image-mounter.desktop;gnome-disk-image-writer.desktop
 application/x-raw-disk-image=gnome-disk-image-mounter.desktop;gnome-disk-image-writer.desktop
 EOF
 mounter=gnome-disk-image-mounter
@@ -336,7 +333,7 @@ pass 'GIO preserves user-selected handlers for both AppImage variants'
 
 # Exercise actual GIO activation with inert files and desktop entry commands.
 # Retain the real MIME claims relevant here (including the legacy alias),
-# not the Flatpak commands, for File Roller and Bottles.
+# not the Flatpak commands, for File Roller, Bottles and Wine.
 rm -f "$config/mimeapps.list" "$work/store"
 sed -i 's/^exit 0$/exit 1/' "$bin/zenity"
 roller_id=${roller%.desktop}
@@ -354,30 +351,25 @@ chmod +x "$bin/record-open"
 
 printf '!<arch>\ndebian-binary   0           0     0     100644  4         `\n2.0\n' > "$work/sample package.deb"
 printf 'MZ' > "$work/sample parent.exe"
-{ printf 'MZ'; head -c 62 /dev/zero; printf 'PE\0\0'; head -c 256 /dev/zero; } > "$work/--sample PE.exe"
-cp "$work/--sample PE.exe" "$work/sample PE.dll"
+{ printf 'MZ'; head -c 62 /dev/zero; printf 'PE\0\0'; head -c 256 /dev/zero; } > "$work/--sample PE.EXE"
+cp "$work/--sample PE.EXE" "$work/sample PE.dll"
 printf '\320\317\021\340\241\261\032\341' > "$work/sample.msi"
 test_deb="$work/sample package.deb"
 test_exe="$work/sample parent.exe"
-test_pe="$work/--sample PE.exe"
+test_pe="$work/--sample PE.EXE"
 
-# Without the new settings both downloads go to File Roller in this fixture.
-expect_mime "$deb" "$roller"
-expect_mime "$windows" "$roller"
-expect_mime "$pe" "$roller"
 grep -Fxq "Exec=$download_exec %u" "$shipped_help/$download" || fail 'wrong download desktop command'
 sed "s|^Exec=$download_exec |Exec=$bin/snow-open-app-download |" \
     "$shipped_help/$download" > "$help_apps/$download"
 sed "s|/usr/libexec/snow-app-install-help|$bin/snow-app-install-help|" \
     "$tree$download_exec" > "$bin/snow-open-app-download"
 chmod +x "$bin/snow-open-app-download"
-cp "$shipped_help/gnome-mimeapps.list" "$help_apps/"
-update-desktop-database "$help_apps"
+# The shipped help directory has no mimeinfo.cache; exercise it as installed.
 
-expect_roller_offered() {
-    local output
-    output=$(run_gio mime "$1")
-    grep -Fxq $'\t'"$roller" <<< "$output" || fail "File Roller not offered for $1"
+expect_offered() {
+    local mime=$1 desktop=$2 output
+    output=$(run_gio mime "$mime")
+    grep -Fxq $'\t'"$desktop" <<< "$output" || fail "$desktop not offered for $mime"
 }
 
 expect_download_action() {
@@ -394,6 +386,7 @@ expect_download_action() {
     [[ -s $work/$log ]] || fail "GIO did not produce $log for $file"
     if [[ $log == dialog ]]; then
         grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail 'download help has no store button'
+        if grep -Fq -- "$file" "$work/dialog"; then fail 'dialog received the download path'; fi
         [[ ! -e $work/opened && ! -e $work/store ]] || fail 'help launched a handler or the store'
     else
         [[ $(head -n 1 "$work/opened") == "$chosen" ]] || fail "wrong handler received $file"
@@ -405,43 +398,86 @@ expect_download_action() {
     fi
 }
 
-expect_download_action "$test_deb" "$deb" "$download" dialog
-expect_download_action "$test_exe" "$windows" "$download" dialog
-expect_download_action "$test_pe" "$pe" "$download" dialog
-expect_download_action "$work/sample PE.dll" "$pe" "$download" opened roller
-expect_roller_offered "$deb"
-expect_roller_offered "$windows"
-expect_roller_offered "$pe"
-expect_mime application/zip "$roller"
-expect_download_action "$work/sample.msi" "$msi" example.MsiHandler.desktop opened msi
-pass 'GIO switches DEB and Windows EXE to help, keeps File Roller offered and keeps DLL, ZIP and MSI opens'
-
-# Bottles 67.13 claims the Windows parent alias, not the PE subtype. Exercise
-# both Flatpak installation scopes without writing any default for Bottles.
+# Wine 11.0's loader entry (exported as org.winehq.Wine.desktop by Flathub)
+# claims the Windows parent alias. Its real command runs an EXE immediately.
+# Give the stub the earlier user export path to test the Bottles allowlist,
+# not just an association order that happens to pick Bottles first.
+wine=org.winehq.Wine
 bottles=com.usebottles.bottles
-for exports in "$system_exports" "$user_exports"; do
-    make_desktop "$bottles" 'record-open bottles' "application/x-ms-dos-executable;$msi;" "$exports/applications"
-    update-desktop-database "$exports/applications"
-    expect_download_action "$test_exe" "$windows" "$download" opened bottles
-    expect_download_action "$test_pe" "$pe" "$download" opened bottles
-    expect_download_action "$test_deb" "$deb" "$download" dialog
-    if [[ $exports == "$system_exports" ]]; then
-        rm -f "$exports/applications/$bottles.desktop"
-        update-desktop-database "$exports/applications"
+for suite in trixie forky; do
+    # The relevant defaults verbatim from /usr/share/applications/gnome-mimeapps.list
+    # in gnome-session-common (trixie 48.0-1+deb13u1, forky 51.0-2).
+    # GIO resolves x-deb and x-ms-dos-executable to the canonical MIME types.
+    if [[ $suite == trixie ]]; then
+        cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+application/x-deb=gnome-software-local-file-packagekit.desktop;org.gnome.FileRoller.desktop
+EOF
+    else
+        cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+application/vnd.debian.binary-package=gnome-software-local-file-packagekit.desktop;org.gnome.FileRoller.desktop;
+application/x-deb=gnome-software-local-file-packagekit.desktop;org.gnome.FileRoller.desktop;
+application/x-ms-dos-executable=org.gnome.FileRoller.desktop;
+EOF
     fi
-done
-make_desktop example.PackageViewer 'record-open package-viewer' "$deb;"
-update-desktop-database "$apps"
-expect_download_action "$test_deb" "$deb" "$download" opened package-viewer
-pass 'GIO hands downloads to installed handlers even without saved defaults'
+    data_dirs=$existing_dirs
+    expect_mime "$deb" "$roller"
+    expect_mime "$windows" "$roller"
+    expect_mime "$pe" "$roller"
+    data_dirs=$fallback_dirs
+    expect_download_action "$test_deb" "$deb" "$download" dialog
+    expect_download_action "$test_exe" "$windows" "$download" dialog
+    expect_download_action "$test_pe" "$pe" "$download" dialog
+    expect_download_action "$work/sample PE.dll" "$pe" "$download" opened roller
+    expect_offered "$deb" "$roller"
+    expect_offered "$windows" "$roller"
+    expect_offered "$pe" "$roller"
+    expect_mime application/zip "$roller"
+    expect_download_action "$work/sample.msi" "$msi" example.MsiHandler.desktop opened msi
+    pass "$suite defaults: DEB and EXE show help; File Roller stays offered and DLL, ZIP and MSI still open"
 
-# A user-selected File Roller must bypass the router, including a parent
-# selection for a PE file. The fixture never edits a real user MIME list.
-run_gio mime "$deb" "$roller"
-run_gio mime "$windows" "$roller"
-expect_download_action "$test_deb" "$deb" "$roller" opened roller
-expect_download_action "$test_exe" "$windows" "$roller" opened roller
-expect_download_action "$test_pe" "$pe" "$roller" opened roller
-pass 'GIO preserves explicit choices even with an alternate handler installed'
+    make_desktop "$wine" 'record-open wine' 'application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;application/x-mswinurl;' "$user_exports/applications"
+    update-desktop-database "$user_exports/applications"
+    expect_offered "$windows" "$wine.desktop"
+    expect_offered "$pe" "$wine.desktop"
+    expect_download_action "$test_exe" "$windows" "$download" dialog
+    expect_download_action "$test_pe" "$pe" "$download" dialog
+    pass "$suite defaults: Wine stays offered but Snow does not hand an EXE to it"
+
+    # Bottles 67.13 claims the parent alias, not the PE subtype. Exercise
+    # both Flatpak installation scopes without writing any default for Bottles.
+    for exports in "$system_exports" "$user_exports"; do
+        make_desktop "$bottles" 'record-open bottles' "application/x-ms-dos-executable;$msi;" "$exports/applications"
+        update-desktop-database "$exports/applications"
+        expect_download_action "$test_exe" "$windows" "$download" opened bottles
+        expect_download_action "$test_pe" "$pe" "$download" opened bottles
+        expect_download_action "$test_deb" "$deb" "$download" dialog
+        if [[ $exports == "$system_exports" ]]; then
+            rm -f "$exports/applications/$bottles.desktop"
+            update-desktop-database "$exports/applications"
+        fi
+    done
+    make_desktop example.PackageViewer 'record-open package-viewer' "$deb;"
+    update-desktop-database "$apps"
+    expect_download_action "$test_deb" "$deb" "$download" opened package-viewer
+    pass "$suite defaults: Bottles gets EXE even with Wine installed; a package viewer gets DEB"
+
+    # Saved defaults bypass Snow's opener, including a parent selection for PE.
+    run_gio mime "$deb" "$roller"
+    run_gio mime "$windows" "$roller"
+    expect_download_action "$test_deb" "$deb" "$roller" opened roller
+    expect_download_action "$test_exe" "$windows" "$roller" opened roller
+    expect_download_action "$test_pe" "$pe" "$roller" opened roller
+    run_gio mime "$windows" "$wine.desktop"
+    expect_download_action "$test_exe" "$windows" "$wine.desktop" opened wine
+    expect_download_action "$test_pe" "$pe" "$wine.desktop" opened wine
+    pass "$suite defaults: explicit user choices win over Snow and Bottles"
+
+    rm -f "$config/mimeapps.list" "$apps/example.PackageViewer.desktop" \
+        "$user_exports/applications/$wine.desktop" "$user_exports/applications/$bottles.desktop"
+    update-desktop-database "$apps"
+    update-desktop-database "$user_exports/applications"
+done
 
 printf 'default-apps test passed\n'
