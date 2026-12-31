@@ -140,7 +140,7 @@ bootc status                       # spec.image = the followed ref (NOT null);
 systemctl is-system-running        # expect: running
 systemctl --failed                 # expect: 0 units
 
-# auto-update path is live
+# auto-update path is live (use an unmetered connection on Snow/Snowfield)
 systemctl list-timers bootc-update-stage.timer   # timer active, next run scheduled
 journalctl -u bootc-update-stage.service         # after first run: pulled/"nothing to stage"
 
@@ -158,9 +158,10 @@ Entra sign-in (if applicable), podman services, expected sysexts merged.
 
 ## 7. How updates behave after migration
 
-- `bootc-update-stage.timer` runs **hourly**: podman pulls the followed
-  image, then `bootc switch --transport containers-storage` stages it. The
-  update **applies at the next natural reboot** (no forced reboot — nbc
+- `bootc-update-stage.timer` runs **hourly**. Snow and Snowfield
+  [defer on metered connections](installing.md#after-installation).
+  Podman pulls the followed image, then the stager stages it from local
+  storage. The update **applies at the next natural reboot** (no forced reboot — nbc
   download-only parity).
 - podman does the transfer because bootc's **registry-transport composefs
   pull is broken upstream on snosi images** (known bug; `bootc upgrade`

@@ -41,11 +41,13 @@ verify:
 	python3 ./test/cosign-format-test.py
 	./test/bootc-secure-forky-promotion-test.sh
 	./test/snosi-stream-test.sh
+	python3 ./test/metered-updates-test.py
 	./test/bootc-finalize-durable-guard-test.sh
 	./test/package-history-test.sh
 	./test/snow-boot-menu-name-test.sh
 	./test/os-release-links-test.sh
 	./test/preset-vendor-pin-test.sh
+	python3 ./test/snow-printer-drivers-test.py
 	python3 ./test/docs-bootc-switch-test.py
 	python3 ./test/docs-firn-install-test.py
 	python3 ./test/snow-greeter-branding-test.py

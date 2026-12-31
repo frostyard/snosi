@@ -256,6 +256,18 @@ explains how to refresh skipped entries and SSH configuration, and how to
 restore the cask and refresh launchers if a rollback drops the system binary.
 Homebrew itself and the nsl cask remain available.
 
+## Snow printing
+
+Snow and Snowfield print to driverless (IPP Everywhere) printers through
+`ipp-usb` and `cups-filters`. They also select `printer-driver-brlaser`
+(Brother laser), `printer-driver-escpr` (Epson ESC/P-R) and
+`printer-driver-foo2zjs` in `shared/packages/snow/mkosi.conf` for printers
+that need a model-specific driver; all three packages exist on trixie and
+forky. CUPS lists their driver helpers and driver files when adding a printer.
+hplip is left out (forky has no hplip package). The selected drivers add no
+service or port. Printers that need downloaded firmware (HP LaserJet 1000,
+1005, 1018, 1020, P1005-P1008, P1505) don't work on Snow.
+
 ## Snow GTK theme
 
 Snow and Snowfield ship the Snow theme, built only from the colour tokens of
@@ -498,6 +510,9 @@ rebooting, and records `/run/snosi/update-check` and
 `/run/snosi/update-staged`. The motd and desktop notifier consume these
 records, which can lag manual deployment changes. `snosi-update-status`
 uses `update-check` as history and reads live bootc state for the next boot.
+On Snow and Snowfield, the OS, Homebrew and feature (sysext) timers defer
+on metered connections without gating manual updates
+([ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its

@@ -9,12 +9,20 @@
 #     held to avoid automatically switching to the rollback deployment.
 SEM=/run/snosi/update-staged
 CHECK=/run/snosi/update-check
+DEFERRED=/run/snosi-update-unmetered/bootc-update-stage/deferred
 
 # PAM runs this on login. Report recorded history only: bootc status can be
 # slow and a manual rollback or upgrade can change what will actually boot.
 show_status_command() {
     printf 'Run `sudo snosi-update-status` to see what will boot.\n'
 }
+
+if [ -f "$DEFERRED" ]; then
+    printf '\nThe last scheduled OS update run was deferred on a metered connection.\n'
+    printf 'Use an unmetered connection for a scheduled run, or check manually:\n'
+    printf '  sudo systemctl start bootc-update-stage.service\n'
+    printf 'Homebrew and feature update deferrals appear only in the journal.\n'
+fi
 
 outcome=
 if [ -s "$CHECK" ]; then
@@ -35,6 +43,8 @@ fi
 
 case "$outcome" in
 current)
+    # A previous successful check does not tell us if an update is now due.
+    [ ! -f "$DEFERRED" ] || exit 0
     checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
     running=$(sed -n 's/^running_version=//p' "$CHECK")
     printf '\nsnosi %s is up to date (checked %s).\n' "${running:-unknown}" "${checked_at:-unknown}"
