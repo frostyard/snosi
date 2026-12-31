@@ -282,6 +282,9 @@ jobs:
         # are proven without root, network or an image build (ADR-0042).
         run: ./test/snosi-stream-test.sh
 
+      - name: Test bootc finalize durability guard
+        run: ./test/bootc-finalize-durable-guard-test.sh
+
       - name: Validate snosi-health problem records
         # PATH-stubbed journalctl, systemctl and bootc serve fixture journals,
         # unit states, bootc status, update-check and last-run.json files to

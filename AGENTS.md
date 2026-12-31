@@ -363,6 +363,15 @@ See [the update state contract](docs/integration-contracts.md#bootc-status-and-u
 The boot service and stager also write the separate, best-effort
 [deployment snapshot](docs/integration-contracts.md#installed-bootc-deployment-snapshot)
 under `/run/snosi/`; it is not a live authorization source.
+
+Both suites ship `bootc-finalize-staged.service.d/10-durable.conf` to sync
+`/sysroot` at shutdown and flush the ESP if it is mounted at `/boot`. The
+hook does not mount the ESP
+([ADR-0072](docs/adr/0072-flush-bootc-deployment-writes.md)). The shared
+finished-image fragment runs `bootc-finalize-durable.finalize` to check for
+the drop-in; `test/bootc-finalize-durable-guard-test.sh` checks the guard and
+its wiring, not live power-loss behavior.
+
 Base also ships the root command
 `/usr/bin/snosi-stream`, which moves a machine between the 2 streams of its
 own product (`ghcr.io/frostyard/<product>:latest` for trixie, `:forky` for
