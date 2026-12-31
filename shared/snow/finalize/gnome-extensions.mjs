@@ -9,6 +9,7 @@ const root = ARGV[0] ?? '';
 const extensions = `${root}/usr/share/gnome-shell/extensions`;
 // `intuneme extension install` installs the extension per user, not in the image.
 const optional = 'intuneme@frostyard.org';
+const optIn = 'gsconnect@andyholmes.github.io';
 
 function shellVersion() {
     const query = Gio.Subprocess.new([
@@ -48,7 +49,7 @@ function checkExtension(uuid, major) {
     const [, bytes] = Gio.File.new_for_path(`${dir}/metadata.json`).load_contents(null);
     const metadata = JSON.parse(new TextDecoder().decode(bytes));
     if (metadata?.uuid !== uuid)
-        throw new Error('metadata.json UUID does not match the enabled UUID');
+        throw new Error('metadata.json UUID does not match the expected UUID');
     const versions = metadata['shell-version'];
     if (!Array.isArray(versions) || !versions.includes(major))
         throw new Error(`metadata.json does not list GNOME Shell ${major} (shell-version: ${JSON.stringify(versions)})`);
@@ -58,8 +59,11 @@ function checkExtension(uuid, major) {
 function main() {
     const {version, major} = shellVersion();
     print(`gnome-extensions: installed gnome-shell ${version} (major ${major})`);
+    const enabled = enabledExtensions();
+    if (enabled.includes(optIn))
+        throw new Error(`${optIn} must not be factory-enabled`);
     let failed = false;
-    for (const uuid of enabledExtensions()) {
+    for (const uuid of [...enabled, optIn]) {
         try {
             checkExtension(uuid, major);
         } catch (error) {

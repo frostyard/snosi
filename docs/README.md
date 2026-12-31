@@ -97,6 +97,8 @@ states intent; the categories below hold the record.
 - [adr/0074-offer-download-help-for-debian-packages.md](adr/0074-offer-download-help-for-debian-packages.md) — **Proposed:** offer Snow app help for Debian packages without removing installed handlers
 - [adr/0076-advance-forky-without-waiting-for-main.md](adr/0076-advance-forky-without-waiting-for-main.md) — **Proposed:** coalesce waiting Forky builds and advance `:forky` using published source ancestry, not main-tip equality
 
+- [adr/0077-ship-gsconnect-without-background-activation.md](adr/0077-ship-gsconnect-without-background-activation.md) — **Accepted:** install GSConnect on Snow and Snowfield with guarded activation and no phone URI handlers
+
 ### Design
 
 *(formerly the `yeti/` directory — moved here per frostyard/core ADR-0025)*
