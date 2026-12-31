@@ -161,15 +161,14 @@ Entra sign-in (if applicable), podman services, expected sysexts merged.
 
 - `bootc-update-stage.timer` runs **hourly**. Snow and Snowfield
   [defer on metered connections](installing.md#after-installation).
-  Podman pulls the followed image, then the stager stages it from local
-  storage. The update **applies at the next natural reboot** (no forced reboot — nbc
+  When a pull is needed, the stager uses Podman and imports from the private
+  download store. The update **applies at the next natural reboot** (no forced reboot — nbc
   download-only parity).
 - podman does the transfer because bootc's **registry-transport composefs
   pull is broken upstream on snosi images** (known bug; `bootc upgrade`
   against the registry stays blocked until it's fixed). Side benefit: podman
   enforces `containers-policy.json` at pull time.
-- The updater no-ops when the pulled digest is already booted or staged, and
-  **never re-stages a digest equal to the rollback deployment** — after an
+- The updater **never re-stages a digest equal to the rollback deployment** — after an
   admin `bootc rollback`, it will not flip-flop back to the rolled-away-from
   version (bootc refuses that switch anyway).
 

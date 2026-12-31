@@ -365,8 +365,8 @@ the ISO checksum and all four workflow pins move together. Publish workflow
 wiring (which digest reaches a step, whether a step runs) is not tested offline:
 the first publish shows it.
 
-On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
-under the strict update policy in `/usr`
+On installed bootc systems, `bootc-update-stage.timer` checks for updates.
+When it pulls, it uses Podman and the strict update policy in `/usr`
 (`/usr/lib/snosi/containers/bootc-policy.json`), which root dotfiles and `/etc`
 drift cannot weaken, and stages without forcing a reboot. Snow and Snowfield
 route this timer, the two Homebrew timers and `updex-update.timer`

@@ -2,6 +2,9 @@
 
 - **Status:** Accepted; its consumer, readability and post-reboot history are amended by [ADR-0059](0059-keep-local-package-history-and-staged-notes.md)
 - **Date:** 2026-09-07 (accepted 2026-09-09)
+- **Later update:** [ADR-0079](0079-isolate-the-os-download-store.md) moves
+  OS pulls and pruning to a private cache and lets the stager skip the pull
+  when the registry manifest matches the booted digest.
 
 ## Context
 

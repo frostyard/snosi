@@ -31,8 +31,7 @@ readonly BOOTC_POLICY=/usr/lib/snosi/containers/bootc-policy.json
 readonly REGISTRY=ghcr.io/frostyard
 readonly PRODUCTS="snow snowfield floe sundog"
 
-# The stager's run directory and lock (bootc-update-stage). SNOSI_RUN_DIR is
-# the same isolation hook the stager honors.
+# Runtime status directory; transfer_paths selects the shared stage lock.
 RUN_DIR=${SNOSI_RUN_DIR:-/run/snosi}
 OS_RELEASE=/usr/lib/os-release
 # How long to wait for a running bootc-update-stage run: 30 minutes at most,
@@ -323,8 +322,7 @@ else
     echo "snosi-stream: the pull of $target under $BOOTC_POLICY failed; nothing was pulled or staged" >&2
     exit 1
 fi
-# The pull prints the image ID that policy actually accepted. Every later
-# inspection and the staging below address that ID, never the mutable tag.
+# The pull prints the image ID that policy actually accepted.
 if [[ ! $pulled_id =~ ^[[:xdigit:]]{64}$ ]]; then
     echo "snosi-stream: podman pull printed no valid image ID: '${pulled_id:-none}'" >&2
     exit 1

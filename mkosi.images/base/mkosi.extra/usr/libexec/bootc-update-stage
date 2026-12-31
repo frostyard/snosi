@@ -1,9 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Stage a bootc update: pull the followed image via podman, then stage it
-# with `bootc switch --transport containers-storage`. The staged deployment
-# applies at the next natural reboot (bootc-finalize-staged.service), which
-# mirrors nbc's download-only semantics — no forced reboot.
+# Stage bootc updates without forcing a reboot.
 #
 # podman does the transfer because bootc's registry-transport composefs pull
 # currently fails on snosi images (known upstream bug; see the findings log
@@ -19,7 +16,7 @@ set -euo pipefail
 # it (ADR-0025).
 readonly BOOTC_POLICY=/usr/lib/snosi/containers/bootc-policy.json
 
-# Check-result state: written for every check (not only when staging) so that
+# Check-result state: written for completed checks, not only when staging, so
 # "current", "update staged", and "checker broken" are distinguishable
 # without reading the journal. Consumed by the motd hook
 # (/etc/update-motd.d/86-bootc-update-staged) and snosi-update-status.
@@ -345,8 +342,6 @@ if ! transfer_prepare; then
     transfer_failed=true
     exit 1
 fi
-# An unchanged registry tip needs no layer transfer and no dirty marker.
-# Treat a failed/ambiguous manifest lookup like an ordinary signed pull.
 if remote_digest=$(transfer_remote_digest "$image" 2>/dev/null) && [[ $remote_digest == "$booted" ]]; then
     transfer_retire_legacy_tag "$image"
     refresh_stage_status
@@ -466,9 +461,8 @@ if [[ "$pulled" == "$staged" ]]; then
 fi
 
 # Refuse early when the local tag no longer points at the image the strict
-# policy accepted above. This check is cheap but NOT atomic: bootc resolves the
-# mutable local tag again itself, so another root process can retag between
-# this check and the staging command.
+# policy accepted above. Bootc resolves the private-store tag again when
+# staging.
 tag_id=$(transfer_podman image inspect --format '{{.Id}}' "$image" 2>/dev/null) || tag_id=""
 if [[ "$tag_id" != "$pulled_id" ]]; then
     echo "ERROR: local tag no longer points at the verified image: local tag is '${tag_id:-none}', verified image is $pulled_id" >&2
@@ -478,8 +472,7 @@ fi
 # Stage LOCKED (download-only), check the staged digest, and unlock only then.
 # That closes the race: a deployment staged from a tag that moved stays locked,
 # bootc-finalize-staged never finalizes it, and it never boots. A wrong
-# deployment can therefore be staged but not applied, and the next run
-# replaces it.
+# deployment can therefore be staged but not applied.
 # The stager lock does not serialize a manual `bootc rollback`. Read again
 # after package capture and the tag check, as close to the mutation as possible.
 refresh_stage_status
@@ -490,8 +483,7 @@ if [[ "$transport" == "containers-storage" ]]; then
     # identical spec is a SILENT no-op (bootc <= 1.16.3 composefs switch
     # returns before staging when new_spec == host.spec), which left every
     # install unable to take a second update while this script reported
-    # success (root-caused 2026-07-06 on minisnow). `bootc upgrade` pulls the
-    # spec's image and stages it properly.
+    # success (root-caused 2026-07-06 on minisnow).
     cap transfer_exec bootc upgrade --quiet --download-only
 else
     cap transfer_exec bootc switch --quiet --download-only --transport containers-storage "$image"
@@ -521,7 +513,7 @@ fi
 
 # Publish the staged-package sidecar bound to the staged digest, from the
 # temp captured before staging (ADR-0014), THEN write the semaphore, THEN
-# prune. Never prune before the sidecar is published.
+# run the post-stage prune.
 publish_pkg_sidecar "$pulled"
 
 write_staged_semaphore "$pulled"

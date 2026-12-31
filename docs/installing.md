@@ -415,10 +415,9 @@ again; `journalctl -k -g fs-verity` shows the kernel side. When a
 download-only deployment was left staged, it names
 `bootc-update-stage.service` as the repair.
 
-If `snosi-stream` is not on your image yet, do the same by hand. Pull the
-image with Podman under the strict update policy first, then switch from local
-storage, as `bootc-update-stage` does: a direct `bootc switch` from the
-registry fails on these images (see
+On older images without `snosi-stream`, pull the image with Podman under
+the strict update policy first, then switch from local storage. A direct
+`bootc switch` from the registry fails on these images (see
 [NBC to bootc migration](nbc-to-bootc-migration.md#7-how-updates-behave-after-migration)),
 and it would read the system policy, which root overrides can replace
 ([ADR-0025](adr/0025-scope-strict-container-policy-to-bootc-updates.md)):
@@ -464,7 +463,7 @@ To return to the trixie stream later, run `sudo snosi-stream trixie`. It runs
 `bootc rollback` itself when the pulled image is still the rollback deployment,
 because bootc refuses that switch, and otherwise it switches to `:latest`.
 
-By hand, first look at `sudo bootc status`. If
+On older images without `snosi-stream`, first look at `sudo bootc status`. If
 the trixie image you want is still the rollback deployment, use the
 `bootc rollback` above: bootc refuses to switch to an image with the same
 fs-verity digest as the rollback deployment. In every other case, pull and

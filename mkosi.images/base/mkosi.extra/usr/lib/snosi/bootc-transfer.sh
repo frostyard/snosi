@@ -163,7 +163,7 @@ transfer_stop() {
     fi
 }
 
-# Read-only fast path for a registry tag that still names a deployed image.
+# Read-only manifest lookup for the stager's already-booted check.
 # This authorizes skipping a pull, never staging or unlocking an image.
 transfer_remote_digest() {
     local hash
@@ -186,12 +186,8 @@ transfer_complete() {
 
 transfer_pull_failed() {
     if (( $1 < 126 )); then
-        # A normal error (for example a network failure) leaves reusable
-        # complete layers; don't discard them on the next attempt.
         transfer_complete
     else
-        # Shell launch/signal status: leave the durable marker in place,
-        # including if a caller reports a concurrently queued rollback.
         transfer_started=false
     fi
 }
@@ -209,8 +205,6 @@ transfer_retire_legacy_tag() {
     [[ $ref =~ ^ghcr\.io/frostyard/(snow|snowfield|floe|sundog):(latest|forky)$ ]] || return 0
     marker=$transfer_run/retired-${ref##*/}
     [[ ! -e $marker && ! -L $transfer_legacy && -d $transfer_legacy ]] || return 0
-    # Honor the actual system store for this operation, but don't migrate a
-    # host-configured alternative location or initialize a missing store.
     if store=$(legacy_podman info --format '{{.Store.GraphRoot}}') && [[ $store == "$transfer_legacy" ]]; then
         legacy_podman image exists "$ref" || rc=$?
         case $rc in
