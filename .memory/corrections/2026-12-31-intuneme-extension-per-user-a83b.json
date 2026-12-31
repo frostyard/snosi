@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "shared/snow/finalize/gnome-extensions.mjs",
+  "correction": "The intuneme GNOME extension is installed per user by the intuneme CLI into ~/.local/share/gnome-shell/extensions/, not delivered by a sysext. The Snow build guard allows it to be absent from the image.",
+  "evidence": "Review of 7439c44b; frostyard/intuneme cmd/extension.go:36-60 creates the extension directory under the user's home and writes the bundled files there.",
+  "promoted_to": "docs/design/build-pipeline.md"
+}

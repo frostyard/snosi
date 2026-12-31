@@ -62,8 +62,10 @@ jobs:
           install: true
           cache: true
 
-      - name: Install app-folder test packages
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y dconf-cli gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+      - name: Install Snow GNOME fixture packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends dconf-cli gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
 
       - name: Show shellcheck version
         run: shellcheck --version
@@ -173,6 +175,9 @@ jobs:
 
       - name: Install GIO MIME fixture dependencies
         run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin shared-mime-info desktop-file-utils
+
+      - name: Validate Snow GNOME extension compatibility
+        run: node --test test/snow-gnome-extensions.test.mjs
 
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,
