@@ -293,6 +293,26 @@ when its version leaves that window, so a consumer links the stable URL.
 Every other deletion of published objects is subject to
 [ADR-0018's exact-object gate](adr/0018-remove-native-ab-and-nbc-lanes.md).
 
+### Live installer info
+
+`GET https://repository.frostyard.org/isos/native/v1/installer-info.json`
+returns `200` JSON with three strings:
+
+| Field | Meaning |
+| --- | --- |
+| `iso_version` | The 14-digit UTC build version in the live ISO's filename. |
+| `firn_version` | The full Debian version of `frostyard-firn` recorded from the ISO's build root. |
+| `snosi_commit` | The 40-character Git commit of the snosi build. |
+
+The Worker reads only the ISO object named by the live `SHA256SUMS`. If the
+index, object, or facts are unavailable or invalid, the route returns `503`
+JSON with `status: "unavailable"` and a `reason` code instead of any version
+fields. `GET` and `HEAD` responses are `no-store`; `HEAD` omits the body.
+Missing installer facts do not affect `healthz` or the stable download. The
+JSON is a discovery aid, not a substitute for checking the ISO against the
+signed index. See [publication](native-ab-publication.md#live-installer-info)
+for how the facts are attached during promotion.
+
 ## Problem records (snosi-health)
 
 🟢 `snosi-health` ([ADR-0029](adr/0029-snosi-health-records-problems.md)) is

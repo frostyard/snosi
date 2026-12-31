@@ -11,6 +11,10 @@
     {
       "pattern": "https://repository.frostyard.org/isos/native/v1/healthz",
       "zone_name": "frostyard.org"
+    },
+    {
+      "pattern": "https://repository.frostyard.org/isos/native/v1/installer-info.json",
+      "zone_name": "frostyard.org"
     }
   ],
   "r2_buckets": [

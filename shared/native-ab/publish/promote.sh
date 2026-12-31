@@ -4,8 +4,8 @@
 # Phase 7 publication steps 8-15 (docs/native-ab-contracts.md §4/§7, plan
 # "Atomic Publication Procedure"): promotes already-verified candidate
 # objects (see verify-remote.sh) to their final immutable public names,
-# generates a fresh SHA256SUMS over the bytes actually served from those
-# final names (never trusting local disk), signs and verifies it, and
+# re-downloads those final objects and checks them against the verified
+# candidate digests, then signs and verifies the resulting SHA256SUMS. It
 # publishes the signed index pair in the mandatory signature-first /
 # manifest-last order with Cache-Control: no-store on both.
 #
@@ -201,19 +201,34 @@ echo "Promoting candidate objects to final names ($product_dir/):"
 mapfile -t object_names < <(candidate_object_names "$PREPARED_DIR")
 [[ ${#object_names[@]} -gt 0 ]] || { echo "Error: SHA256SUMS in $PREPARED_DIR lists no objects" >&2; exit 1; }
 
+# The live index is the sole pointer. Put the facts on the final ISO in the
+# same write as its bytes, before publishing either member of the index pair.
+if facts=$(jq -er '
+    select(.version | strings | test("\\A[0-9]{14}\\z"))
+    | select(.firn_version | strings | test("\\A[0-9][0-9A-Za-z.+:~\\-]*\\z"))
+    | select(.source_commit | strings | test("\\A[0-9a-f]{40}\\z"))
+    | [.version, .firn_version, .source_commit] | @tsv
+' "$PREPARED_DIR/publication-info.json"); then
+    IFS=$'\t' read -r iso_version firn_version snosi_commit <<<"$facts"
+else
+    echo "::warning::Installer metadata is missing or invalid; installer-info.json will be unavailable for $PUB_VERSION." >&2
+    # Explicitly clear the facts, including on a retry of an existing object.
+    iso_version="" firn_version="" snosi_commit=""
+fi
+
 for name in "${object_names[@]}"; do
     [[ -n "$name" ]] || continue
     echo "  $name"
     dest_copy_object "$product_dir/$candidate_rel/$name" "$product_dir/$name" \
-        "public, max-age=31536000, immutable"
+        "public, max-age=31536000, immutable" \
+        "iso-version=$iso_version" "firn-version=$firn_version" "snosi-commit=$snosi_commit"
 done
 
 # ---------------------------------------------------------------------------
-# Step 9: generate SHA256SUMS over the EXACT bytes served from the final
-# names -- re-downloaded over HTTP, never trusted from local disk or from
-# the copy step above (a copy could silently truncate/corrupt on some
-# backend and this would still catch it, since it re-verifies what a client
-# would actually receive).
+# Step 9: generate SHA256SUMS over the exact bytes served at the final
+# names. Require the re-downloaded bytes to match the digests used to
+# verify the candidates; otherwise stop before signing or touching the
+# live index, even if the copy and HTTP GET both reported success.
 # ---------------------------------------------------------------------------
 
 final_url="$BASE_URL"
@@ -230,6 +245,11 @@ for name in "${object_names[@]}"; do
     }
     hash="$(sha256sum "$obj_tmp" | cut -d' ' -f1)"
     rm -f "$obj_tmp"
+    expected_hash="$(candidate_object_sha256 "$PREPARED_DIR" "$name")"
+    if [[ "$hash" != "$expected_hash" ]]; then
+        echo "Error: final object digest mismatch for $name; live index unchanged" >&2
+        exit 1
+    fi
     printf '%s  %s\n' "$hash" "$name" >>"$sums_new"
     echo "  $name  $hash"
 done

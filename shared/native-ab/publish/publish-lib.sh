@@ -9,12 +9,11 @@
 # Only the literal rclone: prefix selects the remote backend.
 # prepare-iso-publication.sh records the path below DEST (isos/native/v1).
 #
-# Local-rehearsal Cache-Control intent: a plain `python3 -m http.server`
-# origin cannot be told to emit custom response headers, so local writes
-# additionally produce a "<name>.meta.json" sidecar recording the intended
-# header (e.g. {"Cache-Control": "public, max-age=31536000, immutable"}).
-# Real-remote uploads set the header directly via rclone's
-# --header-upload flag; no sidecar is written for the rclone path.
+# A plain local HTTP origin cannot emit custom response headers, so local
+# writes record Cache-Control and any custom metadata in "<name>.meta.json".
+# The rclone path writes no sidecar: final ISO transfers set Cache-Control
+# and the installer facts with --metadata-set; other writes that set cache
+# policy use --header-upload.
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
@@ -99,14 +98,15 @@ history_subpath() { # version
 }
 
 # ---------------------------------------------------------------------------
-# Writes: dest_put_file local-src relpath [cache-control]
+# Writes: dest_put_file local-src relpath [cache-control [key=value ...]]
 # Copies local-src to DEST/relpath. For local DEST: atomic copy + optional
-# ".meta.json" Cache-Control sidecar. For rclone DEST: rclone copyto with
-# --header-upload when cache-control is given.
+# ".meta.json" sidecar with the intended headers and custom metadata.
+# For rclone DEST: rclone copyto with --header-upload for Cache-Control.
 # ---------------------------------------------------------------------------
 
-dest_put_file() { # local-src relpath [cache-control]
+dest_put_file() { # local-src relpath [cache-control [key=value ...]]
     local src="$1" relpath="$2" cache_control="${3:-}"
+    local -a metadata=("${@:4}")
     case "$DEST_KIND" in
     local)
         local dst="$DEST_LOCAL_ROOT/$relpath" tmp
@@ -118,7 +118,10 @@ dest_put_file() { # local-src relpath [cache-control]
             local meta_dst="${dst}.meta.json"
             new_tmpfile "$meta_dst"
             tmp="$NEW_TMPFILE"
-            printf '{\n  "Cache-Control": "%s"\n}\n' "$cache_control" >"$tmp"
+            jq -n --arg cache_control "$cache_control" '
+                ($ARGS.positional | map(capture("^(?<key>[^=]+)=(?<value>.*)$")) | from_entries)
+                + {"Cache-Control": $cache_control}
+            ' --args "${metadata[@]}" >"$tmp"
             commit_tmpfile "$tmp" "$meta_dst"
         fi
         ;;
@@ -134,19 +137,19 @@ dest_put_file() { # local-src relpath [cache-control]
     esac
 }
 
-# dest_copy_object src-relpath dst-relpath [cache-control] -- copy an object
-# already present at DEST/src-relpath to DEST/dst-relpath (server-side copy
-# for rclone where the backend supports it; a filesystem copy for local).
-# Carries the meta.json sidecar along for local DEST.
-dest_copy_object() { # src-relpath dst-relpath [cache-control]
+# dest_copy_object src-relpath dst-relpath [cache-control [key=value ...]]
+# Copies an object already at DEST/src-relpath to DEST/dst-relpath. Explicit
+# custom metadata uses a streaming transfer; otherwise prefer server-side copy.
+dest_copy_object() { # src-relpath dst-relpath [cache-control [key=value ...]]
     local src_rel="$1" dst_rel="$2" cache_control="${3:-}"
+    local -a metadata=("${@:4}")
     case "$DEST_KIND" in
     local)
         [[ -f "$DEST_LOCAL_ROOT/$src_rel" ]] || {
             echo "Error: candidate object missing, cannot promote: $DEST_LOCAL_ROOT/$src_rel" >&2
             exit 1
         }
-        dest_put_file "$DEST_LOCAL_ROOT/$src_rel" "$dst_rel" "$cache_control"
+        dest_put_file "$DEST_LOCAL_ROOT/$src_rel" "$dst_rel" "$cache_control" "${metadata[@]}"
         ;;
     rclone)
         # rclone copyto of a MISSING source exits 0 on bucket backends
@@ -158,7 +161,16 @@ dest_copy_object() { # src-relpath dst-relpath [cache-control]
             exit 1
         }
         local -a args=(copyto "$DEST_RCLONE_TARGET/$src_rel" "$DEST_RCLONE_TARGET/$dst_rel")
-        [[ -z "$cache_control" ]] || args+=(--header-upload "Cache-Control: $cache_control")
+        if (( ${#metadata[@]} )); then
+            # Ubuntu's rclone 1.60 does not apply --metadata-set on S3
+            # server-side copies. Stream to the final object with explicit
+            # metadata and don't skip it on a retry with identical bytes.
+            args+=(--disable Copy --ignore-times --metadata --metadata-set "cache-control=$cache_control")
+            local entry
+            for entry in "${metadata[@]}"; do args+=(--metadata-set "$entry"); done
+        else
+            [[ -z "$cache_control" ]] || args+=(--header-upload "Cache-Control: $cache_control")
+        fi
         rclone "${args[@]}"
         ;;
     esac
@@ -407,12 +419,10 @@ candidate_object_names() { # prepared-dir
     awk '{print $2}' "$sums"
 }
 
-# candidate_object_sha256 prepared-dir name -- expected sha256 for `name`
-# per the LOCAL (unsigned, pre-upload) SHA256SUMS. Used only to verify
-# uploaded bytes match what was produced locally (verify-remote.sh); never
-# used as the source of truth for the final signed index (promote.sh
-# regenerates that from re-downloaded bytes, per docs/native-ab-
-# contracts.md's "never trust local files" step).
+# candidate_object_sha256 prepared-dir name -- expected SHA-256 for `name`
+# in the prepared unsigned index. verify-remote.sh checks the candidate
+# against it; promote.sh checks the final public bytes against the same
+# digest before signing the index.
 candidate_object_sha256() { # prepared-dir name
     awk -v n="$2" '$2 == n {print $1}' "$1/SHA256SUMS"
 }
