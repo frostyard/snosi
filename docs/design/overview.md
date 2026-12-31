@@ -373,6 +373,17 @@ so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
 these cases in an isolated GIO fixture. The window does not run the file and
 only opens Bazaar on request.
 
+The same window also covers `.deb` downloads
+([ADR-0074](../adr/0074-offer-download-help-for-debian-packages.md)). Snow's
+`/etc/xdg/gnome-mimeapps.list` sets the Debian package default ahead of
+Debian's File Roller default. Both suites include `python3-gi` for the
+opener. It forwards `.deb` files to an eligible exact-type handler other
+than File Roller if one is installed, even if it is not set as the default.
+If no eligible handler is found or its launch fails, it shows help without
+passing the download to the window. File Roller stays in Open With, saved
+defaults still win, and ordinary archive associations and APT are unchanged.
+See the [VM checks](testing.md#snow-app-downloads).
+
 ### Overview search providers
 
 Flatpak exports mark search providers `DefaultDisabled=true`. Snow's vendor
