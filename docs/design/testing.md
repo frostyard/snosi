@@ -228,8 +228,8 @@ deployment staged it names `bootc-update-stage.service` as the repair; with an
 unlocked deployment staged it reports that a deployment is staged that is not
 download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
-command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
-every pull, no `--policy` and no `POLICY:-`.
+command's source: one `readonly BOOTC_POLICY=` line, no `--policy` and no
+`POLICY:-`.
 `test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
 fixture trees and checks the vendor drop-in directives and profile wiring
 for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
