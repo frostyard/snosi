@@ -12,8 +12,6 @@ const pdfWorker = 'shared/snow/tree/usr/libexec/snosi-pdf-thumbnailer';
 const videoDescriptor = 'shared/snow/tree/usr/share/thumbnailers/snosi-video.thumbnailer';
 const pdfDescriptor = 'shared/snow/tree/usr/share/thumbnailers/snosi-pdf.thumbnailer';
 const hook = 'shared/snow/scripts/postinstall/files-thumbnails.postinst.chroot';
-const refresh = 'shared/snow/tree/usr/libexec/snosi-thumbnail-cache-refresh';
-const refreshUnit = 'shared/snow/tree/usr/lib/systemd/user/snosi-thumbnail-cache-refresh.service';
 
 function fixture(t) {
     const root = mkdtempSync(join(tmpdir(), 'snow-thumbnails-'));
@@ -76,28 +74,17 @@ test('the Files providers name the required MIME types and bounded workers', () 
     assert.match(pdf, /^MimeType=application\/pdf$/m);
     const postinstall = read(hook);
     assert.match(postinstall, /^video_descriptor=\/usr\/share\/thumbnailers\/ffmpegthumbnailer\.thumbnailer$/m);
-    assert.match(postinstall, /\/usr\/libexec\/snosi-thumbnail-cache-refresh/);
-    assert.match(postinstall, /\/usr\/lib\/systemd\/user\/snosi-thumbnail-cache-refresh\.service/);
     assert.match(postinstall, /rm -f -- "\$video_descriptor"/);
     assert.doesNotMatch(pdf, /application\/x-msvideo|video\//);
 });
 
-test('an existing account drops failed markers without dropping previews', t => {
-    const root = mkdtempSync(join(tmpdir(), 'snow-thumbnail-cache-'));
-    t.after(() => rmSync(root, {recursive: true, force: true}));
-    const cache = join(root, '.cache', 'thumbnails');
-    mkdirSync(join(cache, 'fail', 'gnome-thumbnail-factory'), {recursive: true});
-    mkdirSync(join(cache, 'normal'), {recursive: true});
-    writeFileSync(join(cache, 'fail', 'gnome-thumbnail-factory', 'failed.png'), 'failed');
-    writeFileSync(join(cache, 'normal', 'good.png'), 'good');
-    const result = spawnSync(refresh, [], {
-        encoding: 'utf8', env: {...process.env, HOME: root, XDG_CACHE_HOME: join(root, '.cache')},
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(existsSync(join(cache, 'fail')), false);
-    assert.equal(readFileSync(join(cache, 'normal', 'good.png'), 'utf8'), 'good');
-    assert.match(read(refreshUnit), /^Before=graphical-session\.target$/m);
-    assert.match(read(refreshUnit), /^WantedBy=graphical-session\.target$/m);
+test('the workers retain their decoder time and memory limits', () => {
+    for (const [worker, decoder] of [[videoWorker, 'ffmpegthumbnailer'], [pdfWorker, 'pdftocairo']]) {
+        const source = read(worker);
+        assert.match(source, /^ulimit -v 1048576$/m);
+        assert.match(source, new RegExp(`^    ${decoder} `, 'm'));
+        assert.match(source, /timeout --signal=TERM --kill-after=2s 15s/);
+    }
 });
 
 test('bounded workers emit a thumbnail only after a successful small decode', t => {

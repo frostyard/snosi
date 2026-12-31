@@ -75,10 +75,8 @@ inputs, render asynchronously through Files and leave no partial output. The
 PDF path is a headless Poppler command, not Evince or Papers, so the image does
 not add another visible Document Viewer. No Nautilus setting is changed:
 Files retains its own remote-location policy, and existing image thumbnails are
-left to their existing providers. At each graphical login the image refreshes
-only failed-thumbnail markers so an existing account retries files without
-invalidating its successful image previews. See
-[ADR-0067](../adr/0067-render-files-video-and-pdf-thumbnails.md) for the package
+left to their existing providers. See
+[ADR-0070](../adr/0070-render-files-video-and-pdf-thumbnails.md) for the package
 sizes, limits and rejected alternatives, and the
 [testing design](testing.md#snow-files-video-and-pdf-thumbnail-validation) for
 the VM handoff.

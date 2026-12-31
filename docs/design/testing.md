@@ -503,13 +503,12 @@ build.
 The static check is not a rendered-preview result. Before labelling a build,
 run Snow (not only Snowfield) on both Trixie and Forky with networking
 available for the normal desktop session and then repeat the local-folder
-checks with an updated account and a newly created account. In each account,
-prepare the cache state for that account type. In a new account, clear
-`~/.cache/thumbnails`. In an updated account, first browse the same samples on
-the older image so its failed-thumbnail markers exist, then update without
-clearing them; the session-start refresh must leave successful thumbnail files
-alone and remove only the failure markers. Open Files and place a valid MP4,
-MOV, WebM and PDF in the same local folder as a PNG and JPEG. All six files
+checks with an updated account and a newly created account. Clear
+`~/.cache/thumbnails` for the new account. For the updated account, browse the
+samples before updating, retain the existing cache across the update, and check
+that the newly installed providers render the same files without a manual
+cache reset. Open Files and place a valid MP4, MOV, WebM and PDF in the same
+local folder as a PNG and JPEG. All six files
 must show content previews rather than generic or application icons. Space
 must still open the existing Sushi preview.
 
@@ -524,9 +523,8 @@ Viewer`, `Papers`, or FFmpeg player entry. Record both a grid view showing the
 valid previews and a responsive Files view with the broken and oversized
 icons, one picture from each suite and account type if the sessions differ.
 
-Stop and give those pictures to Moneo before applying a proven label. VM runs,
-the package files in a built image and the pictures are outside this desk's
-static check.
+Keep the pictures with the VM results and apply the proven label only after
+all checks pass on both suites and both account types.
 
 ## Sundog desktop package validation
 

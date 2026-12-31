@@ -1,8 +1,0 @@
-#!/bin/bash
-# Drop only failed-thumbnail markers so an existing account retries files with
-# newly installed providers. Successful image and application previews remain.
-set -euo pipefail
-
-: "${HOME:?HOME is required}"
-cache=${XDG_CACHE_HOME:-"$HOME/.cache"}
-rm -rf -- "$cache/thumbnails/fail"

@@ -1,4 +1,4 @@
-# 0067 — Render video and PDF thumbnails in Files
+# 0070 — Render video and PDF thumbnails in Files
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
@@ -49,12 +49,6 @@ the package's `video/mp4`, `video/quicktime` and `video/webm` formats to a
 bounded worker. Another Snow-owned descriptor maps `application/pdf` to a
 bounded Poppler worker.
 
-A user service runs before the graphical session at every login and removes
-only `~/.cache/thumbnails/fail`. Successful previews, including image
-thumbnails, stay in place. This invalidates generic-icon failure markers left
-by an account that browsed these files before the provider was installed, so
-that the existing account retries them on the updated image.
-
 The workers pass Files' local filename, output path and requested size through
 unchanged. They reject invalid sizes, files larger than 1 GiB (video) or
 128 MiB (PDF), and failed or empty output; a failed worker removes its partial
@@ -69,8 +63,8 @@ video provider package has no desktop application entry and creates no visible
 player.
 
 `test/snow-files-thumbnails.test.mjs` keeps the package boundary, descriptor,
-existing-account cache migration, worker limits and failure behavior executable
-in `make verify`. The
+worker limits and failure behavior executable in `make verify`. It fails when
+the decoder timeout or virtual-memory limit is removed. The
 post-install hook also fails an image build if either package payload, either
 worker or either provider descriptor is missing, or if the packaged video
 descriptor no longer names `ffmpegthumbnailer` with the standard Files

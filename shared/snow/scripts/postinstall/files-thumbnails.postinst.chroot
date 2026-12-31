@@ -10,8 +10,6 @@ for path in \
     /usr/share/thumbnailers/snosi-pdf.thumbnailer \
     /usr/libexec/snosi-video-thumbnailer \
     /usr/libexec/snosi-pdf-thumbnailer \
-    /usr/libexec/snosi-thumbnail-cache-refresh \
-    /usr/lib/systemd/user/snosi-thumbnail-cache-refresh.service \
     /usr/bin/ffmpegthumbnailer \
     /usr/bin/pdftocairo; do
     [[ -f $path ]] || {
