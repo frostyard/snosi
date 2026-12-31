@@ -39,7 +39,7 @@ just floe
 `make verify` is the [baseline gate](docs/design/testing.md#make-gate) and
 runs without root. It needs Node.js and ShellCheck from `mise install`, plus
 `python3` and the packages for the Snow app-folder and extension fixtures:
-`dconf-cli`, `gjs`, `libglib2.0-bin`, `gnome-shell-common` and
+`dconf-cli`, `gettext`, `gjs`, `libglib2.0-bin`, `gnome-shell-common` and
 `gsettings-desktop-schemas` (use GNOME 47 or later for the schema packages).
 `make ci` is what
 `.github/workflows/ci.yml` runs.
