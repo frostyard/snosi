@@ -387,7 +387,9 @@ While on, GSConnect normally binds UDP and TCP port **1716**. If the TCP port is
 busy it can use TCP **1717–1764**; transfers can listen on TCP **1739–1764**.
 Snow does not configure a firewall for this. Turn the tile off or run
 `gnome-extensions disable gsconnect@andyholmes.github.io` to close the image
-service and its listeners without signing out.
+service and its listeners without signing out. While GSConnect is on, it stays
+connected when you lock the screen by default. Turn off the keep-alive setting
+in Mobile Settings to disconnect on lock instead.
 
 The image does not register GSConnect as an `sms:` or `tel:` handler or add a
 GSConnect entry to Files or the app grid. A link goes to another installed

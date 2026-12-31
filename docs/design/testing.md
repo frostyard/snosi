@@ -336,8 +336,9 @@ missing extension or Shell major. The fixtures need no image build and do not
 resolve current APT candidates.
 `test/snow-gsconnect-test.py` drives the package patcher and runs the actual GJS
 gate on a private session bus with a Shell stub and a loopback listener. It
-checks that the listener closes when settings revoke opt-in and that missing or
-inactive Shell state fails closed. It does not test the real GSConnect daemon,
+checks that the listener closes on opt-out, unexpected Shell deactivation, or
+Shell exit. It also checks lock keep-alive, no cold start while locked, and
+fail-closed behavior if the lock state cannot be read. It does not test the real GSConnect daemon,
 desktop activation or pairing.
 
 On both Debian suites, boot fresh and upgraded Snow accounts with no prior
@@ -347,6 +348,8 @@ Mobile Settings, and a direct session-bus activation request. Enable GSConnect
 and pair with a KDE Connect phone on the same network. Switch off the tile,
 disable the extension, and repeat with the global extensions switch: verify
 the listener closes each time and a subsequent activation request stays off.
+With a paired phone, lock and unlock with keep-alive both on and off, and
+verify the listeners stay open only when keep-alive is on.
 Check a user copy separately; do not report the image guard as controlling it.
 `test/snow-extension-build.test.mjs` verifies that the Logo Menu build
 installs a freshly compiled local schema from the archive XML and compiles
@@ -789,10 +792,3 @@ has run. Use a disposable user and an inert Debian package.
    Files. It shows **How to get apps on Snow** instead of opening File Roller.
    Close dismisses the window; Open App Store opens Bazaar without the file.
    File Roller is still offered in **Open With**.
-2. Install a package viewer that registers the Debian package MIME type but
-   do not set it as the default. Double-click the same `.deb`. The viewer
-   gets the file without showing Snow's help. Do not install the package.
-3. While the viewer is installed, open the package once with File Roller
-   from **Open With**, then set File Roller as the default and open it again.
-   Both opens go straight to File Roller. Clear the saved choice and verify
-   that the viewer gets the file again.

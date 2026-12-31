@@ -20,7 +20,7 @@ REVIEWED = {
 }
 
 
-def patch(root, guard, version, manifest):
+def patch(root, guard, lock_mode, version, manifest):
     if version not in REVIEWED or hashlib.sha256(manifest).hexdigest() != REVIEWED[version]:
         raise ValueError(f'unreviewed {PACKAGE} payload ({version})')
     checksums = {path: digest for digest, path in (line.split() for line in manifest.decode().splitlines())}
@@ -63,8 +63,15 @@ def patch(root, guard, version, manifest):
     if count != 1:
         raise ValueError('extension installService call changed')
 
+    init = '        Setup.ensurePermissions();\n'
+    if setup.count(init) != 1:
+        raise ValueError('extension initialization changed')
+    setup = "import {exportLockMode} from './snow-lock-mode.mjs';\n" + setup.replace(
+        init, init + '        exportLockMode();\n')
+
     guard_name = 'snow-opt-in.mjs'
     (root / EXTENSION / guard_name).write_bytes(guard)
+    (root / EXTENSION / 'snow-lock-mode.mjs').write_bytes(lock_mode)
     (root / daemon).write_text(guarded(source, f'../{guard_name}'))
     (root / preferences).write_text(guarded((root / preferences).read_text(), f'./{guard_name}'))
     (root / extension).write_text(setup)
@@ -79,9 +86,10 @@ def main():
     installed, version = status.split()
     if installed != 'installed':
         raise ValueError(f'{PACKAGE} is not installed')
-    source = Path(os.environ['SRCDIR']) / 'shared/snow/finalize/gsconnect-guard.mjs'
+    sources = Path(os.environ['SRCDIR']) / 'shared/snow/finalize'
     manifest = Path(f'/var/lib/dpkg/info/{PACKAGE}.md5sums').read_bytes()
-    patch(Path('/'), source.read_bytes(), version, manifest)
+    patch(Path('/'), (sources / 'gsconnect-guard.mjs').read_bytes(),
+          (sources / 'gsconnect-lock-mode.mjs').read_bytes(), version, manifest)
     # Trigger-generated while Debian still declared sms/tel support.
     subprocess.run(['update-desktop-database', '/usr/share/applications'], check=True)
     print(f'Snow GSConnect: guarded {PACKAGE} {version}')

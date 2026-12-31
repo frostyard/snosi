@@ -244,9 +244,14 @@ user activation files.
 
 The guard requires the UUID to be enabled and not disabled in Shell settings,
 the global extension switch and GSConnect tile to be on, and GNOME Shell to
-report the system copy as active. A failed state query is not opt-in. The
-process exits when these settings turn off, Shell deactivates the extension
-or leaves the session, or the session bus closes. This policy gates the
+report the system copy as active before the process starts. A failed state
+query is not opt-in. The process exits on opt-out, if Shell leaves the session,
+or if the session bus closes. Shell also reports its unlock-dialog mode via
+a read-only endpoint provided by the system extension. An already-running
+process can survive Shell temporarily deactivating the extension at lock only
+while the upstream `keep-alive-when-locked` preference is on; it must see the
+extension return to active after unlock. Lock does not permit a cold start.
+This policy gates the
 installed service, not executables or activation files already in a user's home.
 See [pairing and network behavior](../installing.md#pair-a-phone-on-snow).
 

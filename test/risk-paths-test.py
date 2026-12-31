@@ -286,6 +286,7 @@ required_coverage = {
     "shared/snow/finalize/gsconnect-package.chroot": "publication",
     "shared/snow/finalize/gsconnect-package.py": "publication",
     "shared/snow/finalize/gsconnect-guard.mjs": "publication",
+    "shared/snow/finalize/gsconnect-lock-mode.mjs": "publication",
     "shared/snow/finalize/gnome-extensions.mjs": "publication",
     "shared/snow/tree/usr/libexec/snow-flatpak-update": "update-verification",
     "shared/snow/tree/usr/lib/systemd/user/snow-flatpak-update.service": "update-verification",
