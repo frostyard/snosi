@@ -8,7 +8,7 @@ Sundog have VM fresh-install PASS evidence (lab runs
 `bootc-only-iso-install-54wr4` and `-fjrk8`, minideb, 2026-10-24/25; the
 earlier Sundog `boot:no_report` was a lab-harness race,
 [#1123](https://github.com/frostyard/snosi/issues/1123)).
-The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.15.1;
+The Firn ISO pins both `frostyard-firn` and `frostyard-firn-gui` to 0.15.2;
 the graphical session runs `firn-gui --kiosk` under cage. Keep
 `Environment=LP_NUM_THREADS=0` in `firn-gui.service`: llvmpipe workers can
 finish after virtio-gpu copies the frame, leaving the display stale. The
@@ -211,7 +211,7 @@ so the first boot after a switch does not wait for preset reconciliation.
 The Docker and Tailscale deltas carry iptables on forky only and share the
 dev/debdev postinst that resolves build-time `/etc/alternatives` links into
 `/usr`. `forky-mechanics.yml` builds forky
-Floe, Snow, Snowfield, Sundog and the sysexts with no publication; a failed build passes only when every apt error
+Floe, Snow, Snowfield, Sundog and (not on pull requests) the sysexts with no publication; a failed build passes only when every apt error
 matches a row of `shared/suite/forky/known-gaps.tsv` (id, log string,
 tracking URL), and a passing build fails while a row remains.
 
@@ -349,6 +349,9 @@ exit zero carries `snosi-result` tags for that run, not a deployment status.
 `new` (downloaded) and `unlocked` (may now start) are separate facts; failed
 or interrupted runs emit no result tags.
 See [the update state contract](docs/integration-contracts.md#bootc-status-and-update-state).
+The boot service and stager also write the separate, best-effort
+[deployment snapshot](docs/integration-contracts.md#installed-bootc-deployment-snapshot)
+under `/run/snosi/`; it is not a live authorization source.
 Base also ships the root command
 `/usr/bin/snosi-stream`, which moves a machine between the 2 streams of its
 own product (`ghcr.io/frostyard/<product>:latest` for trixie, `:forky` for
@@ -428,7 +431,12 @@ most 20 reportable problems and 1 weekly count, never a `crash` report, and
 `.github/workflows/build.yml` publishes sysexts; its `build-forky` job
 (`needs: build`, so never beside the trixie publish) publishes the forky
 `_14_` sysexts to the same `ext/<name>/` and its manifests to
-`manifests/forky/`. `build-images.yml` publishes
+`manifests/forky/`. On a pull request `test-forky` takes its place, beside
+`build`. A push or a pull request starts `build.yml` only for a path in its
+`paths` list, and it also runs daily: add each new file that a sysext build
+reads (`test/sysext-build-inputs-test.py`). Every sysext sets
+`CompressLevel=3`; `scripts/recompress-new-sysexts.sh` gives level 19 to the
+unpublished ones before the publish (ADR-0066). `build-images.yml` publishes
 signed OCI images by immutable digest before promoting `latest`.
 `forky-publish.yml` (main only) publishes signed forky test images of Floe,
 Snow, Snowfield and Sundog: all 4 on an automatic run (a push that starts

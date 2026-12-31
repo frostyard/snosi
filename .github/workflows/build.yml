@@ -3,98 +3,80 @@ name: Build sysexts
 on:
   push:
     branches: [main]
-    paths-ignore:
-      # Image-only direct-download metadata should rebuild OCI profiles, not
-      # the base+sysext publishing workflow.
-      - "shared/download/image-checksums.json"
-      # The Forky systemd sentinel concerns only secure OCI and installer
-      # profiles; base and sysexts never install from Forky.
-      - "shared/download/forky-versions.json"
-      # These paths cannot affect base/sysext composition or publication.
-      - "**/*.md"
-      - ".agents/**"
-      - ".claude/**"
-      - ".knowledge/**"
-      - ".memory/**"
-      - "docs/**"
-      - "skills/**"
-      - "workers/**"
-      - ".github/workflows/build-installer-iso.yml"
-      - ".github/workflows/deploy-native-installer-redirect.yml"
-      # Workflows that never run on push/PR (scheduled, dispatch-only, or
-      # issue/review-event) and repository metadata cannot affect this
-      # workflow's inputs.
-      - ".github/workflows/ai-fix-requested.yml"
-      - ".github/workflows/bootc-secure-nightly.yml"
-      - ".github/workflows/check-dependencies.yml"
-      - ".github/workflows/check-packages.yml"
-      - ".github/workflows/claude.yml"
-      - ".github/workflows/forky-publish.yml"
-      - ".github/workflows/nightly-compliance.yml"
-      - ".github/workflows/pr-triage-dispatch.yml"
-      - ".github/workflows/scorecard.yml"
-      - ".github/workflows/test-install.yml"
-      - ".github/workflows/triage.yml"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/prompts/**"
-      - ".github/actionlint.yaml"
-      - ".github/auto-qa-tuning.json"
-      - ".github/dependabot.yml"
-      - ".github/renovate.json5"
-      - ".github/risk-paths.json"
-      - ".github/workflows/risk-paths.yml"
-      # Sibling push/PR workflows validate their own files; nothing in this
-      # workflow reads them. (build.yml itself stays a trigger everywhere
-      # else: its mkosi pin is read by shared/native-ab/ci/bootstrap-mkosi.sh
-      # and the Justfile.)
-      - ".github/workflows/build-images.yml"
-      - ".github/workflows/test-bootc-secure.yml"
-      - ".github/workflows/validate.yml"
+    # Only what a sysext build reads (ADR-0066). Both lists must be the same.
+    # test/sysext-build-inputs-test.py follows every reference from the root
+    # configuration and this workflow, and fails when a file is missing here.
+    # package-versions.json is no input: check-packages.yml changes it when an
+    # upstream APT package has a new version, to start this build.
+    paths:
+      - ".github/workflows/build.yml"
+      - "check-duplicate-packages.sh"
+      - "manifestmv.sh"
+      - "sysextmv.sh"
+      - "mkosi.clean"
+      - "mkosi.conf"
+      - "mkosi.version"
+      - "mkosi.conf.d/**"
+      - "mkosi.images/**"
+      - "mkosi.sandbox/**"
+      - "mkosi.tools.sandbox/**"
+      - "scripts/feature-catalog.py"
+      - "scripts/mkosi-build-retry.sh"
+      - "scripts/recompress-new-sysexts.sh"
+      - "shared/download/deb-dependencies.sh"
+      - "shared/download/package-versions.json"
+      - "shared/download/sysext-checksums.json"
+      - "shared/download/verified-download.sh"
+      - "shared/download/verify-attestations.sh"
+      - "shared/himmelblau/**"
+      - "shared/packages/bitwarden/**"
+      - "shared/packages/edge/**"
+      - "shared/packages/localsend/**"
+      - "shared/packages/obsidian/**"
+      - "shared/packages/paseo/**"
+      - "shared/packages/vscode/**"
+      - "shared/scripts/os-release-links.sh"
+      - "shared/security/**"
+      - "shared/suite/**"
+      - "shared/sysext/**"
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "shared/download/image-checksums.json"
-      - "shared/download/forky-versions.json"
-      # These paths cannot affect base/sysext composition or publication.
-      - "**/*.md"
-      - ".agents/**"
-      - ".claude/**"
-      - ".knowledge/**"
-      - ".memory/**"
-      - "docs/**"
-      - "skills/**"
-      - "workers/**"
-      - ".github/workflows/build-installer-iso.yml"
-      - ".github/workflows/deploy-native-installer-redirect.yml"
-      # Workflows that never run on push/PR (scheduled, dispatch-only, or
-      # issue/review-event) and repository metadata cannot affect this
-      # workflow's inputs.
-      - ".github/workflows/ai-fix-requested.yml"
-      - ".github/workflows/bootc-secure-nightly.yml"
-      - ".github/workflows/check-dependencies.yml"
-      - ".github/workflows/check-packages.yml"
-      - ".github/workflows/claude.yml"
-      - ".github/workflows/forky-publish.yml"
-      - ".github/workflows/nightly-compliance.yml"
-      - ".github/workflows/pr-triage-dispatch.yml"
-      - ".github/workflows/scorecard.yml"
-      - ".github/workflows/test-install.yml"
-      - ".github/workflows/triage.yml"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/prompts/**"
-      - ".github/actionlint.yaml"
-      - ".github/auto-qa-tuning.json"
-      - ".github/dependabot.yml"
-      - ".github/renovate.json5"
-      - ".github/risk-paths.json"
-      - ".github/workflows/risk-paths.yml"
-      # Sibling push/PR workflows validate their own files; nothing in this
-      # workflow reads them. (build.yml itself stays a trigger everywhere
-      # else: its mkosi pin is read by shared/native-ab/ci/bootstrap-mkosi.sh
-      # and the Justfile.)
-      - ".github/workflows/build-images.yml"
-      - ".github/workflows/test-bootc-secure.yml"
-      - ".github/workflows/validate.yml"
+    paths:
+      - ".github/workflows/build.yml"
+      - "check-duplicate-packages.sh"
+      - "manifestmv.sh"
+      - "sysextmv.sh"
+      - "mkosi.clean"
+      - "mkosi.conf"
+      - "mkosi.version"
+      - "mkosi.conf.d/**"
+      - "mkosi.images/**"
+      - "mkosi.sandbox/**"
+      - "mkosi.tools.sandbox/**"
+      - "scripts/feature-catalog.py"
+      - "scripts/mkosi-build-retry.sh"
+      - "scripts/recompress-new-sysexts.sh"
+      - "shared/download/deb-dependencies.sh"
+      - "shared/download/package-versions.json"
+      - "shared/download/sysext-checksums.json"
+      - "shared/download/verified-download.sh"
+      - "shared/download/verify-attestations.sh"
+      - "shared/himmelblau/**"
+      - "shared/packages/bitwarden/**"
+      - "shared/packages/edge/**"
+      - "shared/packages/localsend/**"
+      - "shared/packages/obsidian/**"
+      - "shared/packages/paseo/**"
+      - "shared/packages/vscode/**"
+      - "shared/scripts/os-release-links.sh"
+      - "shared/security/**"
+      - "shared/suite/**"
+      - "shared/sysext/**"
+  schedule:
+    # 03:15 UTC, before the other nightly runs. Debian and the upstream APT
+    # sources change without a commit here, and a push that changes no input
+    # above no longer starts a build.
+    - cron: "15 3 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -132,6 +114,9 @@ jobs:
 
     steps:
       - name: Aggressive cleanup
+        # Not on a pull request: it takes 3 minutes, and the runner starts with
+        # more than 80 GB free (ADR-0066).
+        if: github.event_name != 'pull_request'
         run: |
           # Remove Java (JDKs)
           sudo rm -rf /usr/lib/jvm
@@ -268,6 +253,13 @@ jobs:
           sudo ./sysextmv.sh
           sudo ./manifestmv.sh
           sudo chown -R "$(id -u):$(id -g)" output/sysexts
+
+      - name: Recompress the new sysexts
+        # mkosi compressed at level 3. Only a sysext that is not published yet
+        # gets level 19, because the next step skips all the others (ADR-0066).
+        if: github.event_name != 'pull_request'
+        run: ./scripts/recompress-new-sysexts.sh output/sysexts https://repository.frostyard.org
+
       - name: Publish sysexts to frostyard repo
         # Every main run rebuilds every sysext, and mkosi output is not
         # byte-reproducible, so most built identities
@@ -309,6 +301,10 @@ jobs:
           source-dir: output/manifests
           destination-dir: manifests/
 
+      - name: Show disk space (end)
+        if: always()
+        run: df -h
+
       - name: Fail when the himmelblau sysext did not build
         # Deliberately last: the other sysexts publish first, then this check
         # still turns the build red so a himmelblau outage stays visible.
@@ -339,13 +335,11 @@ jobs:
     # with the next main run that passes; a forky publish never runs beside or
     # after a broken trixie run.
     #
-    # Pull requests: this job also runs on a pull request, after the trixie
-    # build, so its build, output paths, summary command and name check are
-    # tested before the first publish from main. Only its 2 upload steps carry
-    # `if: github.event_name != 'pull_request'`
-    # (test/build-workflow-permissions-test.py). forky-mechanics.yml builds the
-    # same sysexts on a pull request too; that duplicate cost is accepted.
+    # Pull requests: this job publishes, so it must wait for the trixie job. A
+    # pull request publishes nothing and does not have to wait: test-forky below
+    # builds the same sysexts beside the trixie job (ADR-0066).
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # A hung mkosi/apt otherwise burns the 6-hour default.
     timeout-minutes: 120
@@ -439,6 +433,12 @@ jobs:
           (( ${#ids[@]} > 0 )) || { echo "::error::the forky configuration names no sysext image" >&2; exit 1; }
           ./shared/suite/forky/check-sysext-names.sh output/sysexts "${ids[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Recompress the new sysexts
+        # mkosi compressed at level 3. Only a sysext that is not published yet
+        # gets level 19, because the next step skips all the others (ADR-0066).
+        if: github.event_name != 'pull_request'
+        run: ./scripts/recompress-new-sysexts.sh output/sysexts https://repository.frostyard.org
+
       - name: Publish sysexts to frostyard repo
         # The same action, pins and inputs as the build job's publish step.
         # skip-published-identities skips each identity that the
@@ -478,3 +478,100 @@ jobs:
           r2-bucket: frostyardrepo
           source-dir: output/manifests
           destination-dir: manifests/forky/
+
+      - name: Show disk space (end)
+        if: always()
+        run: df -h
+
+  test-forky:
+    # The build of build-forky for a pull request, beside the trixie job and not
+    # after it (ADR-0066). The shared steps are the same bytes, so a pull
+    # request tests the build, the output paths and the name check that main
+    # publishes with (test/build-workflow-permissions-test.py). No step here
+    # publishes.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    # A hung mkosi/apt otherwise burns the 6-hour default.
+    timeout-minutes: 120
+    # This job executes PR-controlled mkosi configuration as root.
+    permissions:
+      contents: read
+
+    steps:
+      - name: Redirect temp to /mnt
+        # Same disk-exhaustion class as the build job: mkosi's workspace
+        # defaults to TMPDIR on /; /mnt has the headroom. sudo -E preserves
+        # TMPDIR below.
+        run: |
+          sudo mkdir -p /mnt/tmp
+          sudo chmod 1777 /mnt/tmp
+          echo "TMPDIR=/mnt/tmp" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate build date
+        id: date
+        run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Generate version tag
+        id: version
+        run: echo "tag=$(date +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      - name: setup-mkosi
+        uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
+
+      - name: Verify attested sysext downloads
+        # The same check as the build job (ADR-0024): the forky build
+        # downloads the same pinned first-party debs.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./shared/download/verify-attestations.sh --allow-empty
+
+      - name: Build forky sysexts
+        # No himmelblau step: the himmelblau sysext stays trixie-only for now
+        # (a known gap, docs/design/sysexts.md).
+        env:
+          # These are picked up by mkosi.postoutput script
+          CREATED_DATE: ${{ steps.date.outputs.date }}
+          DEFAULT_TAG: ${{ steps.version.outputs.tag }}
+          IMAGE_VERSION: ${{ steps.version.outputs.tag }}
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          IMAGE_DESC: ${{ env.IMAGE_DESC }}
+          IMAGE_KEYWORDS: ${{ env.IMAGE_KEYWORDS }}
+          IMAGE_LICENSE: ${{ env.IMAGE_LICENSE }}
+          IMAGE_LOGO_URL: ${{ env.IMAGE_LOGO_URL }}
+          # These are automatically available from GitHub context
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          sudo -E ./scripts/mkosi-build-retry.sh mkosi --release forky build
+
+      - name: Collect forky sysext outputs
+        # The files are root-owned (the scripts run under sudo); hand them to
+        # the runner user so the unprivileged publish step reads them.
+        run: |
+          sudo ./sysextmv.sh
+          sudo ./manifestmv.sh
+          sudo chown -R "$(id -u):$(id -g)" output/sysexts output/manifests
+
+      - name: Check the forky sysext names
+        # Before any upload: each Format=sysext image of the forky
+        # configuration must have exactly 1 versioned <id>_<version>_14_<arch>
+        # file in output/sysexts, and no other versioned file may be there
+        # (test/forky-sysext-names-test.sh). A trixie (_13_) or foreign file
+        # never reaches the shared ext/<name>/ directories.
+        run: |
+          set -euo pipefail
+          sudo mkosi --release forky --json summary | tee "$RUNNER_TEMP/forky-summary.json" >/dev/null
+          jq -r '.Images[] | select(.Format == "sysext") | .ImageId' \
+            "$RUNNER_TEMP/forky-summary.json" >"$RUNNER_TEMP/forky-sysext-ids.txt"
+          mapfile -t ids <"$RUNNER_TEMP/forky-sysext-ids.txt"
+          (( ${#ids[@]} > 0 )) || { echo "::error::the forky configuration names no sysext image" >&2; exit 1; }
+          ./shared/suite/forky/check-sysext-names.sh output/sysexts "${ids[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Show disk space (end)
+        if: always()
+        run: df -h

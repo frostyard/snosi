@@ -1,0 +1,57 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Publish the snapshot documented in docs/integration-contracts.md.
+set -euo pipefail
+
+run_dir=${SNOSI_RUN_DIR:-/run/snosi}
+record="$run_dir/deployments"
+case $#:$* in
+    0:)
+        # At boot fill in a record only if the stager hasn't done it. Don't
+        # take its lock: a slow boot-time read must not make an update busy.
+        [[ ! -e $record ]] || exit 0
+        status=$(bootc status --format json)
+        ;;
+    1:--from-status)
+        # The stager supplies the exact observation it uses, under its lock.
+        status=$(cat)
+        ;;
+    *) exit 2 ;;
+esac
+
+read_at=$(date -u --iso-8601=seconds)
+(umask 022; mkdir -p -- "$run_dir")
+tmp=$(mktemp "$run_dir/.deployments.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+jq -ers --arg read_at "$read_at" '
+    def deployment: type == "object" or . == null;
+    def flag: if . == null then false elif type == "boolean" then . else error("invalid flag") end;
+    def version: (strings | select(test("[[:cntrl:]]") | not)) // "";
+    def digest: (strings | select(test("\\Asha256:[0-9a-f]{64}\\z"))) // "";
+    def identity($name):
+        "\($name)_version=\(.image.version | version)",
+        "\($name)_digest=\(.image.imageDigest | digest)";
+    if length != 1 then error("expected one status document") else .[0].status end
+    | if (.booted | type != "object") or (.rollback | deployment | not) or (.staged | deployment | not)
+      then error("invalid deployment status") else . end
+    | "read_at=\($read_at)",
+      (.booted | identity("booted")),
+      "previous=\(if .rollback == null then "none" else "present" end)",
+      (.rollback | identity("previous")),
+      "staged=\(if .staged == null then "none" else "present" end)",
+      (.staged | identity("staged")),
+      "staged_locked=\(.staged.downloadOnly | flag)",
+      "rollback_queued=\(.rollbackQueued | flag)"
+' <<<"$status" >"$tmp"
+chmod 0644 "$tmp"
+
+if (( $# )); then
+    mv -fT -- "$tmp" "$record"
+else
+    # Atomically create, not replace: the stager may have published a newer
+    # snapshot during this boot-time read. Both files are on the same /run.
+    ln -T -- "$tmp" "$record" 2>/dev/null || [[ -f $record ]] || {
+        echo "Could not initialize $record" >&2
+        exit 1
+    }
+fi

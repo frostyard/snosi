@@ -106,22 +106,35 @@ inert_ci_paths=(
     '.github/renovate.json5'
 )
 
-for name in build-images.yml build.yml; do
-    workflow="$WORKFLOWS/$name"
-    for event in push pull_request; do
-        for path in "${common_ignored_paths[@]}"; do
-            assert_ignored "$name $event ignores $path" "$workflow" "$event" "$path"
-        done
+for event in push pull_request; do
+    for path in "${common_ignored_paths[@]}"; do
+        assert_ignored "build-images.yml $event ignores $path" \
+            "$WORKFLOWS/build-images.yml" "$event" "$path"
     done
 done
 
-for name in build-images.yml build.yml test-bootc-secure.yml; do
+for name in build-images.yml test-bootc-secure.yml; do
     workflow="$WORKFLOWS/$name"
     for event in push pull_request; do
         for path in "${inert_ci_paths[@]}"; do
             assert_ignored "$name $event ignores inert $path" "$workflow" "$event" "$path"
         done
     done
+done
+
+# build.yml names its inputs instead (ADR-0066). sysext-build-inputs-test.py
+# holds that list to the files that a sysext build reads, so the paths above
+# start no sysext build.
+for event in push pull_request; do
+    assert_positive_path_filter "build.yml $event uses only a positive path filter" \
+        "$WORKFLOWS/build.yml" "$event"
+    for path in "${common_ignored_paths[@]}" "${inert_ci_paths[@]}"; do
+        assert_not_ignored "build.yml $event does not list $path" \
+            "$WORKFLOWS/build.yml" "$event" "$path"
+    done
+    # check-packages.yml changes this file to start a build with a new package.
+    assert_included "build.yml $event starts on the APT package sentinel" \
+        "$WORKFLOWS/build.yml" "$event" 'shared/download/package-versions.json'
 done
 
 # forky-mechanics.yml runs on pull_request only (plus dispatch and schedule).
@@ -169,12 +182,12 @@ risk_path_files=(
     '.github/risk-paths.json'
     '.github/workflows/risk-paths.yml'
 )
-for name in build-images.yml build.yml; do
-    workflow="$WORKFLOWS/$name"
-    for event in push pull_request; do
-        for path in "${risk_path_files[@]}"; do
-            assert_ignored "$name $event ignores risk-path file $path" "$workflow" "$event" "$path"
-        done
+for event in push pull_request; do
+    for path in "${risk_path_files[@]}"; do
+        assert_ignored "build-images.yml $event ignores risk-path file $path" \
+            "$WORKFLOWS/build-images.yml" "$event" "$path"
+        assert_not_ignored "build.yml $event does not list risk-path file $path" \
+            "$WORKFLOWS/build.yml" "$event" "$path"
     done
 done
 
@@ -256,7 +269,7 @@ forky_sentinel='shared/download/forky-versions.json'
 for event in push pull_request; do
     assert_not_ignored "build-images.yml $event still triggers on the Forky systemd sentinel" \
         "$WORKFLOWS/build-images.yml" "$event" "$forky_sentinel"
-    assert_ignored "build.yml $event ignores the Forky systemd sentinel" \
+    assert_not_ignored "build.yml $event does not list the Forky systemd sentinel" \
         "$WORKFLOWS/build.yml" "$event" "$forky_sentinel"
 done
 

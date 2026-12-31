@@ -13,8 +13,8 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.15.1` and
-`Packages=frostyard-firn-gui=0.15.1` from [Frostyard APT's trixie main
+`mkosi.conf` installs `Packages=frostyard-firn=0.15.2` and
+`Packages=frostyard-firn-gui=0.15.2` from [Frostyard APT's trixie main
 component](https://repository.frostyard.org/debian/dists/trixie/main/binary-amd64/Packages.gz).
 CI needs no sibling Firn checkout. The two pins select the same release;
 its graphical frontend uses GTK 4 and provides `--kiosk`. The postinst
@@ -68,6 +68,11 @@ pinned `cosign` CLI (scripts/build/cosign.chroot; `/usr/bin/cosign` is a wrapper
 that adds `--new-bundle-format=false` to `verify`) and
 `/usr/lib/snosi/cosign.pub` back the bootc entries' signature
 verification — firn's preflight requires both.
+
+On Snow and Snowfield, the installer preselects `kvm` for the account it
+creates; the person installing can clear it. Keep the ISO's pinned installer
+packages in step with `default_groups`: the terminal installer drops a
+preselected group if the package does not offer it as an option.
 
 ## Wi-Fi on the local console
 

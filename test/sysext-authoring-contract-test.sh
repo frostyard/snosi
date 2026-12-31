@@ -134,6 +134,10 @@ validate_inventory() {
         grep -Eq '^[[:space:]]*CompressOutput[[:space:]]*=[[:space:]]*zstd[[:space:]]*$' \
             "$config_path" ||
             validation_error "$name: mkosi.conf must set CompressOutput=zstd"
+        # Level 3 for every build; scripts/recompress-new-sysexts.sh gives the
+        # few files that are new to the repository level 19 (ADR-0066).
+        [[ $(grep -E '^[[:space:]]*CompressLevel[[:space:]]*=' "$config_path") == CompressLevel=3 ]] ||
+            validation_error "$name: mkosi.conf must set CompressLevel=3 (scripts/recompress-new-sysexts.sh sets the published level)"
 
         metadata_dir="mkosi.images/base/mkosi.extra/usr/lib/sysupdate.$name.d"
         expected_transfer="$metadata_dir/$name.transfer"
@@ -200,6 +204,7 @@ write_valid_fixture() {
 [Output]
 Overlay=yes
 CompressOutput=zstd
+CompressLevel=3
 
 [Content]
 BaseTrees=%O/base
@@ -310,6 +315,10 @@ run_negative_fixture() {
             sed -i '/^CompressOutput=/d' "$root/mkosi.images/fixture/mkosi.conf"
             git -C "$root" add mkosi.images/fixture/mkosi.conf
             ;;
+        slow-compress-level)
+            sed -i 's/^CompressLevel=3$/CompressLevel=19/' "$root/mkosi.images/fixture/mkosi.conf"
+            git -C "$root" add mkosi.images/fixture/mkosi.conf
+            ;;
         base-without-zstd)
             sed -i '/^[[:space:]]*zstd$/d' "$root/mkosi.images/base/mkosi.conf"
             git -C "$root" add mkosi.images/base/mkosi.conf
@@ -376,6 +385,7 @@ run_negative_fixture mismatched-feature "transfer must select Features=fixture"
 run_negative_fixture unsigned-transfer "transfer must set Verify=true"
 run_negative_fixture orphan-metadata "orphan component-scoped sysext metadata"
 run_negative_fixture uncompressed-output "must set CompressOutput=zstd"
+run_negative_fixture slow-compress-level "must set CompressLevel=3"
 run_negative_fixture base-without-zstd "must list the zstd package"
 run_negative_fixture base-path-collision "mkosi drops the sysext copy"
 

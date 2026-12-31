@@ -1,7 +1,7 @@
 # Forky mechanics build (no publish).
 #
 # The Debian release is a build input (ADR-0037): `mkosi --release forky` builds
-# the same compositions (the 4 products and the sysexts) on Debian testing,
+# the same compositions (the 4 products, and nightly the sysexts) on Debian testing,
 # beside the unchanged trixie default. Nothing here publishes, tags or logs in to a registry: the job holds
 # contents: read and no secret, so a fork PR cannot reach anything that writes.
 #
@@ -75,24 +75,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - profile: floe
-          - profile: snow
-          - profile: snowfield
-          - profile: sundog
-          # The root configuration: base plus every sysext except himmelblau,
-          # which builds in its own invocation (ADR-0020).
-          - profile: sysexts
+        # sysexts is the root configuration: base plus every sysext except
+        # himmelblau, which builds in its own invocation (ADR-0020). Not on a
+        # pull request: test-forky of build.yml builds it there, and only when
+        # a sysext input changed (ADR-0066).
+        profile: ${{ fromJSON(github.event_name == 'pull_request' && '["floe", "snow", "snowfield", "sundog"]' || '["floe", "snow", "snowfield", "sundog", "sysexts"]') }}
     steps:
       - name: Show disk space (before)
         run: sudo df -h
-
-      - name: Free Disk Space (Ubuntu)
-        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
-        with:
-          # We don't use the runner's preinstalled language toolchains; reclaim
-          # the tool cache (~8-12GB) on / for extra headroom on large builds.
-          tool-cache: true
 
       - name: Mount BTRFS for podman storage
         uses: ublue-os/container-storage-action@dc1f4c8f17b672069e921f001132f7cf98a423a6 # main 2026-02-11
@@ -114,11 +104,9 @@ jobs:
           }
 
       - name: Redirect temp to /mnt
-        # / (/dev/root) has ~45G free after cleanup; /mnt has ~70G free. mkosi's
-        # build workspace and podman/buildah tar staging default to TMPDIR
-        # (/var/tmp on /), which overflows / on the larger variants and
-        # crashes the runner with "No space left on device". Point TMPDIR at the
-        # roomy /mnt volume for all subsequent steps.
+        # mkosi's build workspace and podman/buildah tar staging default to
+        # TMPDIR (/var/tmp on /). Where the runner has a separate /mnt, that is
+        # the volume with more room.
         run: |
           sudo mkdir -p /mnt/tmp
           sudo chmod 1777 /mnt/tmp
@@ -221,6 +209,10 @@ jobs:
           mapfile -t ids <"$RUNNER_TEMP/forky-sysext-ids.txt"
           (( ${#ids[@]} > 0 )) || { echo "::error::the forky configuration names no sysext image" >&2; exit 1; }
           ./shared/suite/forky/check-sysext-names.sh output "${ids[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Show disk space (end)
+        if: always()
+        run: sudo df -h
 
       - name: cleanup build output
         if: always()

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "docs/installing.md graphical Wi-Fi instructions",
+  "correction": "Distinguish a picker missing from Welcome from a picker missing from the installer: Firn 0.15.0 offers the graphical keyboard picker on Region. Put map-load recovery in the firn-wifi instructions, not in the nmtui fallback.",
+  "evidence": "Blocking review of be936ea3; Firn v0.15.0 site/content/guides/graphical-installer.md lists the picker on Region and describes its effect on Account and sign-in.",
+  "promoted_to": "docs/installing.md"
+}

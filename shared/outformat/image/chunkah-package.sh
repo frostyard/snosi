@@ -16,7 +16,9 @@ chunk_image() { # image-ref source-date-epoch [max-layers]
     }
 
     config=$(podman inspect "$image_ref")
-    if ! loaded=$(podman run --rm \
+    # The archive leaves the container on stdout. --log-driver=none keeps Podman
+    # from also writing all of it (6 GB for Snow) to the container log.
+    if ! loaded=$(podman run --rm --log-driver=none \
         --security-opt label=type:unconfined_t \
         --mount=type=image,src="$image_ref",dst=/chunkah \
         -e "CHUNKAH_CONFIG_STR=$config" \

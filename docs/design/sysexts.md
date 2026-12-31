@@ -33,6 +33,24 @@ and without Incus, and recheck other base consumers separately.
 
 Sysexts are overlay images that extend the immutable base OS by adding files under `/usr`. They are distributed as EROFS images and managed by systemd-sysext at runtime and systemd-sysupdate for downloads.
 
+## Feature apps in GNOME search
+
+Snow and Snowfield publish same-ID symlinks for new desktop entries in the
+live `/usr` merge. GLib watches `/usr/share/applications` by inode, so an
+extension mount can replace that directory without invalidating GNOME's
+index. The aliases live in `/run/snow-feature-launchers/applications`,
+created by tmpfiles before login and appended to the session's XDG data
+search path after the existing paths. Base desktop IDs are recorded at image
+build time and aren't aliased.
+
+`snow-feature-launchers.service` scans at startup and waits for mount-change
+notifications from `/proc/self/mountinfo`. CLI and service activations that
+reach the host `/usr` mount wake the same watcher. An enable or disable
+preference alone changes nothing. The watcher removes only symlinks whose
+inodes match its private records, and never replaces an existing entry.
+`/run` starts clean even when rolling back to an image without the watcher.
+A watcher failure is logged and retried independently of boot and activation.
+
 ## Constraints
 
 1. **Only `/usr`** — Sysexts can only provide files under `/usr`. They cannot directly modify `/etc` or `/var`.
@@ -529,38 +547,78 @@ tracks frostyard/pilothouse. The images already published under
 A host that has the feature enabled keeps it until an administrator removes
 it. Once the host boots a base image without the pilothouse transfer, updex no
 longer knows the feature: `updex-update.timer` does not update it, and
-`updex features disable pilothouse` fails with
-`feature 'pilothouse' not found`. The link
-`/var/lib/extensions/pilothouse.raw` and the staged image in
-`/var/lib/extensions.d/` stay, so systemd-sysext merges the last image at
-every trixie boot, and its `Upholds=` keeps `pilothoused.service` and
-`pilothouse.service` running. After a suite switch to forky, systemd-sysext
-refuses that trixie image, and updex cannot relink it.
+updex cannot disable it by name. The link `/var/lib/extensions/pilothouse.raw`
+and the staged images in `/var/lib/extensions.d/` stay, so systemd-sysext
+merges the last image at every trixie boot, and its `Upholds=` keeps
+`pilothoused.service` and `pilothouse.service` running. After a suite switch
+to forky, systemd-sysext refuses that trixie image, and updex cannot relink it.
 
-To remove it:
+Removing the extension removes its link and staged images, not application
+state. The published v0.10.2 units declare `/var/lib/pilothouse` for the
+[broker](https://github.com/frostyard/pilothouse/blob/v0.10.2/packaging/deb/pilothoused.service)
+and `/var/lib/pilothouse/web` for the
+[web service](https://github.com/frostyard/pilothouse/blob/v0.10.2/packaging/pilothouse.service).
+Keep `/var/lib/pilothouse` and everything under it unless you choose to
+purge that data separately. Deleting it cannot be undone; back it up first
+if you might need it again.
 
-- Before the update, while base still ships the transfer:
-  `sudo updex features disable pilothouse --now --force`, then reboot. The
-  unmerge reloads PID 1 but stops no running unit, so also run
-  `sudo systemctl stop pilothouse.service pilothoused.service` before the
-  reboot when the same boot must not keep them.
-- After the update: `sudo rm -f /var/lib/extensions/pilothouse.raw
-  /var/lib/extensions.d/pilothouse.raw /var/lib/extensions.d/pilothouse_*`,
-  then reboot.
+This procedure removes the sysext, not a separately installed package.
 
-Neither path deletes the `pilothouse` system user/group that the deb's
-sysusers fragment created, the copied PAM service file
+1. **Stop the services before removing the extension.** If the extension is
+   still merged or either unit is running, temporarily mask both units so
+   `Upholds=` cannot start them again. Stop the web service first, then
+   stop the broker. Do not proceed if any command fails or either service
+   is still running.
+
+   Not tried in a VM:
+
+   ```sh
+   sudo systemctl mask --runtime pilothouse.service pilothoused.service &&
+     sudo systemctl stop pilothouse.service &&
+     sudo systemctl stop pilothoused.service
+   ```
+
+2. **Remove only the extension.** If the running base still defines the
+   feature, run `sudo updex features disable pilothouse --now --force`
+   (not tried in a VM), then reboot. The unmerge on its own does not stop
+   running services.
+
+   If [updex refuses the live refresh](https://github.com/frostyard/updex/blob/v2.4.1/updex/features.go#L626-L646)
+   because another staged extension needs a newer base, the refusal makes
+   no changes. Run `sudo updex features disable pilothouse` without `--now`
+   (not tried in a VM), then reboot into a base new enough for that staged
+   extension before retrying live removal. Plain disable leaves the link and
+   images in place, and the runtime masks expire on reboot. Repeat the stop
+   step if Pilothouse is merged again. If the new base no longer defines it,
+   use the manual path below instead.
+
+   **If the running base no longer defines the feature**, use the discovery
+   command below to identify the link, staged images, and any
+   `/var/lib/extensions.d/pilothouse.raw` alias. Move only those entries
+   out of the two extension directories to a backup location (keep the two
+   directories' entries separate), then reboot to drop the live merge.
+
+Neither path deletes the `pilothouse` system user/group, the copied PAM file
 `/etc/pam.d/pilothouse`, or the updex drop-in
-`/etc/sysupdate.pilothouse.d/pilothouse.feature.d/00-updex.conf`. All three
-are inert once no unit of the sysext is merged: the drop-in names no feature
-that exists, and nothing else authenticates through the `pilothouse` PAM
-service.
+`/etc/sysupdate.pilothouse.d/pilothouse.feature.d/00-updex.conf`.
 
-To verify on a host: `updex features list` no longer names pilothouse,
-`systemd-sysext status` lists no pilothouse extension,
-`ls /var/lib/extensions* | grep pilothouse` is empty after the removal, and
-`systemctl status pilothouse.service pilothoused.service` reports no such unit
-after the reboot.
+**Check for leftover extension files** before manual removal and again after
+removal. Run discovery with administrator rights so a restricted directory
+isn't mistaken for an empty one. Not tried in a VM:
+
+```sh
+sudo find /var/lib/extensions /var/lib/extensions.d -maxdepth 1 \
+  \( -name 'pilothouse.raw' -o -name 'pilothouse_*.raw' \
+     -o -name 'pilothouse_*.raw.zst' -o -name 'pilothouse_*.raw.xz' \
+     -o -name 'pilothouse_*.raw.gz' \) -print
+```
+
+After removal there should be no matches; check any errors rather than
+assuming empty output means success. After reboot, `systemd-sysext status`
+(not tried in a VM) should not list Pilothouse, and
+`systemctl status pilothouse.service pilothoused.service` (not tried in a VM)
+should report that the units aren't found. `updex features list` (not tried in
+a VM) should show the feature as disabled if still defined, or omit it if not.
 
 ### readd (retired)
 The readd sysext (frostyard-readd, the frostread feed reader daemon and its
@@ -658,11 +716,16 @@ Target, so a host selects only the files of its own suite.
   skipped. This includes a run where only the final himmelblau check failed
   after the trixie publish. The forky sysexts then publish with the next main
   run that passes.
-- **Pull requests:** `build-forky` also runs on a pull request, after the
-  trixie build. It builds, collects and checks the names, so these exact
-  steps are tested before the first publish from main. Only its 2 upload
-  steps skip pull requests. `forky-mechanics.yml` also builds the forky
-  sysexts on a pull request; that duplicate cost is accepted.
+- **Pull requests:** `build-forky` does not run. `test-forky` builds, collects
+  and checks the names with the same steps, beside the trixie `build` job, so
+  a pull request tests what main publishes with
+  ([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)).
+  `forky-mechanics.yml` builds the forky sysexts only nightly and on dispatch.
+- **Triggers:** a push or a pull request starts `build.yml` only when it
+  changes a file that a sysext build reads. `test/sysext-build-inputs-test.py`
+  follows every path named by the root configuration and by the jobs, and
+  fails when the `paths` list misses one. A daily run at 03:15 UTC picks up
+  new upstream packages.
 - **Name check:** before any upload, `shared/suite/forky/check-sysext-names.sh`
   requires exactly 1 versioned `_14_` file in `output/sysexts` for each
   `Format=sysext` image of `mkosi --release forky --json summary`, and no
@@ -687,7 +750,7 @@ Target, so a host selects only the files of its own suite.
 ### Compressed output: every sysext publishes as `.raw.zst`
 
 Every tracked sysext `mkosi.conf` sets `CompressOutput=zstd` and
-`CompressLevel=19` in `[Output]`, so mkosi writes `<name>.raw.zst` instead of
+`CompressLevel=3` in `[Output]`, so mkosi writes `<name>.raw.zst` instead of
 a bare erofs `.raw`, and the versioned object that reaches R2 is
 `<name>_<version>_<os>_<arch>.raw.zst`. Electron-sized payloads shrink to
 roughly a third; the object store bill tracks cumulative never-pruned bytes,
@@ -705,9 +768,19 @@ Facts that shape the wiring, each pinned by
   sysext too and never in the root config: the root value would also change
   the gzip level of every bootc OCI layer, whose digests the secure-build
   contracts pin.
-- **Level 19** is zstd's highest non-`--ultra` level, the same choice Fedora
-  RPM makes for publish-once/download-many artifacts. It costs CI minutes on
-  the 4-vCPU `ubuntu-latest` runner (mkosi passes `-T0`), nothing at runtime.
+- **Level 19 only for what is new** ([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)).
+  Published sysexts have level 19, zstd's highest non-`--ultra` level, the same
+  choice Fedora RPM makes for publish-once/download-many artifacts. At that
+  level compression was 66 to 81 percent of a build, for files that repogen
+  then skipped. So mkosi uses level 3, and directly before the publish step
+  `scripts/recompress-new-sysexts.sh` recompresses each file whose identity is
+  not in the public `ext/<name>/SHA256SUMS`, with the flags that mkosi uses,
+  tests the new archive and compares the content. It reads that list without its
+  signature, which is safe because repogen makes the publish decision from the
+  signed one: a wrong answer costs only size or time. All lookups share a limit
+  of 2 minutes; after it, the remaining sysexts count as new
+  (`test/recompress-new-sysexts-test.sh`). A sysext from `just sysexts` stays at
+  level 3.
 - **Nothing downstream needed a change.** `sysext-postoutput.sh` already
   iterated `raw raw.gz raw.xz raw.zst ...` and keeps the suffix
   (`test/sysext-postoutput-test.sh` "discovers a compressed raw.zst output");

@@ -55,6 +55,43 @@ compatible with the installed Updex. Shape changes need coordinated tests
 and releases. A future schema-owning update/sysext API is discussed in the
 [daemon design](plans/2026-07-20-update-api-daemon-design.md).
 
+## Installed bootc deployment snapshot
+
+`/run/snosi/deployments` is a root-written, world-readable (0644) snapshot,
+atomically published. `snosi-deployments.service` fills it in at boot unless
+the stager has already done so. The stager replaces it after each successful
+`bootc status --format json` read under its update lock, without querying
+bootc again. The service is wanted, not required at boot, and the boot
+target does not wait for the read or write to finish. Publishing is best
+effort and does not determine an update's outcome.
+
+Read it as UTF-8 `key=value` lines; split at the first `=`, take keys by
+name, and ignore unrecognized keys. Do not source the file as shell code.
+Each of these keys appears once in a complete snapshot:
+
+| Key | Value |
+| --- | --- |
+| `read_at` | Time of the observation, ISO 8601 with UTC offset. |
+| `booted_version`, `booted_digest` | The running deployment's image version and manifest digest. |
+| `previous` | `present` for a rollback deployment, `none` when there is no rollback deployment. |
+| `previous_version`, `previous_digest` | The rollback deployment's image version and manifest digest. |
+| `staged` | `present` for a staged deployment, `none` when there is no staged deployment. |
+| `staged_version`, `staged_digest` | The staged deployment's image version and manifest digest. |
+| `staged_locked` | `true` for a download-only stage, otherwise `false`. |
+| `rollback_queued` | `true` when bootc has queued a rollback, otherwise `false`. |
+
+Version and digest fields come from bootc's `image.version` and
+`image.imageDigest`. They are empty for an absent deployment or unavailable
+metadata. Versions containing control characters are omitted; digests must
+be `sha256:` followed by 64 lowercase hex digits. A `present` deployment
+with no version is not the same as `none`.
+
+The record is cleared by reboot. A missing or invalid record means
+unknown, not `previous=none`. Ignore it if `booted_version` is missing or
+not equal to `IMAGE_VERSION` in `/usr/lib/os-release`. An unobserved change
+(e.g. a manual `bootc rollback`) or a failed refresh can leave the last
+snapshot stale. It is not live state and adds no update or rollback action.
+
 ## Bootc status and update state
 
 `bootc status --format json` is consumed by
@@ -71,7 +108,7 @@ command exit is not a stage proof. The stager's strict update policy in `/usr`
 repositories, then allows already-verified local `containers-storage:` for
 bootc consumption.
 
-The sole shipped stager writes two key/value files under `/run/snosi/`:
+The sole shipped stager writes key/value files under `/run/snosi/`:
 
 ```text
 update-check: outcome=current|staged|held-rollback|rollback-queued|failed

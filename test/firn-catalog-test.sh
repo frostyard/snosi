@@ -10,8 +10,8 @@
 #  - every entry declares default_groups (frostyard/snosi#789), a nonempty
 #    string array starting with sudo -- firn preselects these in the user
 #    wizard (join-where-exists at install time)
-#  - desktop entries carry the device/admin set, server entries the
-#    minimal set (keep in sync with firn's builtinCatalog defaults)
+#  - desktop entries carry the device/admin set, with kvm preselected
+#    only on Snow and Snowfield; server entries get the minimal set
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -44,17 +44,21 @@ jq -e 'all(.[]; (.default_groups | type == "array" and length > 0 and .[0] == "s
     fail "every entry declares default_groups, sudo first"
 
 desktop='["sudo","adm","video","input","render","plugdev","netdev","lpadmin","scanner"]'
+snow=$(jq -c '. + ["kvm"]' <<<"$desktop")
 server='["sudo","adm","netdev"]'
-jq -e --argjson d "$desktop" --argjson s "$server" '
-    all(.[]; if (.name | test("^floe")) then .default_groups == $s else .default_groups == $d end)' "$catalog" >/dev/null &&
-    ok "desktop entries carry the device/admin set, floe entries the server set" ||
-    fail "desktop entries carry the device/admin set, floe entries the server set"
+jq -e --argjson desktop "$desktop" --argjson snow "$snow" --argjson server "$server" '
+    all(.[]; .default_groups == (if .name == "floe" then $server
+        elif .name == "snow" or .name == "snowfield" then $snow else $desktop end))' "$catalog" >/dev/null &&
+    ok "group defaults include kvm on Snow and Snowfield only" ||
+    fail "unexpected group defaults (kvm should be preselected on Snow and Snowfield only)"
 
 # Every preselected group must exist in the images (join-where-exists would
 # silently drop it): pinned against base's group sources plus the shared
 # graphical set's packages. Static approximation: require each group to be a
 # well-known Debian static group or one that base/greeter packages create.
-known="sudo adm video input render plugdev netdev lpadmin scanner"
+# Debian udev declares kvm in /usr/lib/sysusers.d/debian-udev.conf and
+# materializes it in the image's /etc/group at build time.
+known="sudo adm video input render plugdev netdev lpadmin scanner kvm"
 missing=$(jq -r '[.[].default_groups[]] | unique | .[]' "$catalog" | grep -vxF -f <(tr ' ' '\n' <<<"$known") || true)
 if [[ -z "$missing" ]]; then
     ok "all preselected groups are in the vetted known-good set"

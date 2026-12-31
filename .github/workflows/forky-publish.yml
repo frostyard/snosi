@@ -248,10 +248,29 @@ jobs:
         include: ${{ fromJSON(needs.select.outputs.matrix) }}
 
     steps:
+      - name: Read the head of main before the build
+        # Only 2 products build at a time, so the last ones start long after the
+        # select job read the head. When main has moved on, nothing below runs
+        # and the next run gets the runner (ADR-0066). The job itself ends
+        # normally: a cancel would stop the other products too.
+        id: before_build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
+          current=false
+          [[ $head != "$GITHUB_SHA" ]] || current=true
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Show disk space (before)
+        if: steps.before_build.outputs.current == 'true'
         run: sudo df -h
 
       - name: Free Disk Space (Ubuntu)
+        if: steps.before_build.outputs.current == 'true'
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
           # We don't use the runner's preinstalled language toolchains; reclaim
@@ -259,11 +278,13 @@ jobs:
           tool-cache: true
 
       - name: Mount BTRFS for podman storage
+        if: steps.before_build.outputs.current == 'true'
         uses: ublue-os/container-storage-action@dc1f4c8f17b672069e921f001132f7cf98a423a6 # main 2026-02-11
         with:
           target-dir: /var/lib/containers
 
       - name: Configure Podman OCI runtime
+        if: steps.before_build.outputs.current == 'true'
         # GitHub runner 20260726 upgraded Podman 4.9.3 -> 5.8.4; its default
         # crun path rejects the generated OCI version. The matched bundled
         # runc works for direct and script-nested podman invocations.
@@ -278,6 +299,7 @@ jobs:
           }
 
       - name: Redirect temp to /mnt
+        if: steps.before_build.outputs.current == 'true'
         # / (/dev/root) has ~45G free after cleanup; /mnt has ~70G free. mkosi's
         # build workspace and podman/buildah tar staging default to TMPDIR
         # (/var/tmp on /), which overflows / on the larger variants and
@@ -289,16 +311,18 @@ jobs:
           echo "TMPDIR=/mnt/tmp" >> "$GITHUB_ENV"
 
       - name: Show disk space (after)
+        if: steps.before_build.outputs.current == 'true'
         run: sudo df -h
 
       - name: Checkout repository
+        if: steps.before_build.outputs.current == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - name: Set up Node for Snow notes
-        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
+        if: steps.before_build.outputs.current == 'true' && (matrix.profile == 'snow' || matrix.profile == 'snowfield')
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install: true
@@ -306,13 +330,16 @@ jobs:
           cache: true
 
       - name: Check mkosi package duplicates
+        if: steps.before_build.outputs.current == 'true'
         run: ./check-duplicate-packages.sh
 
       - name: Generate build date
+        if: steps.before_build.outputs.current == 'true'
         id: date
         run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Generate version tag
+        if: steps.before_build.outputs.current == 'true'
         # IMAGE_VERSION stays 14 digits, as on trixie; the suite is in the tag
         # (forky-<version>) and in os-release VERSION_ID="14" (ADR-0038).
         id: version
@@ -322,9 +349,11 @@ jobs:
           echo "tag=forky-$version" >> "$GITHUB_OUTPUT"
 
       - name: setup-mkosi
+        if: steps.before_build.outputs.current == 'true'
         uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
 
       - name: Build Image
+        if: steps.before_build.outputs.current == 'true'
         timeout-minutes: 45
         run: |
           sudo TMPDIR="$TMPDIR" mkosi --release forky --profile ${{ matrix.profile }} \
@@ -334,17 +363,35 @@ jobs:
             build
 
       - name: Install Snow notes
-        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
+        if: steps.before_build.outputs.current == 'true' && (matrix.profile == 'snow' || matrix.profile == 'snowfield')
         env:
           PROFILE: ${{ matrix.profile }}
         run: scripts/install-whats-new.sh "$PROFILE" "output/$PROFILE"
 
       - name: Check sysupdate vendor keyring
+        if: steps.before_build.outputs.current == 'true'
         # systemd-container/forky overwrites the base keyring; the built tree
         # must still trust the repository signer for sysext transfers.
         run: sudo ./test/sysext-signature-verification-test.sh --rootfs "output/${{ matrix.profile }}"
 
+      - name: Read the head of main before the packaging
+        # The build took a while. When main has moved on, stop here, before the
+        # signing keys are written and the image is packaged (ADR-0066).
+        id: before_package
+        if: steps.before_build.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
+          current=false
+          [[ $head != "$GITHUB_SHA" ]] || current=true
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Materialize protected bootc signing credentials
+        if: steps.before_package.outputs.current == 'true'
         env:
           NATIVE_SECURE_BOOT_KEY: ${{ secrets.NATIVE_SECURE_BOOT_KEY }}
           NATIVE_SECURE_BOOT_CERTIFICATE: ${{ secrets.NATIVE_SECURE_BOOT_CERTIFICATE }}
@@ -375,6 +422,7 @@ jobs:
           }
 
       - name: Package image
+        if: steps.before_package.outputs.current == 'true'
         timeout-minutes: 45
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
@@ -413,6 +461,7 @@ jobs:
             "${core_flatpaks_label[@]}"
 
       - name: Check core Flatpak label
+        if: steps.before_package.outputs.current == 'true'
         # The packaged image is the one pushed: confirm its label matches the
         # product's flatpaks/ file, or is absent for products without one.
         env:
@@ -423,6 +472,7 @@ jobs:
             python3 ./flatpaks/core-flatpaks.py check-image "${{ matrix.profile }}"
 
       - name: Check image version annotation
+        if: steps.before_package.outputs.current == 'true'
         # bootc reads the image version from the OCI manifest annotation, not
         # from the config label (frostyard/snosi#1125).
         env:
@@ -433,11 +483,13 @@ jobs:
             "${{ steps.version.outputs.version }}"
 
       - name: Install secure artifact validation dependencies
+        if: steps.before_package.outputs.current == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends dracut-core zstd
 
       - name: Validate locally assembled secure artifact
+        if: steps.before_package.outputs.current == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
         run: |
@@ -456,6 +508,7 @@ jobs:
         run: sudo rm -rf /var/tmp/bootc-secure-credentials
 
       - name: Smoke test - verify SUID bit and bcvk requirements
+        if: steps.before_package.outputs.current == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
         run: |
@@ -476,6 +529,7 @@ jobs:
           '
 
       - name: Refuse images containing frostyard-nbc
+        if: steps.before_package.outputs.current == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
         run: |
@@ -486,12 +540,14 @@ jobs:
           echo '- Package inventory: frostyard-nbc not installed.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Setup Syft
+        if: steps.before_package.outputs.current == 'true'
         id: setup-syft
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           syft-version: v1.58.0
 
       - name: Generate SBOM
+        if: steps.before_package.outputs.current == 'true'
         id: generate-sbom
         env:
           PROFILE: ${{ matrix.profile }}
@@ -508,6 +564,7 @@ jobs:
         # commit here. Then every step up to the cleanup is skipped and nothing
         # is published (ADR-0050). An unreadable head fails the job.
         id: head
+        if: steps.before_package.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -737,7 +794,14 @@ jobs:
         id: held
         run: echo "::notice::the forky tag did not move, held by FORKY_HOLD"
 
+      - name: Show disk space (end)
+        # Before the cleanup, with every image still in the storage: this shows
+        # whether this job needs the disk cleanup above (ADR-0066).
+        if: always()
+        run: sudo df -h
+
       - name: cleanup build output
+        if: steps.before_build.outputs.current == 'true'
         run: |
           sudo -E mkosi clean
 
@@ -754,7 +818,7 @@ jobs:
             echo '### Forky test image (test image, no support claim)'
             echo
             if [[ $CURRENT != true ]]; then
-              echo "- Not published: main moved on during the build of \`$IMAGE:$TAG\` (ADR-0050)"
+              echo "- Not published: main moved on before the push of \`$IMAGE${TAG:+:$TAG}\` (ADR-0050)"
               exit 0
             fi
             echo "- Tag: \`$IMAGE:$TAG\` (immutable; latest did not move)"

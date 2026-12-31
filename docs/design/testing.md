@@ -188,7 +188,7 @@ untested/waived status, historical status markers and the no-R2-deletion
 boundary; it never accesses R2. It runs in `make verify` as well as its
 existing `validate.yml` step.
 `test/firn-installer-iso-test.sh --static` checks Firn's Forky sandbox and the
-exact `Packages=frostyard-firn=0.15.1` and `Packages=frostyard-firn-gui=0.15.1`
+exact `Packages=frostyard-firn=0.15.2` and `Packages=frostyard-firn-gui=0.15.2`
 pins. It rejects competing selectors in the root `mkosi.conf`, the profile's
 `mkosi.conf`, and the shared installer fragment, and forbids installer-local
 `mkosi.conf.d` paths. It checks that the ISO runs `firn-gui --kiosk` under cage,
@@ -254,6 +254,10 @@ one, wins. To check Debian's actual startup layout, pass `--gdm-root` with
 an extracted `gdm3` package for each suite and run with `dconf-cli` available.
 This mode uses `dconf compile` against the package's keyfiles and locks,
 following the links and directory used by GDM's `generate-config` script.
+`test/snow-avatar-test.py` applies Snow's skeleton overlay, then uses Firn's
+first-boot tmpfiles rule to verify that a new home receives its own snowflake
+and that populated homes keep their avatar state. Pass `--desktop-base-deb`
+for each suite to use Debian's packaged skeleton instead of the fixture.
 `test/xfs-healer-preset-test.sh` keeps the root instance of forky's
 `xfs_healer@.service` disabled
 ([#1326](https://github.com/frostyard/snosi/issues/1326)): its
@@ -387,6 +391,19 @@ unversioned copy, the `<id>` symlink and the manifests are not checked), and a
 sysext the forky configuration does not build, 2 files for 1 sysext and a
 malformed name each fail.
 
+`test/sysext-build-inputs-test.py` holds the `paths` list of `build.yml` to the
+files that a sysext build reads
+([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)). It starts
+from the root `mkosi.*` files and the jobs of `build.yml` and follows every
+`shared/`, `scripts/` and `mkosi.images/` path that they name. It fails for a
+file that no entry matches, for an entry that no input needs, and when a file
+that only images read would start a build. It cannot see a path that a script
+puts together at run time. `test/recompress-new-sysexts-test.sh` runs
+`scripts/recompress-new-sysexts.sh` with the real curl and zstd against a
+`file://` repository. `test/build-workflow-permissions-test.py` holds
+`test-forky` to the steps of `build-forky` and the recompression to its place
+directly before the publish.
+
 `test/forky-publish-workflow-test.py` holds `forky-publish.yml` to
 [ADR-0038](../adr/0038-publish-signed-forky-test-images.md) and
 [ADR-0039](../adr/0039-publish-forky-test-images-of-every-product.md): the
@@ -423,10 +440,12 @@ product, the same for publish and promote, with `cancel-in-progress: false`
 ADR-0051),
 the groups in which automatic runs, and promotions of 1 product, take turns,
 `queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
-limits of the build. The 2 steps that read the head of main must come directly
-before the push and before the move with their exact text, and every step from
-the push to the last signature check must have the condition that the commit is
-the head; the self-test runs that script. It holds the
+limits of the build. The 4 steps that read the head of main must come first in the
+job, directly before the signing keys are written, before the push and before
+the move, with their exact text, and every step after one of them up to the last
+signature check must have the condition that the commit is the head
+([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)); only the
+removal of the signing keys always runs. The self-test runs that script. It holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
 second page of runs, a run that failed for 1 product, runs in which main moved

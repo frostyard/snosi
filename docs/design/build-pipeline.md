@@ -233,7 +233,7 @@ when the forky fragments are cut out. The suite-specific content today:
 | Snow and Snowfield packages | `shared/packages/snow/trixie.conf`: `ptyxis`, `libpeas-1.0-0`, `libraw23t64`, and 6 packages that forky does not ship (`libvdpau-va-gl1`, `libxatracker2`, `packagekit-tools`, `vdpau-driver-all`, `xserver-xorg-video-qxl`, `xserver-xorg-video-vmware`) | `shared/packages/snow/forky.conf`: `frostyard-igloo-terminal`, `python3-nautilus`, `libpeas-1.0-1`, `libraw25`; forky's `packagekit` ships `pkgcli` in place of `pkcon`, and no image calls `pkcon` |
 | Polkit authentication helper | Polkit 126 has no helper socket unit | Polkit 128's `polkit-agent-helper.socket` is pulled in by a vendor link in `shared/suite/forky/base-tree/usr/lib/systemd/system/sockets.target.wants/` |
 | Sysext set | `mkosi.conf.d/trixie.conf` adds `sunshine` to the root `Dependencies=` | no `sunshine`: upstream publishes no forky deb, and the pinned `debiantrixie` deb depends on `libminiupnpc18`, which forky does not ship |
-| Sysext publication (`build.yml`) | the `build` job: `_13_` files, `himmelblau` from its scoped invocation (ADR-0020), manifests to `manifests/` | the `build-forky` job (`needs: build`; on a pull request it builds and checks but uploads nothing): `_14_` files after the name check, no `himmelblau` yet (a known gap), manifests to `manifests/forky/` |
+| Sysext publication (`build.yml`) | the `build` job: `_13_` files, `himmelblau` from its scoped invocation (ADR-0020), manifests to `manifests/` | the `build-forky` job (`needs: build`; on a pull request `test-forky` builds and checks the same and uploads nothing): `_14_` files after the name check, no `himmelblau` yet (a known gap), manifests to `manifests/forky/` |
 | Host-side contract and tag form (`SNOSI_BOOTC_SECURE_SUITE`, ADR-0038) | unset, empty or `trixie`: the `shared/bootc-secure/tree` contract and `^[0-9]{14}$` tags | `forky`: the forky contract copy and `^forky-[0-9]{14}$` tags; the packager requires rootfs `VERSION_CODENAME=forky`; promotion to `latest` refuses |
 
 `shared/bootc-secure/tree` ships
@@ -298,7 +298,10 @@ remain caller-owned. `build-images.yml` checks supplied credentials against
 also depend on that path.
 
 Protected `shared/outformat/image/buildah-package.sh` packaging first chunks
-the pristine OCI candidate with `chunkah-package.sh`. Candidate-image bootc
+the pristine OCI candidate with `chunkah-package.sh`. The archive of several
+GB goes from the stdout of the container to `podman load`, and `podman run` sets
+`--log-driver=none`: a log driver would write all of it to a log too.
+Candidate-image bootc
 computes the storage composefs digest; `shared/bootc-secure/assemble-uki.sh`
 uses that digest to build a MOK-signed UKI and signed bootloader stage. The
 final image inherits the chunked layers with only `/boot` overlaid, and a

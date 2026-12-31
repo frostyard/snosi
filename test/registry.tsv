@@ -73,6 +73,8 @@ forky-sysext-names-test.sh	ci	validate.yml
 forky-publish-workflow-test.py	ci	validate.yml
 mkosi-build-retry-test.sh	ci	validate.yml
 mkosi-build-retry-wiring-test.py	ci	validate.yml
+recompress-new-sysexts-test.sh	ci	validate.yml
+sysext-build-inputs-test.py	ci	validate.yml
 system-image-socket-test.sh	ci	validate.yml
 var-audit-suite-map-test.sh	ci	validate.yml
 frostyard-apt-image-component-test.sh	ci	build-images.yml,validate.yml
@@ -118,7 +120,9 @@ snosi-health-report-test.sh	ci	validate.yml
 snosi-health-test.sh	ci	validate.yml
 snosi-health-timer-guard-test.sh	ci	validate.yml
 snosi-kargs-test.sh	ci	validate.yml
+snosi-deployments-test.sh	nested	bootc-container-policy-test.sh
 snosi-stream-test.sh	ci	validate.yml
+snow-avatar-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
 snow-gtk-theme-test.py	ci	validate.yml
 snow-keyring-mask-test.py	ci	validate.yml

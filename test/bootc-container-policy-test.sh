@@ -706,6 +706,55 @@ run_updater_digest_fixture "updater recognizes the pulled manifest as already st
 run_updater_digest_fixture "updater reports having downloaded and unlocked a new deployment separately" \
     "$old" '' "$manifest" staged upgrade new unlocked
 
+"$PROJECT_ROOT/test/snosi-deployments-test.sh" || fail "deployment record contract"
+
+run_deployments_fixture() { # record|fail
+    local mode=$1 work before locked unlocked
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" '' containers-storage false)
+    locked=$(staged_status "$old" "$manifest" containers-storage true)
+    unlocked=$(staged_status "$old" "$manifest" containers-storage false)
+    if [[ $mode == fail ]]; then
+        # Even root cannot replace a directory with mv -T of a regular file.
+        mkdir "$work/run/deployments"
+    else
+        # Observe each replacement and prove the caller is holding the lock.
+        cat >"$work/bin/mv" <<'EOF'
+#!/bin/bash
+if [[ ${*: -1} == "$SNOSI_RUN_DIR/deployments" ]]; then
+    if flock -n "$SNOSI_RUN_DIR/update-stage.lock" true; then
+        touch "$FIXTURE_STATE/published-without-lock"
+    fi
+    grep '^staged_locked=' "${*: -2:1}" >>"$FIXTURE_STATE/published"
+fi
+exec /usr/bin/mv "$@"
+EOF
+        chmod +x "$work/bin/mv"
+    fi
+    run_stager "$work" "$before" "$locked" "$unlocked"
+    if [[ $CASE_RC != 0 ]] || ! has_result "$work/output" new unlocked ||
+            ! grep -Fxq 'outcome=staged' "$work/run/update-check"; then
+        fail "deployment record: $mode did not preserve staging and unlock ($(cat "$work/output"))"
+    elif [[ $mode == fail ]]; then
+        if [[ -d $work/run/deployments ]] && grep -Fq 'could not publish' "$work/output"; then
+            pass "a failing deployment writer does not stop staging or unlock"
+        else
+            fail "forced deployment writer failure was not exercised"
+        fi
+    elif [[ ! -e $work/state/published-without-lock ]] &&
+            [[ $(grep -c '^status ' "$work/state/bootc-calls") == $(wc -l <"$work/state/published") ]] &&
+            [[ $(tail -n2 "$work/state/published") == $'staged_locked=true\nstaged_locked=false' ]] &&
+            grep -Fxq "staged_digest=$manifest" "$work/run/deployments"; then
+        pass "every successful stager status read publishes under the lock, including stage and unlock"
+    else
+        fail "deployment record did not follow all status reads under the stager lock"
+    fi
+}
+run_deployments_fixture record
+run_deployments_fixture fail
+
 run_stager_notes_fixture() { # notes|capture-fails|publish-fails|absent|already-staged|foreign-file|foreign-dir
     local mode=$1 work before locked unlocked saved_umask sidecar foreign="" expected_results=(new unlocked)
     work=$(mktemp -d)
@@ -1200,7 +1249,7 @@ run_stager_term_fixture unlock ''
 run_stager_term_fixture unlock "$manifest"
 
 run_stager_failed_unlock_fixture() { # failure (command or status)
-    local failure=$1 work before locked check flag=true version=20260814141626 rollback_version=20260812120000
+    local failure=$1 work before locked recovery check flag=true version=20260814141626 rollback_version=20260812120000
     local -a env=(BOOTC_UNLOCK_RC=1)
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
@@ -1212,7 +1261,8 @@ run_stager_failed_unlock_fixture() { # failure (command or status)
         env=(FAIL_STATUS_AFTER_UNLOCK=yes)
         flag='' version='' rollback_version=''
     fi
-    run_stager "$work" "$before" "$locked" "$locked" "${env[@]}"
+    recovery=$(jq --arg digest "$replacement" '.status.rollback.image.imageDigest = $digest' <<<"$locked")
+    run_stager "$work" "$before" "$locked" "$recovery" "${env[@]}"
     check="$work/run/update-check"
     if [[ $CASE_RC -ne 0 && ! -e $work/run/update-staged ]] &&
             grep -Fqx 'upgrade --quiet --from-downloaded' "$work/state/bootc-calls" &&
@@ -1225,6 +1275,11 @@ run_stager_failed_unlock_fixture() { # failure (command or status)
         pass "failed unlock ($failure) records no success tags or stale observations"
     else
         fail "failed unlock ($failure) records no success tags or stale observations (rc=$CASE_RC; check: $(tr '\n' '|' <"$check"); output: $(<"$work/output"))"
+    fi
+    if grep -Fxq "previous_digest=${flag:+$replacement}" "$work/run/deployments"; then
+        pass "failed unlock ($failure) publishes the recovery read only if it succeeded"
+    else
+        fail "failed unlock ($failure) did not preserve the last successful deployment observation"
     fi
 }
 run_stager_failed_unlock_fixture command
