@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+# The preceding finalize script recorded what mkosi's system preset pass
+# enabled and then stripped /etc links. Check both the manifest and the
+# remaining vendor enablement; neither SSH entry point should be enabled.
+manifest="$BUILDROOT/usr/share/snosi/enablement-manifest.txt"
+test -f "$manifest"
+if grep -E '^system (sshd\.service|[^ ]+/(ssh\.service|ssh\.socket))$' "$manifest"; then
+    echo 'Snow: mkosi enabled SSH before stripping enablement links' >&2
+    exit 1
+fi
+# A vendor target dependency need not appear as "enabled" in is-enabled.
+for dir in "$BUILDROOT"/{etc,usr/lib,usr/local/lib}/systemd/system; do
+    for link in "$dir"/*.{wants,requires}/{ssh.service,sshd.service,ssh.socket}; do
+        [[ -L "$link" ]] || continue
+        echo "Snow: shipped an SSH dependency link: ${link#"$BUILDROOT"}" >&2
+        exit 1
+    done
+done
+for unit in ssh.service ssh.socket; do
+    state=$(systemctl --root="$BUILDROOT" is-enabled "$unit" || true)
+    if [[ "$state" != disabled ]]; then
+        echo "Snow: expected $unit disabled, found ${state:-unknown}" >&2
+        exit 1
+    fi
+done

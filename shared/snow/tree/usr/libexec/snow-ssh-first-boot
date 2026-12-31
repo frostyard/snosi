@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+has_key() {
+    [[ -f "$1" && -s "$1" ]]
+}
+
+has_install_key() {
+    # Firn (and the image boot tests) provision root in the stateroot /var.
+    has_key /var/roothome/.ssh/authorized_keys && return 0
+
+    # Firn writes a root-owned tmpfiles rule when it creates a local user.
+    # Don't search other homes or read any key data.
+    local rule name
+    for rule in /etc/tmpfiles.d/firn-home-*.conf; do
+        [[ -f "$rule" ]] || continue
+        name=${rule##*/firn-home-}
+        name=${name%.conf}
+        has_key "/var/home/$name/.ssh/authorized_keys" && return 0
+    done
+    return 1
+}
+
+if has_install_key; then
+    # etc-guard-allow: first boot only, create local enablement for an installer key; never disable a unit
+    systemctl --no-block enable --now ssh.service
+fi
