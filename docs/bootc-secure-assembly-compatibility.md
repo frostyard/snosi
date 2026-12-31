@@ -12,7 +12,8 @@ The chunk-before-seal ordering this contract pins is decided in
 
 ## Pinned behavior
 
-The adapter relies on all of the following observed behavior:
+The adapter requires the behavior below. The dated evidence applies only
+to the versions and roots tested.
 
 1. A pristine OCI image can be chunked with the pinned chunkah operation before
    it runs the hidden command
@@ -109,23 +110,22 @@ profile. `shared/packages/bootc/mkosi.conf` includes the two suite fragments,
 and the fragment of the build's suite applies (ADR-0037). The shared fragment
 holds no bootc, libostree-1-1 or libgpgme entry.
 
-Both suites pin bootc 1.17.5 / libostree 2026.7 from the
-[frostyard/bootc-debian release `bootc-1.17.5-ostree-2026.7-202611241429`](https://github.com/frostyard/bootc-debian/releases/tag/bootc-1.17.5-ostree-2026.7-202611241429)
-(source `7592fab7e6d0fdd1e54f8d3160e46531dd44a622`), each its own
-`~deb13`/`~deb14` build, read from the `image` component of each suite's
-index at repository.frostyard.org on 2026-12-13.
+Both suites select bootc 1.17.7 / libostree 2026.8 from the
+[frostyard/bootc-debian release `bootc-1.17.7-ostree-2026.8-202612311056`](https://github.com/frostyard/bootc-debian/releases/tag/bootc-1.17.7-ostree-2026.8-202612311056),
+published on 2026-12-31 from
+[`3339cccf`](https://github.com/frostyard/bootc-debian/commit/3339cccf85b3dd532093e23e807cf13c0e99cc6b).
 `shared/packages/bootc/trixie.conf` selects:
 
-- `bootc=1.17.5-frostyard202611241429~deb13`
-- `libostree-1-1=2026.7-frostyard202611241429~deb13`
+- `bootc=1.17.7-frostyard202612311056~deb13`
+- `libostree-1-1=2026.8-frostyard202612311056~deb13`
 - `libgpgme11t64`
 
 Its contract is `shared/bootc-secure/tree/usr/lib/snosi/bootc-secure.json`.
 
 Forky pins its own pair. `shared/packages/bootc/forky.conf` selects:
 
-- `bootc=1.17.5-frostyard202611241429~deb14`
-- `libostree-1-1=2026.7-frostyard202611241429~deb14`
+- `bootc=1.17.7-frostyard202612311056~deb14`
+- `libostree-1-1=2026.8-frostyard202612311056~deb14`
 - `libgpgme45` (the forky name of `libgpgme11t64`; the forky libostree
   depends on it)
 
@@ -135,9 +135,9 @@ Forky has its own contract copy,
 `shared/bootc-secure/tree`, so the forky file replaces the trixie file in a
 forky image. The copy now equals the trixie contract in all fields. The
 copy and its 3 movable fields stay so the suites can diverge again:
-`assembly.bootc_version` (`1.17.5`), `assembly.compatibility`
-(`bootc-1.17.5-storage-digest-v1`) and `installer.minimum_versions.bootc`
-(`1.17.5`). Host-side secure assembly reads the contract of the suite that
+`assembly.bootc_version` (`1.17.7`), `assembly.compatibility`
+(`bootc-1.17.7-storage-digest-v1`) and `installer.minimum_versions.bootc`
+(`1.17.7`). Host-side secure assembly reads the contract of the suite that
 `SNOSI_BOOTC_SECURE_SUITE` selects (unset is trixie;
 [ADR-0038](adr/0038-publish-signed-forky-test-images.md)):
 `assemble-uki.sh`, `buildah-package.sh` and `ci/verify-published-image.sh`
@@ -190,6 +190,21 @@ runs it against stubs, and rejects a pinned libostree below that floor. The
 guard shows that the fixed library is in the image. It does not run a
 static-delta Flatpak update; that needs a booted image and a remote that
 serves static deltas, which is lab work.
+
+### Candidate: 1.17.7 / 2026.8 (2026-12-31)
+
+Package availability was checked against the signed `InRelease` files at
+<https://repository.frostyard.org/debian/>: `gpgv` with the build sandbox's
+Frostyard key, SHA-256 verification of `image/binary-amd64/Packages.gz` for
+both suites, then SHA-256 and `dpkg-deb -f` checks on the four listed debs.
+This verifies the published package versions, not the assembled image.
+
+Mandatory revalidation is still pending for this pair on both suites. The
+1.17.5 evidence below does not qualify 1.17.7. Before merge, run the full
+rootfs and Task 5 artifact checks and prove live Firn fresh install, signed
+update, rollback and TPM unlock/recovery. Also test a real system Flatpak
+static-delta update on both suites. Keep the release-key artifact check
+before promotion separate from those checks.
 
 ### Pair evidence: 1.17.5 / 2026.7 (2026-12-14)
 

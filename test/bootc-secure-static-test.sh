@@ -385,11 +385,10 @@ grep -Fq 'snosi_esp_resolve "$RUN_DIR" root' "$reconciler"
 grep -Fq '/usr/lib/snosi/esp.sh' "$reconciler"
 
 # Secure assembly uses bootc's hidden storage-digest command, so each suite
-# keeps one validated Frostyard bootc/libostree package pair under its signed
+# keeps one exact Frostyard bootc/libostree package pair under its signed
 # contract: a floating entry lets an APT index advance change the package
 # without review. Each suite pins its pair in its own fragment (ADR-0037).
-# Both suites pin 1.17.5/2026.7 (build 202611241429). Trixie pins its pair
-# in shared/packages/bootc/trixie.conf, with the contract in
+# Trixie pins its pair in shared/packages/bootc/trixie.conf, with the contract in
 # shared/bootc-secure/tree. Forky pins its pair in
 # shared/packages/bootc/forky.conf, with its own contract copy in
 # shared/bootc-secure/suite/forky/tree. The evidence of each pair is in
@@ -412,10 +411,10 @@ bootc_packages="$root/shared/packages/bootc/mkosi.conf"
 bootc_trixie="$root/shared/packages/bootc/trixie.conf"
 bootc_forky="$root/shared/packages/bootc/forky.conf"
 forky_contract="$root/shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json"
-trixie_bootc_pin=1.17.5-frostyard202611241429~deb13
-trixie_libostree_pin=2026.7-frostyard202611241429~deb13
-forky_bootc_pin=1.17.5-frostyard202611241429~deb14
-forky_libostree_pin=2026.7-frostyard202611241429~deb14
+trixie_bootc_pin=1.17.7-frostyard202612311056~deb13
+trixie_libostree_pin=2026.8-frostyard202612311056~deb13
+forky_bootc_pin=1.17.7-frostyard202612311056~deb14
+forky_libostree_pin=2026.8-frostyard202612311056~deb14
 
 bootc_package_entries() { # mkosi-conf
     # Entries of the fragment's Packages= list, one per line. Indented comments
@@ -593,7 +592,7 @@ if check_shared_bootc_fragment "$pin_fixture" 2>/dev/null; then
     echo "a libgpgme entry in the shared bootc fragment was accepted" >&2
     exit 1
 fi
-sed 's/^Packages=bubblewrap$/Packages=bootc=1.17.5-frostyard202611241429~deb13\n          bubblewrap/' \
+sed "s/^Packages=bubblewrap$/Packages=bootc=$trixie_bootc_pin\n          bubblewrap/" \
     "$bootc_packages" >"$pin_fixture"
 if check_shared_bootc_fragment "$pin_fixture" 2>/dev/null; then
     echo "a bootc pin in the shared bootc fragment was accepted" >&2
@@ -679,14 +678,14 @@ if run_pair_guard "$contract_bootc" 2026.5-frostyard202610252315~deb13 1 >/dev/n
     echo "bootc-pair accepted libostree 2026.5 (ostree#3681)" >&2
     exit 1
 fi
-# The forky image ships the forky contract: the forky bootc passes against it,
-# and the trixie bootc does not.
-run_pair_guard 1.17.5 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null || {
+# The forky image ships the forky contract: its pinned bootc passes against
+# it, and the previous bootc does not.
+run_pair_guard "${forky_bootc_pin%%-*}" "$forky_libostree_pin" 1 "$forky_contract" >/dev/null || {
     echo "bootc-pair rejected the pinned forky pair with the forky contract" >&2
     exit 1
 }
-if run_pair_guard 1.17.4 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null 2>&1; then
-    echo "bootc-pair accepted bootc 1.17.4 with the forky contract" >&2
+if run_pair_guard 1.17.5 "$forky_libostree_pin" 1 "$forky_contract" >/dev/null 2>&1; then
+    echo "bootc-pair accepted the previous bootc with the forky contract" >&2
     exit 1
 fi
 

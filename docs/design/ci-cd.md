@@ -102,9 +102,9 @@ artifact checks, SBOM upload and signing, build provenance attestation, and
 post-attestation key signature re-verification all succeed
 ([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)). Every published image carries
 `org.opencontainers.image.version` as both a config label and a manifest
-annotation, equal to os-release `IMAGE_VERSION`; bootc reads the annotation.
-`shared/outformat/image/check-image-version.sh` checks the local image and
-the pushed digest before promotion. Syft SBOMs attach via ORAS. Snow release
+annotation, equal to os-release `IMAGE_VERSION`.
+`shared/outformat/image/check-image-version.sh` checks both fields on the
+local image and the pushed digest before promotion. Syft SBOMs attach via ORAS. Snow release
 discovery requires a previous signed immutable Snow image with the exact Syft
 SBOM referrer, not an arbitrary tag. The Snow leg records and uploads the
 `snow-tag` artifact only after the SBOM upload, SBOM signature, provenance

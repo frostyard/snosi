@@ -218,7 +218,7 @@ when the forky fragments are cut out. The suite-specific content today:
 
 | Content | Trixie | Forky |
 | --- | --- | --- |
-| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.5 / 2026.7 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.5 / 2026.7 `~deb14`, `libgpgme45` |
+| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.7 / 2026.8 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.7 / 2026.8 `~deb14`, `libgpgme45` |
 | Bootc host tools (`sg`, `newgrp`, `lsmem`, `script`, `renice`, `nmtui`) | `login`, `util-linux`, `bsdutils` and `network-manager` supply the commands | `shared/suite/forky/host-tools.conf` selects `util-linux-extra`, `bsdutils` and `network-manager-tui` in all four bootc products; `host-tools.finalize.chroot` checks the executables in each finished root |
 | Secure assembly contract (`/usr/lib/snosi/bootc-secure.json`) | `shared/bootc-secure/tree` | `shared/bootc-secure/suite/forky/tree`, added after the shared tree by `shared/bootc-secure/forky.conf` |
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
@@ -318,7 +318,7 @@ second digest probe must agree. No post-assembly chunk pass is permitted.
 The assembler runs ukify inside the pinned candidate, offline, with
 read-only credential binds, a public-only writable work area and no retained
 private material. ukify embeds the candidate's `/usr/lib/os-release` as `.osrel`.
-bootc 1.17.5 makes the BLS title from `PRETTY_NAME` plus `VERSION_ID`,
+bootc makes the Type #2 BLS title from `PRETTY_NAME` plus `VERSION_ID`,
 and records `VERSION_ID` separately as the entry version. Snow's finalizer
 includes its numeric `IMAGE_VERSION` in `PRETTY_NAME` so a user can tell
 which Snow build to select when rolling back. Neither the suite version
@@ -403,9 +403,10 @@ network or a mutable dpkg database.
 
 Published images carry `org.opencontainers.image.version` as both a config
 label and a manifest annotation, and both equal the image's os-release
-`IMAGE_VERSION`. bootc reads the version from the manifest annotation, so
-`shared/outformat/image/check-image-version.sh` checks the packaged image
-and the pushed digest.
+`IMAGE_VERSION`. For composefs deployments, bootc 1.17.7 prefers the image
+config labels and falls back to the manifest annotation.
+`shared/outformat/image/check-image-version.sh` still checks both fields on
+the packaged image and on the pushed digest.
 
 The `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` sidecar
 library writes an identity-bound, write-once package inventory and atomically
