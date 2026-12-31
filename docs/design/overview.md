@@ -73,13 +73,27 @@ Snow and Snowfield use Debian's `ffmpegthumbnailer` for video and `poppler-utils
 for PDF rendering. Image-owned thumbnailer commands reject oversized or broken
 inputs, render asynchronously through Files and leave no partial output. The
 PDF path is a headless Poppler command, not Evince or Papers, so the image does
-not add another visible Document Viewer. No Nautilus setting is changed:
-Files retains its own remote-location policy, and existing image thumbnails are
-left to their existing providers. See
+not add another visible Document Viewer. The thumbnail providers change no
+Nautilus setting: Files retains its own remote-location policy, and existing
+image thumbnails are left to their existing providers. See
 [ADR-0070](../adr/0070-render-files-video-and-pdf-thumbnails.md) for the package
 sizes, limits and rejected alternatives, and the
 [testing design](testing.md#snow-files-video-and-pdf-thumbnail-validation) for
 the VM handoff.
+
+## Snow Files and file chooser sorting
+
+Snow and Snowfield set `sort-directories-first=true` in GTK 3's
+`org.gtk.Settings.FileChooser`. GTK 4's `org.gtk.gtk4.Settings.FileChooser`
+already defaults to true on both suites, so it needs no override. On its first
+start, Files copies the GTK 3 value into its GTK 4 setting. Files and both GTK
+file pickers therefore list folders first for new accounts.
+
+There is no migration for accounts that have already opened Files: their
+stored GTK 4 value is left unchanged, including an old off value. If you have
+used Files before, turn on **Sort Folders Before Files** in Files' preferences
+yourself. Stored GTK 3 and GTK 4 choices otherwise win over these factory
+defaults; the image rewrites no user setting.
 
 Sundog explicitly selects Plasma's executable helpers, settings and editors,
 System Monitor, Hunspell English spelling, Dolphin preview plugins, wallet
@@ -188,11 +202,16 @@ lead to native Igloo. Files offers the packaged Igloo action for the current
 folder or a single selected folder if it has a local filesystem path. This
 includes mounted network folders exposed through GVfs FUSE; the action
 is absent for locations without a local path.
-An existing custom shortcut list suppresses the factory list; shortcuts
-that already call `ptyxis` still work through the command alias.
-Replacing Ptyxis also drops its `xdg-terminal-exec` dependency from the
-Forky image; Igloo still provides the separate `x-terminal-emulator`
-alternative.
+
+Each suite has one overridable factory Ctrl+Alt+T default:
+`/usr/bin/ptyxis --new-window` on Trixie and
+`/usr/bin/igloo-terminal --new-window` on Forky. The shortcut reaches new and
+existing accounts that have not set a custom shortcut list. Any existing list,
+including an empty one, suppresses the factory list; the image rewrites no user
+shortcut. Shortcuts that call `ptyxis` run Ptyxis directly on Trixie and still
+work through the command alias on Forky. Replacing Ptyxis also drops its
+`xdg-terminal-exec` dependency from the Forky image; Igloo still provides the
+separate `x-terminal-emulator` alternative.
 
 The dock keeps the desktop ID `org.gnome.Ptyxis.desktop` on both suites,
 so it need not rewrite an explicit pin to that ID or re-pin an unpinned
@@ -255,6 +274,18 @@ The [nsl handoff guide](https://frostyard.github.io/nsl/getting-started/install/
 explains how to refresh skipped entries and SSH configuration, and how to
 restore the cask and refresh launchers if a rollback drops the system binary.
 Homebrew itself and the nsl cask remain available.
+
+## Snow printing
+
+Snow and Snowfield print to driverless (IPP Everywhere) printers through
+`ipp-usb` and `cups-filters`. They also select `printer-driver-brlaser`
+(Brother laser), `printer-driver-escpr` (Epson ESC/P-R) and
+`printer-driver-foo2zjs` in `shared/packages/snow/mkosi.conf` for printers
+that need a model-specific driver; all three packages exist on trixie and
+forky. CUPS lists their driver helpers and driver files when adding a printer.
+hplip is left out (forky has no hplip package). The selected drivers add no
+service or port. Printers that need downloaded firmware (HP LaserJet 1000,
+1005, 1018, 1020, P1005-P1008, P1505) don't work on Snow.
 
 ## Snow GTK theme
 
@@ -382,6 +413,23 @@ than File Roller if one is installed, even if it is not set as the default.
 If no eligible handler is found or its launch fails, it shows help without
 passing the download to the window. File Roller stays in Open With, saved
 defaults still win, and ordinary archive associations and APT are unchanged.
+
+For recognized Windows programs
+([ADR-0077](../adr/0077-offer-download-help-for-windows-programs.md)), Snow
+sets the `application/x-msdownload` default and lets PE, DOS and NE inherit
+it, including recognized `.dll`, `.sys` and `.efi` files. They show help
+unless the opener hands off to Bottles, which asks before running a program.
+Batch files and shortcuts also use the opener; MSI does not. If Bottles
+cannot handle a `.bat` or `.url`, the opener asks GIO for the `text/plain`
+default (normally Text Editor) before showing help. It does not hand those
+files to Wine. Wine and File Roller remain in Open With where they claim the
+type. Explicit defaults for the file's type still win. All handoffs through
+this opener keep the caller's startup metadata using GIO, so a running app
+that supports startup notification can use it to request focus. When the
+window opens for a Windows program or shortcut, it also says that the file is
+made for Windows, so Snow did not run it. The opener passes that fact without
+forwarding the file; help for Debian packages, AppImages and `.bat`/`.url`
+files that find no text app keeps the original text.
 See the [VM checks](testing.md#snow-app-downloads).
 
 ### Overview search providers
@@ -426,9 +474,18 @@ pause it.
 The app store does not show a switch for Snow's background updates. If you
 previously enabled Bazaar's own **Automatic** updates, its updater stays
 enabled and its choice remains visible until you select **Manual**. Snow
-respects a saved **Manual** choice; it does not change Bazaar's settings.
+respects a saved **Manual** choice. The background updater does not change
+Bazaar's settings.
 
-To stop future Snow checks for your account, run:
+Snow Manager 0.22.0 has no switch for these checks. On an image with
+Snow's timer, **Update apps automatically** under **Updates → Flatpak**
+requires a newer Snow Manager that includes
+[ChairLift #504](https://github.com/frostyard/chairlift/pull/504). With that
+version, use the switch to pause or resume your account's checks without
+signing out. After you confirm turning it on, Snow Manager clears any saved
+Bazaar **Manual** choice without enabling Bazaar's own updater.
+
+If you do not have the switch, stop future Snow checks from a terminal:
 
 ```sh
 systemctl --user mask --now snow-flatpak-update.timer
@@ -442,10 +499,15 @@ leaves Bazaar's own updater off; it does not select **Automatic**:
 flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
 ```
 
-If you also masked the timer, run
-`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
-Other signed-in accounts have their own settings and can still update shared
-apps.
+If you masked the timer, remove the mask and start it in your current session:
+
+```sh
+systemctl --user unmask snow-flatpak-update.timer
+systemctl --user start snow-flatpak-update.timer
+```
+
+Manual checks and updates still work. Other signed-in accounts have their own
+settings and can still update shared apps.
 See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
 transaction and network checks.
 
@@ -471,6 +533,27 @@ on Sundog or Floe, a different `Exec`, or no executable
 trees, the list shape and the finalize in `validate.yml`. Base ships
 `/etc/profile.d/snosi-brew.sh`, which gives non-root login shells the Homebrew
 environment when brew is installed.
+
+### Homebrew completion
+
+Snow and Snowfield enable option completion for Homebrew commands on `PATH`
+that ship Bash completions. It applies to interactive Bash in both login and
+non-login terminals, including Ptyxis on Trixie and Igloo on Forky, without a
+change to personal startup files. Zsh and Fish are unchanged.
+
+The Snow composition adds the Bash hook to the packaged `/etc/bash.bashrc`
+after dpkg at build time. The hook skips root, mismatched real and effective
+UIDs, POSIX-mode Bash, and systems without Brew. Debian's `bash-completion`
+searches the prefix's `share/bash-completion/completions` on Tab; Snow adds
+an on-demand fallback for command-named files in `etc/bash_completion.d`
+(including lazygit).
+If the first Brew Tab loads the framework, Snow saves and restores existing
+completion registrations with `complete -p`, without restoring its temporary
+default loader. Debian's normal search still takes precedence over the legacy
+fallback. This does not depend on the optional shell setup switches, change
+`PATH`, or scan either Brew directory at shell startup. An
+administrator-customized Bash setup that ignores Debian's site rc or
+replaces the default completion loader can bypass the integration.
 
 ## Rootless Podman API
 
@@ -506,6 +589,9 @@ rebooting, and records `/run/snosi/update-check` and
 `/run/snosi/update-staged`. The motd and desktop notifier consume these
 records, which can lag manual deployment changes. `snosi-update-status`
 uses `update-check` as history and reads live bootc state for the next boot.
+On Snow and Snowfield, the OS, Homebrew and feature (sysext) timers defer
+on metered connections without gating manual updates
+([ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its

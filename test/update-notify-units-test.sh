@@ -90,7 +90,6 @@ run_script() { # notify-send behavior script body
 $1
 EOF
     chmod +x "$work/bin/notify-send"
-    rm -rf "$work/state"
     (
         export PATH="$work/bin:$PATH" XDG_STATE_HOME="$work/state" HOME="$work" SNOSI_NOTIFY_RETRY_DELAY=0
         # shellcheck disable=SC2030,SC2031
@@ -98,21 +97,41 @@ EOF
         bash "$work/script"
     )
 }
-if run_script 'echo 1 >> "'"$work"'/calls"; exit 0' && [[ -f "$work/state/snosi/update-staged.ack" ]]; then
-    ok "notify script writes the ack after a successful send"
+ack="$work/state/snosi/update-staged.ack"
+capture='printf "%s\n" "$@" >> "'"$work"'/notice"'
+if run_script "$capture" && grep -qxF "sha256:$(printf '%064d' 7)" "$ack"; then
+    ok "notify script acknowledges the full digest after a successful send"
 else
-    fail "notify script writes the ack after a successful send"
+    fail "notify script acknowledges the full digest after a successful send"
 fi
-rm -f "$work/calls"
+if diff -u <(printf '%s\n' '--app-name=Snow Linux' '--icon=software-update-available' \
+        'System update ready' 'It will apply the next time you restart.') "$work/notice"; then
+    ok "notice uses plain language with no digest or action"
+else
+    fail "notice uses plain language with no digest or action"
+fi
+rm -f "$work/notice"
+if run_script "$capture" && [[ ! -e "$work/notice" ]]; then
+    ok "notify script skips an already acknowledged digest"
+else
+    fail "notify script skips an already acknowledged digest"
+fi
+printf 'image=x\ndigest=sha256:%064d\n' 8 >"$sem"
+if run_script "$capture" && [[ -s "$work/notice" ]] && grep -qxF "sha256:$(printf '%064d' 8)" "$ack"; then
+    ok "notify script sends another notice when the digest changes"
+else
+    fail "notify script sends another notice when the digest changes"
+fi
+rm -f "$ack"
 if run_script 'echo 1 >> "'"$work"'/calls"; [[ $(wc -l < "'"$work"'/calls") -ge 2 ]]' \
-    && [[ -f "$work/state/snosi/update-staged.ack" && $(wc -l <"$work/calls") -ge 2 ]]; then
+    && [[ -f "$ack" && $(wc -l <"$work/calls") -eq 2 ]]; then
     ok "notify script retries notify-send until the daemon answers"
 else
     fail "notify script retries notify-send until the daemon answers"
 fi
-rm -f "$work/calls"
+rm -f "$ack" "$work/calls"
 if run_script 'exit 1'; then
-    if [[ ! -e "$work/state/snosi/update-staged.ack" ]]; then
+    if [[ ! -e "$ack" ]]; then
         ok "notify script exits 0 without an ack when every send fails"
     else
         fail "notify script must not ack an unsent notification"

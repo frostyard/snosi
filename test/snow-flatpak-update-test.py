@@ -83,9 +83,9 @@ class UpdateTest(unittest.TestCase):
             busctl.write_text('#!/bin/sh\n[ "${*##* }" = Metered ] || exit 3\n'
                               'printf "%s\\n" "$REPLY"\nexit "$BUS_STATUS"\n')
             busctl.chmod(0o755)
-            for reply, status, expected in [("u 1", 0, 0), ("u 3", 0, 0), ("u 0", 0, 1),
-                                             ("u 2", 0, 1), ("u 4", 0, 1), ("", 1, 1),
-                                             ("u 1", 1, 1), ("junk", 0, 1)]:
+            for reply, status, expected in [("v u 1", 0, 0), ("v u 3", 0, 0), ("v u 0", 0, 1),
+                                             ("v u 2", 0, 1), ("v u 4", 0, 1), ("", 1, 1),
+                                             ("v u 1", 1, 1), ("junk", 0, 1)]:
                 with self.subTest(reply=reply, status=status):
                     result = subprocess.run([METER], env={"PATH": tmp, "REPLY": reply,
                                                           "BUS_STATUS": str(status)}, check=False)

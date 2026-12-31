@@ -17,6 +17,11 @@ accent-color='blue'
 font-name='Inter Variable 11'
 document-font-name='Inter Variable 11'
 
+# Files copies the GTK 3 value into GTK 4 on its first start only.
+# GTK 4 already defaults to true, so it needs no override here.
+[org.gtk.Settings.FileChooser]
+sort-directories-first=true
+
 [org.gnome.desktop.wm.preferences]
 button-layout='appmenu:minimize,maximize,close'
 

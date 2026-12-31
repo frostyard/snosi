@@ -6,6 +6,7 @@
 set -euo pipefail
 
 CHECK=/run/snosi/update-check
+DEFERRED=/run/snosi-update-unmetered/bootc-update-stage/deferred
 STAGED_PACKAGES_LIB="${SNOSI_STAGED_PACKAGES_LIB:-/usr/lib/snosi/staged-packages.sh}"
 FROSTYARD_SHARE=/usr/share/frostyard
 
@@ -116,6 +117,11 @@ bootc_status() {
         esac
     else
         echo "Last check: none recorded this boot (bootc-update-stage.timer runs hourly)"
+    fi
+
+    if [[ -f $DEFERRED ]]; then
+        echo "Scheduled updates: last run deferred on a metered connection"
+        echo "                   To check now: sudo systemctl start bootc-update-stage.service"
     fi
 
     rollback_version=$(jq -r '.status.rollback.image.version | strings | select(test("[[:cntrl:]]") | not)' <<<"$status")

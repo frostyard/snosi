@@ -1,6 +1,7 @@
 name = "Lemonade"
 summary = "Serve AI models from your own machine"
 description = "Run AI models on this machine and make them available to other apps. Choose this if you want to use models locally instead of sending model requests to a hosted service."
+programs = ["Lemonade"]
 
 [links]
 project = "https://lemonade-server.ai/docs/"
