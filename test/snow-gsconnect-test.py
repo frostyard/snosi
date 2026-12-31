@@ -147,8 +147,8 @@ def runtime_fixture(root):
         locked = value
         bus.emit_signal(None, LOCK_PATH, LOCK_INTERFACE, 'LockChanged', GLib.Variant('(b)', (value,)))
 
-    def wait(condition):
-        until = time.monotonic() + 5
+    def wait(condition, timeout=5):
+        until = time.monotonic() + timeout
         while time.monotonic() < until:
             while context.pending():
                 context.iteration(False)
@@ -190,10 +190,10 @@ def runtime_fixture(root):
         else:
             raise AssertionError('listener remained open')
 
-    def off(message):
+    def off(message, timeout=5):
         with start(root / 'off') as process:
             try:
-                wait(lambda: process.poll() is not None)
+                wait(lambda: process.poll() is not None, timeout)
                 stdout, stderr = process.communicate()
                 assert process.returncode == 1 and not stdout and message in stderr, (stdout, stderr)
             finally:
@@ -256,7 +256,7 @@ def runtime_fixture(root):
 
     # ACTIVE without agreeing settings is never enough, even after waiting.
     set_value(gsconnect, 'enabled', no)
-    off('disabled in this session')
+    off('disabled in this session', timeout=15)  # allow the ten-second guard wait
     before = extension_reads
     address = root / 'inactive-while-waiting'
     with start(address) as process:

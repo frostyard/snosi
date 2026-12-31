@@ -246,7 +246,7 @@ The guard requires the UUID to be enabled and not disabled in Shell settings,
 the global extension switch and GSConnect tile to be on, and GNOME Shell to
 report the system copy as active before the daemon or preferences can run.
 If Shell already reports it active but the guard still sees the previous dconf
-values, the guard waits up to three seconds for all settings to agree. It
+values, the guard waits up to ten seconds for all settings to agree. It
 opens no listener while waiting and checks Shell again before starting. An
 unreadable or inactive Shell state does not grant opt-in. The process exits on
 opt-out, if Shell leaves the session,

@@ -13,7 +13,7 @@ const lockPath = '/org/frostyard/Snow/GSConnect';
 const extensionPath = `/usr/share/gnome-shell/extensions/${uuid}`;
 // GNOME Shell ExtensionState values on both suites.
 const active = 1;
-const settingsWaitMs = 3000;
+const settingsWaitMs = 10000;
 const transitional = [2, 7, 8]; // INACTIVE, DEACTIVATING, ACTIVATING
 
 function stop(reason) {
