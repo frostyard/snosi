@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow Flatpak runtime moves",
+  "correction": "A new KDE-like runtime may declare context and bus access without granting it to the app: Flatpak resets those permissions before loading the app metadata, but retains USB queries. Flatpak also resolves versioned extensions from the app itself, not only from the destination platform.",
+  "evidence": "Review of 02b184aa; Flatpak 1.16.6 flatpak_app_compute_permissions and flatpak_context_reset_permissions; KDE-like platform, USB hold and versioned app extension cases in test/snow-flatpak-update-test.py.",
+  "promoted_to": "docs/adr/0073-review-flatpak-permission-changes.md"
+}
