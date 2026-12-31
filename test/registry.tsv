@@ -61,6 +61,7 @@ core-flatpaks-test.sh	ci	validate.yml
 coredump-guard-test.sh	ci	validate.yml
 cosign-format-test.py	ci	validate.yml
 debian-kernel-test.py	ci	validate.yml
+default-apps-test.sh	ci	validate.yml
 dps-luks-cleanup-test.sh	unwired	-
 duplicate-packages-test.sh	ci	validate.yml
 firn-catalog-test.sh	ci	validate.yml

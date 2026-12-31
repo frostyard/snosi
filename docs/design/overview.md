@@ -299,6 +299,23 @@ core's tokens. `test/snow-gtk-theme-test.py` rejects:
 To change a colour, change the token in core first, copy the file again,
 update the pin and regenerate the wallpaper.
 
+## Default applications
+
+Snow ships `shared/snow/tree/etc/xdg/gnome-mimeapps.list`, whose `/etc/xdg`
+copy supplies these system defaults. Nothing in an existing package supplies
+that path, so this file does not replace a package conffile.
+
+- `mailto:` uses `org.mozilla.thunderbird_esr.desktop` when Thunderbird is
+  installed; otherwise GIO keeps the existing mail handler.
+- `.flatpakref`, `.flatpak`, and `appstream:` use
+  `io.github.kolunmi.Bazaar.desktop`. Bazaar and the archive app File Roller
+  are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
+- ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
+
+Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
+ZIP and `.tar` both open in Files. An existing
+`~/.config/mimeapps.list` choice always has higher precedence.
+
 ## First login
 
 Snow and Snowfield start chairlift's first run at the first graphical login
