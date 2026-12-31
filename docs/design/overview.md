@@ -396,10 +396,16 @@ first runs about 15–30 minutes after sign-in, then tries again roughly every
 6 hours. It checks your per-user installation and the default system-wide
 installation without asking for a password. A per-user app can keep using
 its system-wide runtime. The updater leaves sandbox access changes and
-updates it cannot verify for manual review in Bazaar. If an update needs a
-new runtime installed, install the update manually. A change to downloaded
-app data alone does not need approval. The review notice does not repeat
-while the held updates are unchanged. Already running apps are not restarted. NetworkManager's
+updates it cannot verify for manual review in Bazaar. An app can move to a
+new runtime automatically if its permissions stay the same and any new
+runtime or extension declares no permissions. Flatpak may remove an
+unpinned runtime made unused by the update if it is end-of-life or eligible
+for automatic cleanup. Runtimes that Flatpak pins when you install them
+directly are kept. If system policy requires authorization to install the
+new runtime, use the app store to update; the background updater does not
+prompt for authorization. A change to downloaded app data alone does not
+need approval. The review notice does not repeat while the held updates
+are unchanged. Already running apps are not restarted. NetworkManager's
 metered status pauses the background check, not manual updates in Bazaar
 or Snow Manager. A missing, unknown or failed network status query does not
 pause it.

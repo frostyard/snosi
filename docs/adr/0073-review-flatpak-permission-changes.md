@@ -40,17 +40,19 @@ and the unmask command to reverse a timer mask.
 Use the host's libflatpak with interaction disabled, as the signed-in user.
 Use its default dependency sources, like the Flatpak CLI, so a per-user app
 can reuse a system-wide runtime. Do not add a Polkit grant: the existing
-Flatpak policy authorizes ordinary
-updates for an active session. Refusals and failures can retry at the next
-check. Check `/usr/libexec/snosi-network-is-metered` before fetching updates
+Flatpak policy authorizes ordinary updates for an active session. A system
+runtime install or removal may need additional authorization. If Flatpak
+denies an operation, the updater logs the error without prompting; a
+denied cleanup does not undo an app update that already deployed. Check `/usr/libexec/snosi-network-is-metered` before fetching updates
 and again before proceeding with each resolved transaction. It returns 0
 only for NetworkManager's `Metered` property values 1 (yes) or 3 (guess yes).
 Neither an inconclusive query nor a missing NetworkManager pauses updates.
 This check is for unattended downloads, not for manual updates.
 
-At libflatpak's `ready-pre-auth` callback, proceed only when every resolved
-operation is an update and its old and new metadata agree on identity and
-sandbox access. Compare all keys in `Context`, `Session Bus Policy`,
+At libflatpak's `ready-pre-auth` callback, review every resolved operation
+before allowing any of them to run. For each update, its old and new
+metadata must agree on identity and sandbox access. Compare all keys in
+`Context`, `Session Bus Policy`,
 `System Bus Policy`, `Accessibility Bus Policy`, `USB Devices`, `X-DConf`
 and groups starting with `Policy `. This covers the access Bazaar reads in
 [`bz-app-permissions.vala`](https://gitlab.gnome.org/World/bazaar/-/blob/c81d63404be8834bbab2f4c7a7687f47a19f6e8f/src/bz-app-permissions.vala)
@@ -59,17 +61,34 @@ An absent or unreadable side of the comparison is not approval. `Extra Data`
 checksums, sizes and URLs describe the payload and are not compared as access
 settings; libflatpak still handles fetching and verification as usual.
 
+When an app update changes the target runtime, allow libflatpak to install
+the destination and any related runtime extensions it resolves for that
+destination. Each new ref must have readable runtime identity metadata
+and no access settings: there is no installed version of that ref to
+compare against. Existing runtime and extension updates still need the same
+comparison as before. Apps do not inherit Flatpak runtime permissions; the
+new-install check also covers access declared by the ref in its own right.
+Do not install apps or unrelated new runtime refs.
+
+Allow runtime uninstalls only as supplied by libflatpak's default cleanup
+after a successful update: it schedules runtimes made unused by this
+transaction when they are end-of-life or match its other autoprune rules,
+and excludes pinned runtimes. Do not opt in to an already-unused sweep or
+queue explicit removals. Never uninstall, rebase or restart an app as part
+of this check. Stop on transaction errors rather than continuing to
+cleanup after a failed app update. Some operations, such as a new runtime
+install, may already have succeeded when a later download fails.
+
 Do not use a preflight against one commit followed by a CLI update to
 whatever happens to be latest. The transaction resolves the commits and
 libflatpak verifies that the metadata it uses matches the deployed commit.
-Never uninstall, rebase or restart an app as part of this check.
 
 ## Consequences
 
 A change to access metadata can hold an update even if it withdraws access;
 this is an equality check, not an attempt to calculate effective grants
-under every override. A new related extension has no installed metadata to
-compare and is held too. A desktop
+under every override. A new extension outside a runtime move is still
+held. A desktop
 notification points to Bazaar; the journal names the held refs. The updater
 remembers the last notified set of refs and resolved commits per user, so
 successive checks do not repeat the same notice. A held ref
@@ -85,8 +104,11 @@ transferring data does not cancel that transfer.
   builds [c81d6340](https://gitlab.gnome.org/World/bazaar/-/tree/c81d63404be8834bbab2f4c7a7687f47a19f6e8f).
   Its [`update-worker.c`](https://gitlab.gnome.org/World/bazaar/-/blob/c81d63404be8834bbab2f4c7a7687f47a19f6e8f/src/update-worker.c)
   holds new permissions for user review and queues the inspected commit;
-  it does not show a permission prompt during a background update. Its
-  sandbox build assumes `~/.local/share/flatpak` for the per-user path and
+  it does not show a permission prompt during a background update. It lets
+  libflatpak resolve and handle runtime moves without a separate operation
+  gate. Snow follows its use of libflatpak's dependency and cleanup
+  behavior, but also checks the resolved dependencies for access settings.
+  Bazaar's sandbox build assumes `~/.local/share/flatpak` for the per-user path and
   uses GNetworkMonitor rather than checking NetworkManager's `Metered`
   property. For example, [GLib 2.84's NetworkManager backend](https://github.com/GNOME/glib/blob/2.84.0/gio/gnetworkmonitornm.c)
   reports unmetered before `NM_STATE_CONNECTED_GLOBAL`. Snow also removed
