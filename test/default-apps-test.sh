@@ -146,7 +146,8 @@ expect_no_mime() {
 default_lines() {
     local mime output
     for mime in "$@"; do
-        output=$(run_gio_mime "$mime")
+        output=$(run_gio mime "$mime") || fail "gio mime $mime failed"
+        [[ -n $output ]] || fail "gio mime $mime returned no output"
         printf '%s=%s\n' "$mime" "${output%%$'\n'*}"
     done
 }
