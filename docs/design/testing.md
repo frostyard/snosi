@@ -41,8 +41,8 @@ and `node --test test/*.test.mjs`. It runs the policy tests
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
 `forky-publish-workflow-test.py`, and `retirement-plan-test.py`. The fixture
 suite includes `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh`,
-`snow-boot-menu-name-test.sh`, `preset-vendor-pin-test.sh`, and
-`snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
+`bootc-finalize-durable-guard-test.sh`, `snow-boot-menu-name-test.sh`,
+`preset-vendor-pin-test.sh`, and `snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
 download-and-verify and USB-write blocks in `docs/installing.md` with
 simulated downloads, signature results, and disk writes. The gate also runs `cosign-format-test.py`
 and `docs-bootc-switch-test.py`. The latter requires every documented
@@ -188,6 +188,10 @@ download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
 command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
 every pull, no `--policy` and no `POLICY:-`.
+`test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
+fixture trees and checks the vendor drop-in directives and profile wiring
+for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
+It does not prove disk durability or systemd shutdown ordering.
 `test/ghostty-terminfo-test.sh` checks that base compiles the shipped
 `xterm-ghostty` terminfo (Debian ships only `ghostty`) into `/usr/share/terminfo`.
 `test/firn-catalog-test.sh` checks the
