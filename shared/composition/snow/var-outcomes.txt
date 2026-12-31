@@ -65,6 +65,8 @@ lib/nfs/sm	tmpfiles
 lib/nfs/sm.bak	tmpfiles
 lib/nfs/state	tmpfiles
 lib/nix	tmpfiles
+# Forky's nm-openvpn-tmpfiles.conf and Snow's Trixie companion recreate this home.
+lib/openvpn/chroot	tmpfiles
 lib/PackageKit	tmpfiles
 lib/plymouth	tmpfiles
 lib/private	tmpfiles
@@ -216,6 +218,8 @@ lib/AccountsService/users*	discard
 log/alternatives.log	discard
 log/cups	discard
 log/fontconfig.log	discard
+# Debian's empty standalone OpenVPN log directory; NetworkManager logs to the journal.
+log/openvpn	discard
 log/runit/**	discard
 log/speech-dispatcher	discard
 log/tuned	discard

@@ -1,2 +1,4 @@
 enable NetworkManager.service
 disable systemd-networkd-wait-online.service
+# NetworkManager starts its OpenVPN helper on demand; leave Debian's standalone unit off.
+disable openvpn.service
