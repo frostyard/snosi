@@ -338,6 +338,28 @@ Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
 
+## Automatic Flatpak updates
+
+Snow and Snowfield check for Flatpak updates in the background while you
+are signed in to the desktop. `snow-flatpak-update.timer` first runs about
+15–30 minutes after sign-in, then tries again roughly every 6 hours. It checks your per-user installation and the default
+system-wide installation without asking for a password. It leaves updates
+that change the Flatpak metadata for manual review in Bazaar; other updates
+can proceed. Already running apps are not restarted. NetworkManager's
+metered status pauses the background check, not manual updates in Bazaar
+or Snow Manager. A missing, unknown or failed network status query does not
+pause it.
+
+To stop future automatic checks for your account, run
+`systemctl --user mask --now snow-flatpak-update.timer`. To restore the
+default, run `systemctl --user unmask snow-flatpak-update.timer` and sign out
+and back in. If you previously turned off Bazaar's own updater, its explicit
+off setting still prevents Snow's checks. Snow does not change Bazaar's own
+updater settings. Other
+signed-in accounts have their own settings and can still update shared apps.
+See [ADR-0070](../adr/0071-review-flatpak-permission-changes.md) for the
+transaction and network checks.
+
 ## First login
 
 Snow and Snowfield start chairlift's first run at the first graphical login

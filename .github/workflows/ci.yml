@@ -33,8 +33,8 @@ jobs:
           # check-corrections.mjs --base reads the base commit's copy.
           fetch-depth: 0
 
-      - name: Install app-folder test packages
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y dconf-cli gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+      - name: Install desktop fixture packages
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y dconf-cli gnome-shell-common gsettings-desktop-schemas libglib2.0-bin flatpak python3-gi gir1.2-flatpak-1.0
 
       # mise.toml and mise.lock are the only source of the Node pin: this
       # installs the locked, checksum-verified Node, as `mise install` does
@@ -45,6 +45,7 @@ jobs:
           install: true
           cache: true
 
+      # Includes the local-remote test/snow-flatpak-update-test.py fixture.
       - name: make ci
         run: make ci BASE="$BASE"
         env:

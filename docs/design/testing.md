@@ -26,6 +26,14 @@ supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 Snow's defaults in a temporary directory, checks the folder layout and
 verifies that a higher-priority folder list wins. It does not start GNOME.
 
+`test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
+`flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
+NetworkManager decision, and uses a disposable local remote to verify that
+libflatpak deploys an unchanged-metadata update while holding an app that
+requests network access, and that losing access to the remote leaves both apps
+installed and the ordinary update can be retried. It does not start a
+graphical user manager or exercise Polkit. See the [VM checklist](#automatic-flatpak-updates-vm-check).
+
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
@@ -659,3 +667,35 @@ publisher fixture, bootc publication guards, sysext signatures and runtime
 `/etc` policy without credentials or live artifacts. See [CI/CD](ci-cd.md)
 for the workflow boundaries and [build pipeline](build-pipeline.md) for
 runtime update state.
+
+## Automatic Flatpak updates: VM check
+
+On current Snow images built from the change, boot one Trixie VM and one
+Forky VM. Record image and Flatpak/Bazaar versions; use a test remote and
+record the deployed commits before and after each check. The local fixture
+is not evidence for these checks:
+
+1. Install older test apps into the default system and per-user installations
+   and publish an update without changing metadata. Log into GNOME as a
+   regular desktop user, leave Bazaar closed, and let `snow-flatpak-update.timer`
+   fire. Both scopes should update without a password prompt. Keep an app
+   open through the update and verify that it remains usable; a new launch
+   should use the new deployment. Check both a clean install and a bootc
+   upgrade from a previous image where Bazaar's auto-update key was unset.
+2. Publish another update that adds a sandbox permission (such as network
+   access). Check that its old commit remains active after the timer, a
+   review notification appears, and an unrelated update still deploys.
+   Open Bazaar and verify that its manual update shows the added access:
+   decline it and check the commit is unchanged, then accept it and check the
+   new commit. Check manual update in Snow Manager separately.
+3. Turn on NetworkManager's metered setting and verify the timer makes no
+   requests to the remote. Verify manual update still works on that link.
+   Repeat on an unmetered link and check the timer resumes. Also try an
+   unknown metered status and an unavailable NetworkManager query.
+4. Go offline or fail the remote mid-update. Check the installed app remains
+   usable and the next scheduled check succeeds after connectivity returns.
+5. On separate upgraded accounts, set an explicit Bazaar opt-out before
+   upgrading and mask `snow-flatpak-update.timer` after upgrading. Verify
+   each account stays opted out across sign-outs and another deployment,
+   with manual updates still available. Run opt-out tests without another
+   desktop account concurrently updating the shared installation.

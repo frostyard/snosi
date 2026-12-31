@@ -126,6 +126,7 @@ snosi-stream-test.sh	ci	validate.yml
 snow-app-folders-test.py	ci	validate.yml
 snow-avatar-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
+snow-flatpak-update-test.py	ci	ci.yml
 snow-gtk-theme-test.py	ci	validate.yml
 snow-keyring-mask-test.py	ci	validate.yml
 socat-package-test.sh	ci	validate.yml

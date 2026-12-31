@@ -1,0 +1,71 @@
+# 0071 — Keep automatic Flatpak updates behind a metadata check
+
+- **Status:** Proposed
+- **Date:** 2026-12-31
+
+## Context
+
+Snow and Snowfield seed their core Flatpaks with Firn and let people update
+apps in Bazaar or Snow Manager. This does not schedule updates. We need
+unattended updates in both the user and system installation without granting
+new sandbox access, asking for a password or downloading over a metered
+network.
+
+## Decision
+
+Start `snow-flatpak-update.timer` from a vendor Wants link in the graphical
+user manager. This does not depend on first-run state, a systemd preset
+replay or Bazaar being installed or started. A user mask wins. Before the
+first transaction, also check Bazaar's explicit `auto-update=false` user
+value in its Flatpak GLib settings keyfile. Do not copy or rewrite settings.
+The unset key is not a recorded opt-out.
+
+Use the host's libflatpak with interaction disabled, as the signed-in user.
+Do not add a Polkit grant: the existing Flatpak policy authorizes ordinary
+updates for an active session. Refusals and failures can retry at the next
+check. Check `/usr/libexec/snosi-network-is-metered` before fetching updates
+and again before proceeding with each resolved transaction. It returns 0
+only for NetworkManager's `Metered` property values 1 (yes) or 3 (guess yes).
+Neither an inconclusive query nor a missing NetworkManager pauses updates.
+This check is for unattended downloads, not for manual updates.
+
+At libflatpak's `ready-pre-auth` callback, proceed only when every resolved
+operation is an update and has unchanged old and new metadata. Do not use
+a preflight against one commit followed by a CLI update to whatever happens
+to be latest. The transaction resolves the commits and libflatpak verifies
+that the metadata it uses matches the deployed commit. Never uninstall,
+rebase or restart an app as part of this check.
+
+## Consequences
+
+Metadata changes that do not grant additional access (for example a runtime
+branch change or a permission removal) also need manual review. A desktop
+notification points to Bazaar; the journal names the held refs. A held ref
+does not stop checks for other installed refs. The timer only covers a logged-in
+graphical session and does not change the behavior of another app's updater
+a user explicitly enabled. A connection change after a transaction starts
+transferring data does not cancel that transfer.
+
+## Alternatives considered
+
+- **Enable Bazaar's updater:** the Flathub manifest at
+  [24700e8d](https://github.com/flathub/io.github.kolunmi.Bazaar/blob/24700e8d6a066a11c0825c44abcb1211a21d5ae1/io.github.kolunmi.Bazaar.yaml)
+  builds [c81d6340](https://gitlab.gnome.org/World/bazaar/-/tree/c81d63404be8834bbab2f4c7a7687f47a19f6e8f).
+  Its [`update-worker.c`](https://gitlab.gnome.org/World/bazaar/-/blob/c81d63404be8834bbab2f4c7a7687f47a19f6e8f/src/update-worker.c)
+  holds new permissions for user review and queues the inspected commit;
+  it does not show a permission prompt during a background update. Its
+  sandbox build assumes `~/.local/share/flatpak` for the per-user path and
+  uses GNetworkMonitor rather than checking NetworkManager's `Metered`
+  property. For example, [GLib 2.84's NetworkManager backend](https://github.com/GNOME/glib/blob/2.84.0/gio/gnetworkmonitornm.c)
+  reports unmetered before `NM_STATE_CONNECTED_GLOBAL`. Snow also removed
+  the old Bazaar login launcher. A host schema override alone is not a
+  reliable background startup, metering or permission policy for already
+  installed Bazaar versions.
+- **Run `flatpak update --noninteractive` on a timer:** this supplies no
+  permission approval check. Keep manual CLI and graphical updates outside
+  the automatic path.
+
+## References
+
+- Shapes: [desktop defaults](../design/overview.md#automatic-flatpak-updates), [VM checklist](../design/testing.md#automatic-flatpak-updates-vm-check)
+- Library behavior checked in Flatpak 1.16.6: [`ready-pre-auth`](https://github.com/flatpak/flatpak/blob/1.16.6/common/flatpak-transaction.c), [metadata verification](https://github.com/flatpak/flatpak/blob/1.16.6/common/flatpak-dir.c), [Polkit defaults](https://github.com/flatpak/flatpak/blob/1.16.6/system-helper/org.freedesktop.Flatpak.policy.in)

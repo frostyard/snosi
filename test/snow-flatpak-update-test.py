@@ -1,0 +1,162 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Exercise the shipped updater with a real, local Flatpak remote and GI."""
+import importlib.machinery
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SNOW = ROOT / "shared/snow/tree/usr/lib"
+WORKER = SNOW.parent / "libexec/snow-flatpak-update"
+METER = ROOT / "mkosi.images/base/mkosi.extra/usr/libexec/snosi-network-is-metered"
+loader = importlib.machinery.SourceFileLoader("snow_flatpak_update", str(WORKER))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+worker = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+loader.exec_module(worker)
+
+
+def flatpak(*args):
+    return subprocess.check_output(["flatpak", *args], text=True).strip()
+
+
+class UpdateTest(unittest.TestCase):
+    def test_graphical_session_vendor_enablement(self):
+        units = SNOW / "systemd/user"
+        name = "snow-flatpak-update.timer"
+        self.assertEqual(os.readlink(units / "graphical-session.target.wants" / name), "../" + name)
+        timer = (units / name).read_text()
+        self.assertIn("PartOf=graphical-session.target\n", timer)
+        self.assertIn("OnActiveSec=15min\n", timer)
+        self.assertIn("OnUnitInactiveSec=6h\n", timer)
+        self.assertIn("ExecStart=/usr/libexec/snow-flatpak-update\n",
+                      (units / "snow-flatpak-update.service").read_text())
+        products = {p.parent.name for p in (ROOT / "mkosi.profiles").glob("*/mkosi.conf")
+                    if "Include=%D/shared/composition/snow/mkosi.conf" in p.read_text()}
+        self.assertEqual(products, {"snow", "snowfield"})
+
+    def test_metered_property(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            busctl = Path(tmp, "busctl")
+            busctl.write_text('#!/bin/sh\n[ "${*##* }" = Metered ] || exit 3\n'
+                              'printf "%s\\n" "$REPLY"\nexit "$BUS_STATUS"\n')
+            busctl.chmod(0o755)
+            for reply, status, expected in [("u 1", 0, 0), ("u 3", 0, 0), ("u 0", 0, 1),
+                                             ("u 2", 0, 1), ("u 4", 0, 1), ("", 1, 1),
+                                             ("u 1", 1, 1), ("junk", 0, 1)]:
+                with self.subTest(reply=reply, status=status):
+                    result = subprocess.run([METER], env={"PATH": tmp, "REPLY": reply,
+                                                          "BUS_STATUS": str(status)}, check=False)
+                    self.assertEqual(result.returncode, expected)
+
+    def test_opt_out_is_explicit_and_never_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".var/app" / worker.BAZAAR / "config/glib-2.0/settings/keyfile"
+            self.assertFalse(worker.bazaar_opted_out(home))
+            path.parent.mkdir(parents=True)
+            for value, expected in [("other-flag=false", False), ("auto-update=true", False),
+                                    ("auto-update=false", True)]:
+                text = f"[io/github/kolunmi/Bazaar]\n{value}\n"
+                path.write_text(text)
+                self.assertEqual(worker.bazaar_opted_out(home), expected)
+                self.assertEqual(path.read_text(), text)
+            with patch.object(worker.Path, "home", return_value=home), \
+                 patch.object(worker, "metered") as probe:
+                self.assertEqual(worker.main(), 0)
+                probe.assert_not_called()
+
+    def test_missing_metadata_and_new_refs_are_not_approved(self):
+        class Operation:
+            def get_operation_type(self):
+                return worker.Flatpak.TransactionOperationType.UPDATE
+
+            def get_old_metadata(self):
+                return None
+
+            def get_metadata(self):
+                return worker.GLib.KeyFile.new()
+
+        self.assertFalse(worker.approved(Operation()))
+        with patch.object(Operation, "get_operation_type",
+                          return_value=worker.Flatpak.TransactionOperationType.INSTALL):
+            self.assertFalse(worker.approved(Operation()))
+
+    def test_update_and_hold_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            variables = {name: str(root / name) for name in (
+                "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+                "XDG_RUNTIME_DIR", "FLATPAK_USER_DIR", "FLATPAK_SYSTEM_DIR", "FLATPAK_CONFIG_DIR")}
+            for value in variables.values():
+                Path(value).mkdir(mode=0o700)
+            with patch.dict(os.environ, variables):
+                self.exercise_remote(root)
+
+    def exercise_remote(self, root):
+        repo, runtime = root / "remote", root / "runtime"
+        platform = "org.example.SnowUpdates.Platform"
+        arch = flatpak("--default-arch")
+        (runtime / "usr").mkdir(parents=True)
+        (runtime / "files").mkdir()
+        (runtime / "metadata").write_text(f"[Runtime]\nname={platform}\n")
+        flatpak("build-export", "--runtime", repo, runtime, "test")
+
+        def publish(app, version, additional=""):
+            build = root / app
+            (build / "files").mkdir(parents=True, exist_ok=True)
+            (build / "export").mkdir(exist_ok=True)
+            (build / "files/version").write_text(version)
+            (build / "metadata").write_text(
+                f"[Application]\nname={app}\nruntime={platform}/{arch}/test\n"
+                f"sdk={platform}/{arch}/test\ncommand=probe\n{additional}")
+            flatpak("build-export", repo, build, "test")
+
+        ordinary, guarded = "org.example.Ordinary", "org.example.Guarded"
+        publish(ordinary, "old")
+        publish(guarded, "old")
+        # Only this disposable, locally generated fixture remote is unsigned.
+        flatpak("remote-add", "--user", "--no-gpg-verify", "fixture", repo.as_uri())
+        flatpak("install", "--user", "--noninteractive", "fixture", platform, ordinary, guarded)
+
+        def commit(app):
+            return flatpak("info", "--user", "--show-commit", app)
+
+        ordinary_initial, guarded_initial = commit(ordinary), commit(guarded)
+        publish(ordinary, "new")
+        publish(guarded, "new", "\n[Context]\nshared=network;\n")
+
+        with patch.object(worker, "metered", return_value=True), \
+             patch.object(worker.Flatpak.Installation, "new_system") as system_installation, \
+             patch.object(worker.Flatpak.Installation, "new_user") as user_installation:
+            self.assertEqual(worker.main(), 0)
+            system_installation.assert_not_called()
+            user_installation.assert_not_called()
+        with patch.object(worker, "metered", return_value=False):
+            # Lose access to the remote, then retry after it returns.
+            offline = repo.with_suffix(".offline")
+            repo.rename(offline)
+            try:
+                worker.update(worker.Flatpak.Installation.new_user(), "user", set())
+                self.assertEqual(commit(ordinary), ordinary_initial)
+                self.assertEqual(commit(guarded), guarded_initial)
+            finally:
+                offline.rename(repo)
+            held = set()
+            self.assertTrue(worker.update(worker.Flatpak.Installation.new_user(), "user", held))
+            self.assertNotEqual(commit(ordinary), ordinary_initial)
+            self.assertEqual(commit(guarded), guarded_initial)
+            self.assertEqual(held, {("user", f"app/{guarded}/{arch}/test")})
+        # Neither the metered guard nor the metadata guard is in the manual path.
+        flatpak("update", "--user", "--noninteractive", guarded)
+        self.assertNotEqual(commit(guarded), guarded_initial)
+
+
+if __name__ == "__main__":
+    unittest.main()

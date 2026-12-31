@@ -333,6 +333,17 @@ command line (ADR-0033).
 
 ## Updates and publication
 
+Snow and Snowfield start `snow-flatpak-update.timer` from a vendor Wants
+link at graphical login, on fresh and upgraded images. Keep the service
+unprivileged and noninteractive, do not restore the retired `bazaar.service`,
+and never write Bazaar's `auto-update` key. A user's timer mask and explicit
+Bazaar off setting win. Before resolving automatic Flatpak updates, use
+`/usr/libexec/snosi-network-is-metered`: only NetworkManager's yes (1) or
+guess-yes (3) defer the check, not a missing or failed query. Manual updates
+and core-app seeding do not use this gate. A transaction with changed or
+missing metadata stays for manual review; the offline transaction fixture is
+`test/snow-flatpak-update-test.py`, not VM evidence (ADR-0071).
+
 Cosign signs and verifies images in the legacy key-signature format: every
 `cosign verify` passes `--new-bundle-format=false`, every `cosign sign` passes
 that and `--use-signing-config=false`, each with a one-line reason above it, and
