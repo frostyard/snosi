@@ -23,8 +23,21 @@ GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
 supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 47 or later: strict compilation of Snow's schema override needs the
 `org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
-Snow's defaults in a temporary directory, checks the folder layout and
-verifies that a higher-priority folder list wins. It does not start GNOME.
+Snow's defaults in a temporary directory, checks the folder layout and the
+Bazaar and Calculator search-provider defaults, and verifies that
+higher-priority folder and provider lists win. It does not start GNOME, Bazaar,
+or either search provider, and it does not build Bazaar's caches or prove live
+result availability or freshness.
+
+The separate live VM proof must record the new-account before/after behavior:
+Bazaar store apps appear only after Bazaar's window has been opened once and
+has finished loading, while Calculator answers work immediately. In the VM
+proof, closing the window after about 2 seconds left search empty and loading
+took about 19 seconds on Forky; wait for loading to finish rather than using a
+fixed delay. Bazaar results are as old as the store's last refresh, so record
+that refresh time when checking result age. The proof must also confirm that
+store apps still appear after sign-out and restart without reopening Bazaar.
+Those are live checks, not claims of the compiled fixture.
 
 The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
 
