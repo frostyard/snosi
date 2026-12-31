@@ -347,8 +347,12 @@ the first publish shows it.
 On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
 under the strict update policy in `/usr`
 (`/usr/lib/snosi/containers/bootc-policy.json`), which root dotfiles and `/etc`
-drift cannot weaken, and stages without forcing a reboot. It leaves a queued
-rollback alone and records `rollback-queued` instead of staging or unlocking
+drift cannot weaken, and stages without forcing a reboot. The stager and
+`snosi-stream` share the private overlay transfer profile in
+`/usr/lib/snosi/containers/` (ADR-0071). The download cache preflight and
+reset run under the stage lock. Never prune or repair default Podman storage
+here; migration is limited to the exact legacy OS tag. The stager leaves a
+queued rollback alone and records `rollback-queued` instead of staging or unlocking
 an update. It checks the staged digest and writes `/run/snosi/update-check`
 and `/run/snosi/update-staged`. The motd and desktop notifier consume these
 records; `snosi-update-status` reads the check result and live bootc state.

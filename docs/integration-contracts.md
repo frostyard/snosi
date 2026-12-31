@@ -108,6 +108,18 @@ command exit is not a stage proof. The stager's strict update policy in `/usr`
 repositories, then allows already-verified local `containers-storage:` for
 bootc consumption.
 
+Managed pulls, temporary package-list containers, and dangling-image pruning
+use `/var/lib/snosi-bootc-transfer/storage`, with run state under
+`/run/snosi-bootc-transfer`. Bootc sees the same overlay store only for the
+local import. Both callers hold `/run/snosi/update-stage.lock` during the
+preflight and transfer. The preflight reads the layer indexes and probes
+backing directories, not layer contents. A missing backing directory causes
+a private-store reset and cold download; an uninspectable index or failed
+reset stops the attempt before pull or stage. The default Podman store is
+not checked, repaired, or pruned by these callers. They only try to retire
+the exact legacy OS tag before downloading into the private store.
+See [ADR-0071](adr/0071-isolate-the-os-download-store.md).
+
 The sole shipped stager writes key/value files under `/run/snosi/`:
 
 ```text

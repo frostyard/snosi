@@ -373,6 +373,9 @@ rebooting, and records `/run/snosi/update-check` and
 `/run/snosi/update-staged`. The motd and desktop notifier consume these
 records, which can lag manual deployment changes. `snosi-update-status`
 uses `update-check` as history and reads live bootc state for the next boot.
+The stager and stream switch share a private overlay download store and run
+lock. A missing private layer directory resets the download cache, not the
+bootc deployment repository or workload store ([ADR-0071](../adr/0071-isolate-the-os-download-store.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its
