@@ -27,8 +27,7 @@ done <<< "$expected_associations"
 grep -q '^ExtraTrees=%D/shared/snow/tree$' "$root/shared/composition/snow/mkosi.conf" ||
     fail 'Snow composition does not deliver shared/snow/tree'
 
-# Never claim Flatpak repository files: Warehouse is today's handler and Bazaar
-# does not handle application/vnd.flatpak.repo.
+# Do not associate Flatpak repository files with Bazaar; it does not handle them.
 if grep -Eq 'application/vnd\.flatpak\.repo|\.flatpakrepo|flatpakrepo' "$list"; then
     fail 'gnome-mimeapps.list must not associate flatpakrepo with Bazaar'
 fi
@@ -100,7 +99,9 @@ expect_mime() {
     local mime=$1 desktop=$2 output default_line
     output=$(run_gio_mime "$mime")
     default_line=${output%%$'\n'*}
-    [[ $default_line == "Default application for ?$mime?: $desktop" ]] ||
+    # Only the first line reports the default; later lines list other handlers.
+    # Match the exact desktop ID without depending on how GLib quotes the MIME type.
+    [[ $default_line == *": $desktop" ]] ||
         fail "gio mime $mime default mismatch: $default_line"
 }
 
@@ -108,7 +109,8 @@ expect_no_mime() {
     local mime=$1 output default_line
     output=$(run_gio_mime "$mime")
     default_line=${output%%$'\n'*}
-    [[ $default_line == "No default applications for ?$mime?" ]] ||
+    # run_gio_mime fixes the message locale; ignore the quoted MIME type.
+    [[ $default_line == 'No default applications for '* ]] ||
         fail "gio mime $mime unexpectedly has a default: $default_line"
 }
 
