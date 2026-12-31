@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow Flatpak runtime installation pre-check",
+  "correction": "A system app can need a new extension even when its destination platform is installed. The pre-download check for non-admin sessions must cover every runtime-ref install, not only the platform.",
+  "evidence": "Review of 1042540e; the non-admin-extension local-remote case in test/snow-flatpak-update-test.py holds the move with no operation started, then updates after the extension is installed.",
+  "promoted_to": "docs/adr/0073-review-flatpak-permission-changes.md"
+}

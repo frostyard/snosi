@@ -342,15 +342,25 @@ as `Class=user` and `Type=wayland` or `x11`. Skip greeters and unknown sessions;
 a UID range cannot tell a dynamic greeter from a domain user.
 Include libflatpak's default dependency sources so per-user apps can reuse
 system-wide runtimes without installing a copy. Keep the service unprivileged
-and noninteractive, do not restore the retired `bazaar.service`,
-and never write Bazaar's `auto-update` key. A user's timer mask and explicit
+and noninteractive. Do not add a Polkit grant or restore the retired
+`bazaar.service`, and never write Bazaar's `auto-update` key. A user's timer mask and explicit
 Bazaar off setting win. Before resolving automatic Flatpak updates, use
 the base-owned `/usr/libexec/snosi-network-is-metered`, shared with the
 system timers: only NetworkManager's yes (1) or
 guess-yes (3) defer the check, not a missing or failed query. Manual updates
 and core-app seeding do not use this gate. Review changes to sandbox access,
 not extra-data payload metadata, in libflatpak's resolved transaction. Hold
-updates if the access metadata cannot be compared. The local fixture in
+updates if the access metadata cannot be compared. A runtime move may
+install the new platform and related extensions of the platform or the
+moving app. Flatpak resets platform context and bus permissions before
+applying the app's permissions, but not USB queries. New platforms with
+USB declarations are held. Before downloading content for any new system
+runtime or extension, require membership in the `sudo` group, as used by
+Debian's Flatpak policy; otherwise leave the move for review in Bazaar.
+This does not gate per-user transactions or those that need no new system
+runtime or extension. Treat newly unused runtime cleanup as best-effort
+while keeping libflatpak's pin protection; do not request removals,
+rebases or an already-unused sweep. The local fixture in
 `test/snow-flatpak-update-test.py` is not VM evidence (snosi ADR-0073).
 
 Cosign signs and verifies images in the legacy key-signature format: every

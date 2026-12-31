@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow Flatpak automatic cleanup",
+  "correction": "An app update can succeed even when Flatpak cannot remove its old runtime. Treat only the automatically queued runtime uninstall as best-effort; do not continue past a failed app or runtime deployment.",
+  "evidence": "Review of 02b184aa; cleanup-denied and download failure cases in test/snow-flatpak-update-test.py and Flatpak 1.16.6's distinct app-update and runtime-uninstall Polkit actions.",
+  "promoted_to": "docs/adr/0073-review-flatpak-permission-changes.md"
+}
