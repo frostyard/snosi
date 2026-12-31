@@ -11,6 +11,9 @@ help_data=/usr/share/snow/app-install-help
 shipped_help="$tree$help_data/applications"
 type1=application/x-iso9660-appimage
 type2=application/vnd.appimage
+download=org.frostyard.Snow.AppDownload.desktop
+download_exec=/usr/libexec/snow-open-app-download
+deb=application/vnd.debian.binary-package
 
 fail() { echo "default-apps-test: $*" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$1"; }
@@ -53,6 +56,8 @@ if grep -Fq "$help_id.desktop" "$list"; then
 fi
 [[ ! -e $tree/usr/share/applications/$help_id.desktop ]] ||
     fail 'app install help must not compete in the main applications directory'
+grep -Eq '^ +python3-gi$' "$root/shared/packages/snow/mkosi.conf" ||
+    fail 'both suites must ship Python GIO bindings for download handoff'
 pass 'static default-app associations and shared-path guards'
 
 command -v gio >/dev/null 2>&1 || fail 'gio is required (libglib2.0-bin)'
@@ -141,7 +146,8 @@ expect_no_mime() {
 default_lines() {
     local mime output
     for mime in "$@"; do
-        output=$(run_gio_mime "$mime")
+        output=$(run_gio mime "$mime") || fail "gio mime $mime failed"
+        [[ -n $output ]] || fail "gio mime $mime returned no output"
         printf '%s=%s\n' "$mime" "${output%%$'\n'*}"
     done
 }
@@ -358,5 +364,189 @@ make_desktop example.CustomHandler nautilus "$type2;"
 run_gio mime "$type2" example.CustomHandler.desktop
 expect_mime "$type2" example.CustomHandler.desktop
 pass 'GIO preserves user-selected handlers for both AppImage variants'
+
+# Exercise actual GIO activation with inert files and desktop entry commands.
+# Keep File Roller's relevant MIME claims, but replace its command with a stub.
+rm -f "$config/mimeapps.list" "$work/store"
+sed -i 's/^exit 0$/exit 1/' "$bin/zenity"
+roller_id=${roller%.desktop}
+make_desktop "$roller_id" 'record-open roller' "application/zip;$deb;application/x-ms-dos-executable;" "$system_exports/applications"
+update-desktop-database "$apps"
+update-desktop-database "$system_exports/applications"
+cat > "$bin/record-open" <<EOF_RECORD
+#!/bin/sh
+printf '%s\n' "\$@" > "$work/opened.tmp"
+mv "$work/opened.tmp" "$work/opened"
+EOF_RECORD
+chmod +x "$bin/record-open"
+
+printf '!<arch>\ndebian-binary   0           0     0     100644  4         `\n2.0\n' > "$work/sample package.deb"
+test_deb="$work/sample package.deb"
+
+grep -Fxq "Exec=$download_exec %u" "$shipped_help/$download" || fail 'wrong download desktop command'
+grep -Fxq "MimeType=$deb;" "$shipped_help/$download" || fail 'download opener must claim only Debian packages'
+sed "s|^Exec=$download_exec |Exec=$bin/snow-open-app-download |" \
+    "$shipped_help/$download" > "$help_apps/$download"
+sed "s|/usr/libexec/snow-app-install-help|$bin/snow-app-install-help|" \
+    "$tree$download_exec" > "$bin/snow-open-app-download"
+chmod +x "$bin/snow-open-app-download"
+# The shipped help directory has no mimeinfo.cache; exercise it as installed.
+
+expect_offered() {
+    local mime=$1 desktop=$2 output
+    output=$(run_gio mime "$mime")
+    grep -Fxq $'\t'"$desktop" <<< "$output" || fail "$desktop not offered for $mime"
+}
+
+expect_download_action() {
+    local file=$1 mime=$2 id=$3 log=$4 chosen=${5:-} i
+    run_gio info -a standard::content-type "$file" | grep -Fx "  standard::content-type: $mime" >/dev/null ||
+        fail "unexpected MIME type for $file"
+    expect_mime "$mime" "$id"
+    rm -f "$work/dialog" "$work/opened"
+    run_gio open "$file"
+    for ((i = 0; i < 200; i++)); do
+        [[ ! -s $work/$log ]] || break
+        sleep .01
+    done
+    [[ -s $work/$log ]] || fail "GIO did not produce $log for $file"
+    if [[ $log == dialog ]]; then
+        grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail 'download help has no store button'
+        if grep -Fq -- "$file" "$work/dialog"; then fail 'dialog received the download path'; fi
+        [[ ! -e $work/opened && ! -e $work/store ]] || fail 'help launched a handler or the store'
+    else
+        [[ $(head -n 1 "$work/opened") == "$chosen" ]] || fail "wrong handler received $file"
+        # GIO supplies a local path or the corresponding file URI to %u.
+        local uri="file://${file// /%20}"
+        grep -Fxq -- "$file" "$work/opened" || grep -Fxq -- "$uri" "$work/opened" ||
+            fail "handler did not receive the original file: $file"
+        [[ ! -e $work/dialog ]] || fail 'handoff unexpectedly showed the help window'
+    fi
+}
+
+for suite in trixie forky; do
+    # The relevant defaults verbatim from /usr/share/applications/gnome-mimeapps.list
+    # in gnome-session-common (trixie 48.0-1+deb13u1, forky 51.0-2).
+    # GIO resolves x-deb and x-ms-dos-executable to the canonical MIME types.
+    if [[ $suite == trixie ]]; then
+        cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+application/x-deb=gnome-software-local-file-packagekit.desktop;org.gnome.FileRoller.desktop
+EOF
+    else
+        cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+application/vnd.debian.binary-package=gnome-software-local-file-packagekit.desktop;org.gnome.FileRoller.desktop;
+application/x-deb=gnome-software-local-file-packagekit.desktop;org.gnome.FileRoller.desktop;
+application/x-ms-dos-executable=org.gnome.FileRoller.desktop;
+EOF
+    fi
+    data_dirs=$existing_dirs
+    expect_mime "$deb" "$roller"
+    data_dirs=$fallback_dirs
+    expect_download_action "$test_deb" "$deb" "$download" dialog
+    expect_offered "$deb" "$roller"
+    expect_mime application/zip "$roller"
+    pass "$suite defaults: DEB opens help; File Roller stays offered and remains the ZIP default"
+
+    # A registered exact-type handler need not be explicitly set as default.
+    # Use one installation at a time so each scope has to work on its own.
+    for viewer_dir in "$apps" "$system_exports/applications" "$user_exports/applications"; do
+        make_desktop example.PackageViewer 'record-open package-viewer' "$deb;" "$viewer_dir"
+        update-desktop-database "$viewer_dir"
+        [[ ! -e $config/mimeapps.list ]] || fail 'package viewer fixture unexpectedly has a user choice'
+        expect_download_action "$test_deb" "$deb" "$download" opened package-viewer
+
+        # A saved choice of File Roller bypasses the opener even while the
+        # package viewer is installed.
+        run_gio mime "$deb" "$roller"
+        expect_download_action "$test_deb" "$deb" "$roller" opened roller
+        rm -f "$config/mimeapps.list" "$viewer_dir/example.PackageViewer.desktop"
+        update-desktop-database "$viewer_dir"
+    done
+    pass "$suite defaults: installed package viewers receive the DEB; a saved choice bypasses the opener"
+done
+
+# Cold D-Bus activation must deliver the URI before the opener exits.
+viewer=example.ArchiveViewer
+make_desktop "$viewer" /usr/bin/false "$deb;"
+printf 'DBusActivatable=true\n' >> "$apps/$viewer.desktop"
+update-desktop-database "$apps"
+services="$work/data/dbus-1/services"
+mkdir -p "$services"
+cat > "$services/$viewer.service" <<EOF_SERVICE
+[D-BUS Service]
+Name=$viewer
+Exec=/usr/bin/python3 "$bin/dbus-viewer.py"
+EOF_SERVICE
+cat > "$bin/dbus-viewer.py" <<'EOF_VIEWER'
+import os
+from pathlib import Path
+
+from gi.repository import Gio
+
+
+def opened(app, files, count, hint):
+    Path(os.environ["XDG_RUNTIME_DIR"], "opened-uri").write_text(files[0].get_uri())
+    app.quit()
+
+
+app = Gio.Application(application_id="example.ArchiveViewer",
+                      flags=Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.IS_SERVICE)
+app.connect("open", opened)
+app.run(None)
+EOF_VIEWER
+
+open_on_fresh_bus() {
+    env -i PATH="$bin:/usr/bin:/bin" HOME="$work/home" LC_ALL=C \
+        XDG_CONFIG_HOME="$config" XDG_CONFIG_DIRS="$system_config" \
+        XDG_DATA_HOME="$work/data" XDG_DATA_DIRS="$data_dirs" \
+        XDG_RUNTIME_DIR="$work/runtime" XDG_CURRENT_DESKTOP=GNOME \
+        dbus-run-session -- timeout 10 "$bin/snow-open-app-download" "$test_deb"
+}
+rm -f "$work/dialog"
+open_on_fresh_bus || fail 'cold D-Bus launch did not finish'
+printf '%s' "file://${test_deb// /%20}" | cmp -s - "$work/runtime/opened-uri" ||
+    fail 'cold D-Bus handler did not receive the original DEB URI'
+[[ ! -e $work/dialog ]] || fail 'D-Bus handoff unexpectedly showed the help window'
+
+rm "$services/$viewer.service"
+open_on_fresh_bus || fail 'failed D-Bus launch did not finish'
+grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail 'failed D-Bus launch did not show help'
+rm "$apps/$viewer.desktop"
+update-desktop-database "$apps"
+pass 'GIO delivers the DEB to a cold D-Bus app and shows help if activation fails'
+
+# Forky's Debian defaults are still in place from the suite loop. The
+# Debian package default leaves these types untouched: GIO picks File
+# Roller even if Wine is registered in the earlier per-user export directory.
+# Use inert MIME signatures, not runnable programs. Cover the Windows parent
+# type as well as PE, including content-based detection without a suffix.
+windows=application/x-msdownload
+pe=application/vnd.microsoft.portable-executable
+printf 'MZ' > "$work/sample.com"
+printf 'MZ' > "$work/sample parent.exe"
+{ printf 'MZ'; head -c 62 /dev/zero; printf 'PE\0\0'; head -c 256 /dev/zero; } > "$work/sample.exe"
+cp "$work/sample.exe" "$work/sample.scr"
+cp "$work/sample.exe" "$work/sample program"
+
+expect_forky_file_roller() {
+    expect_download_action "$work/sample.com" "$windows" "$roller" opened roller
+    expect_download_action "$work/sample parent.exe" "$windows" "$roller" opened roller
+    expect_download_action "$work/sample.exe" "$pe" "$roller" opened roller
+    expect_download_action "$work/sample.scr" "$pe" "$roller" opened roller
+    expect_download_action "$work/sample program" "$pe" "$roller" opened roller
+}
+expect_forky_file_roller
+
+# Wine 11.0's loader entry, exported as org.winehq.Wine.desktop by Flathub,
+# claims the legacy alias. Exercise the association without running Wine.
+wine=org.winehq.Wine
+make_desktop "$wine" 'record-open wine' 'application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;application/x-mswinurl;' "$user_exports/applications"
+update-desktop-database "$user_exports/applications"
+expect_offered "$windows" "$wine.desktop"
+expect_offered "$pe" "$wine.desktop"
+expect_forky_file_roller
+pass 'Forky defaults: EXE, SCR, COM and extensionless PE still open in File Roller, with or without per-user Wine'
 
 printf 'default-apps test passed\n'

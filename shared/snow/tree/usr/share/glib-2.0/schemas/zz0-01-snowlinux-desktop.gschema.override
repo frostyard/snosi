@@ -4,6 +4,11 @@ enabled-extensions=['logomenu@aryan_k', 'ubuntu-appindicators@ubuntu.com', 'hote
 # GNOME shows each favorite only when its launcher exists.
 favorite-apps=['org.mozilla.firefox.desktop', 'microsoft-edge.desktop', 'com.microsoft.VSCode.desktop', 'org.gnome.TextEditor.desktop', 'io.github.kolunmi.Bazaar.desktop', 'org.frostyard.ChairLift.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Nautilus.desktop']
 
+# Flatpak exports these providers as default-disabled. This vendor default
+# leaves explicit per-account provider choices untouched.
+[org.gnome.desktop.search-providers]
+enabled=['io.github.kolunmi.Bazaar.desktop', 'org.gnome.Calculator.desktop']
+
 [org.gnome.desktop.interface]
 enable-hot-corners=false
 color-scheme='prefer-dark'
@@ -11,6 +16,11 @@ gtk-theme='Snow'
 accent-color='blue'
 font-name='Inter Variable 11'
 document-font-name='Inter Variable 11'
+
+# Files copies the GTK 3 value into GTK 4 on its first start only.
+# GTK 4 already defaults to true, so it needs no override here.
+[org.gtk.Settings.FileChooser]
+sort-directories-first=true
 
 [org.gnome.desktop.wm.preferences]
 button-layout='appmenu:minimize,maximize,close'

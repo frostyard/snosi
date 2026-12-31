@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Debian Bash reads this conffile in both modes (via /etc/profile for login).
+# Append after dpkg and ExtraTrees, without replacing the packaged defaults.
+rc=/etc/bash.bashrc
+hook=/etc/bash_completion.d/snow-brew.sh
+test -f "$rc" && test -r "$hook" || exit 1
+if ! grep -Fqx "[ ! -r $hook ] || . $hook" "$rc"; then
+    printf '\n# Snow Homebrew completion (guarded by the hook).\n[ ! -r %s ] || . %s\n' "$hook" "$hook" >> "$rc"
+fi

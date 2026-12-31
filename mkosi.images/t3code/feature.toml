@@ -1,6 +1,7 @@
 name = "T3 Code"
 summary = "Use your coding assistants from one desktop app"
 description = "Use installed coding assistants such as Claude Code and Codex through one desktop app. Choose this if you want to manage their conversations and review their work from the same place."
+programs = ["T3 Code"]
 
 [links]
 project = "https://github.com/pingdotgg/t3code"

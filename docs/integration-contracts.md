@@ -126,7 +126,7 @@ marker. The preflight unmounts leftover private mounts and resets a marked
 store before another pull. A failed reset stops before pull or stage. The
 only default-store operation is best-effort retirement of the exact legacy
 OS tag; the default store is not repaired or pruned.
-See [ADR-0074](adr/0074-isolate-the-os-download-store.md).
+See [ADR-0077](adr/0077-isolate-the-os-download-store.md).
 
 The sole shipped stager writes key/value files under `/run/snosi/`:
 
@@ -183,6 +183,16 @@ tokens together with updex.
 The motd hook and desktop notifier consume these files; `snosi-update-status`
 uses `update-check` as history. Readers take keys by name, so they ignore keys
 they do not know. 🟢
+
+On Snow and Snowfield the timer-only dispatcher records a scheduled OS
+deferral with a separate presence marker,
+`/run/snosi-update-unmetered/bootc-update-stage/deferred`. It clears the
+marker when the next scheduled attempt proceeds, even if the subsequent
+check fails; reboot clears it as well. This is the last scheduled decision,
+not live network or deployment state. A manual update does not clear it.
+The MOTD and `snosi-update-status` read the marker; it is not an
+`update-check` outcome. Homebrew and feature deferrals are visible only
+in the journal. The Varlink and desktop notification contracts are unchanged.
 `error_class` ([ADR-0029](adr/0029-snosi-health-records-problems.md)) is the
 class of the stderr of the stager's podman and bootc calls, picked by fixed
 patterns; it never holds error text. `snosi-health` reads it for

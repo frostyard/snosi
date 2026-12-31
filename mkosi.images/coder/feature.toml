@@ -1,6 +1,7 @@
 name = "Coder"
 summary = "Host remote development workspaces"
 description = "Host remote development workspaces on infrastructure you control. Choose this if you want to give a team development environments built from shared templates."
+programs = ["Coder"]
 
 [links]
 project = "https://coder.com/docs"

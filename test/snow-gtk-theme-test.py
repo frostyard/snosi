@@ -447,10 +447,11 @@ def check_light_style():
           not any(re.search(r"^\s*disable\s+(snow-|\*)", preset.read_text(), re.M)
                   for preset in USER_PRESETS.glob("*.preset")))
     fragment = SUITES / "trixie/snow.conf"
-    check("shared/suite/trixie/snow.conf adds the tree and python3-gi",
+    check("shared/suite/trixie/snow.conf adds the style tree",
           fragment.is_file()
-          and {"ExtraTrees=%D/shared/suite/trixie/snow-tree", "Packages=python3-gi"}
-          <= set(fragment.read_text().splitlines()))
+          and "ExtraTrees=%D/shared/suite/trixie/snow-tree" in fragment.read_text().splitlines())
+    check("both suites ship the Python GI binding needed on trixie",
+          re.search(r"^(?:Packages=|\s+)python3-gi\s*$", PACKAGES.read_text(), re.M) is not None)
     composition = COMPOSITION.read_text().splitlines()
     check("the Snow composition includes shared/suite/trixie/snow.conf",
           "Include=%D/shared/suite/trixie/snow.conf" in composition)

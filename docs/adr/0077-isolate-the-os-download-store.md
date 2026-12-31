@@ -1,4 +1,4 @@
-# 0074 — Isolate the OS download store
+# 0077 — Isolate the OS download store
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
@@ -48,12 +48,19 @@ terminating Podman in every phase leaves logically consistent storage. A
 termination during import or one that bypasses the stager's TERM trap does
 not get this clean-stop handling.
 
-Unwrapped bootc does not get the private store or its preflight. A local
-`containers-storage` spec will no longer find the retired OS tag in the
-ordinary store on a successful migration. If retirement fails (for example
-because the old store can't be opened), bare bootc can still see that store
-and its errors or stale tag. A registry spec continues to use bootc's
-registry path. Recovery starts only after booting an image with this code.
+A failed import, a failure to capture the required package list, or Ctrl-C
+while a transfer is marked leaves the marker in place. The next pull drops
+the cache and downloads the entire image again. If the failure persists,
+each eligible hourly timer run that still needs the image pays that cost;
+Snow and Snowfield defer scheduled runs on metered networks ([ADR-0075]).
+
+Unwrapped bootc does not get the private store or its preflight. After
+successful migration of a `containers-storage` spec, while the retired OS
+tag remains absent from the default store, a hand-run `bootc upgrade` fails
+with “does not resolve to an image ID” and stages nothing. If tag retirement
+fails, bare bootc can still hit the old store's errors or see a stale tag.
+A registry spec still uses bootc's registry path. Recovery starts only after
+booting an image with this code.
 
 ## Alternatives considered
 
@@ -68,3 +75,5 @@ registry path. Recovery starts only after booting an image with this code.
 - Shapes: [bootc status and update state](../integration-contracts.md#bootc-status-and-update-state)
 - Builds on: [ADR-0025](0025-scope-strict-container-policy-to-bootc-updates.md),
   [ADR-0042](0042-switch-the-bootc-stream-with-snosi-stream.md)
+
+[ADR-0075]: 0075-defer-scheduled-updates-on-metered-connections.md

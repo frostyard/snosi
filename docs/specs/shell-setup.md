@@ -1,6 +1,7 @@
 # Optional shell setup
 
-Snow and Snowfield install these files without activating them.
+Snow and Snowfield install these optional snippets without activating them.
+[Bash completion for Homebrew](../design/overview.md#homebrew-completion) is separate.
 
 ## Loader and links
 
@@ -37,7 +38,7 @@ In its `snow/shell/<shell>.d/`, each link's **literal target** is
 | `20-bat` | Optional cat alias, only for `/usr/bin/cat` or `/bin/cat`; keep a custom alias, function or program earlier on PATH. |
 | `25-eza` | Optional ls alias, only for `/usr/bin/ls` or `/bin/ls`; keep a custom alias, function or program earlier on PATH. The exact stock Debian Bash and Fish colour wrappers can be replaced. |
 | `30-zoxide` | Adds z and zi only when neither is an alias, function, program or (in Fish) abbreviation. Never replaces cd. |
-| `40-fzf` | Ctrl+T picks files via Homebrew's keys-only file. No fzf history, directory shortcut or completion. In Bash, that file also makes Ctrl+Z switch between Emacs and vi editing modes and adds an internal redraw binding. |
+| `40-fzf` | Ctrl+T picks files via Homebrew's keys-only file. This snippet does not set up fzf history, directory shortcuts or completion. In Bash, that file also makes Ctrl+Z switch between Emacs and vi editing modes and adds an internal redraw binding. |
 | `85-direnv` | Environment hook; a project .envrc must still be allowed. |
 | `90-atuin` | Ctrl+R searches history; in Bash and Zsh's vi command mode, use `/`. It does not take Up. No automatic sync, update checks or daemon in this setup. |
 
@@ -50,6 +51,6 @@ the person's Starship config. No font is selected automatically.
 
 Remove a link to turn off one tool or remove the marked line to stop loading
 all of them. In either case reopen the shell. Ordinary shell scripts, root
-shells, and shells without the image loader see no new startup behaviour.
+shells, and shells without the image loader do not load these snippets.
 
 See [ADR-0064](../adr/0064-opt-in-to-shell-setup-with-links.md).

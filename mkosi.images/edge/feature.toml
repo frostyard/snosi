@@ -1,6 +1,7 @@
 name = "Microsoft Edge"
 summary = "Browse the web with Microsoft Edge"
 description = "Browse the web with Microsoft's desktop browser. Choose this if you prefer Edge or need to check that a website works in it on Linux."
+programs = ["Microsoft Edge"]
 
 [links]
 project = "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-supported-operating-systems"

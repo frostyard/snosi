@@ -95,6 +95,7 @@ kernel-initramfs-retry-test.sh	ci	validate.yml
 latest-apt-version-test.sh	ci	validate.yml
 lemonade-sysext-test.sh	ci	validate.yml
 localsend-relocate-test.sh	ci	validate.yml
+metered-updates-test.py	ci	validate.yml
 native-iso-boot-smoke-test.sh	ci	build-installer-iso.yml
 nix-client-group-test.py	ci	validate.yml
 nix-state-ownership-test.py	ci	validate.yml
@@ -127,7 +128,9 @@ snosi-deployments-test.sh	nested	bootc-container-policy-test.sh
 snosi-stream-test.sh	ci	validate.yml
 snow-app-folders-test.py	ci	validate.yml
 snow-avatar-test.py	ci	validate.yml
+snow-desktop-defaults-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
+snow-flatpak-update-test.py	ci	ci.yml
 snow-gtk-theme-test.py	ci	validate.yml
 snow-keyring-mask-test.py	ci	validate.yml
 socat-package-test.sh	ci	validate.yml

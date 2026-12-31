@@ -65,7 +65,7 @@ jobs:
       - name: Install Snow GNOME fixture packages
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends dconf-cli gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+          sudo apt-get install --yes --no-install-recommends dconf-cli gettext gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin libgtk-3-common libgtk-4-common
 
       - name: Show shellcheck version
         run: shellcheck --version
@@ -174,15 +174,15 @@ jobs:
         run: ./test/first-login-trigger-test.sh
 
       - name: Install GIO MIME fixture dependencies
-        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin shared-mime-info desktop-file-utils
+        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin shared-mime-info desktop-file-utils python3-gi
 
       - name: Validate Snow GNOME extension compatibility
         run: node --test test/snow-gnome-extensions.test.mjs
 
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,
-        # missing suggested apps, AppImage help precedence, and shared MIME
-        # path ownership.
+        # missing suggested apps, AppImage help precedence, Debian package
+        # handoff, and shared MIME path ownership.
         run: ./test/default-apps-test.sh
 
       - name: Validate Snow Debian wallpaper and launcher cleanup
@@ -204,6 +204,9 @@ jobs:
 
       - name: Validate Snow app folders
         run: python3 ./test/snow-app-folders-test.py
+
+      - name: Validate Snow terminal and file sorting defaults
+        run: python3 ./test/snow-desktop-defaults-test.py
 
       - name: Validate the Snow GTK theme
         # Static guard: the vendored design tokens match their pin and the
@@ -602,6 +605,9 @@ jobs:
 
       - name: Test OS update timer preset
         run: ./test/bootc-update-timer-preset-test.sh
+
+      - name: Test metered update deferrals
+        run: python3 ./test/metered-updates-test.py
 
       - name: Test preset reconciliation with real systemctl --root
         run: ./test/preset-reconcile-test.sh

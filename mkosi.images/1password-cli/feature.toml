@@ -1,6 +1,7 @@
 name = "1Password command-line tool"
 summary = "Use 1Password from a terminal or script"
 description = "Read and update items in your 1Password vault from the terminal. Choose this if you want to use vault items in scripts without writing secret values into the scripts."
+programs = ["1Password CLI"]
 
 [links]
 documentation = "https://frostyard.org/docs/sysexts/1password-cli/"
