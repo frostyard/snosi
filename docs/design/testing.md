@@ -306,9 +306,11 @@ Broadway, and the wallpapers were loaded through GdkPixbuf, when they were
 written; CI does not repeat any of that.
 `test/snow-flatpak-gtk-themes-test.sh` builds the image's Flatpak GTK 3
 aliases offline in a scratch directory with real Flatpak. It checks the
-Snow/Snowfield hook, discovery from the extra system installation, the
-light and dark resource imports, and that there is no update remote
-([ADR-0067](../adr/0067-provide-stock-gtk-3-fallbacks-in-flatpak.md)). It does
+Snow/Snowfield hook and the installation's `0755` mode. It uses a different
+UID to check discovery, the light and dark resource imports, no update
+remote, and that `flatpak uninstall --unused` leaves both pinned refs in
+the read-only installation
+([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)). It does
 not run a GTK app. For visual acceptance on both Trixie and Forky, boot the
 candidate as a fresh user and upgrade an existing installation with
 LibreOffice already installed. In each, restart Flathub LibreOffice in Dark

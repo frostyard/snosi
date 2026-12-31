@@ -1,4 +1,4 @@
-# 0067 — Provide stock GTK 3 fallbacks in Flatpak
+# 0069 — Provide stock GTK 3 fallbacks in Flatpak
 
 - **Status:** Proposed
 - **Date:** 2026-12-31
@@ -29,6 +29,9 @@ it through `/etc/flatpak/installations.d/snow-gtk-themes.conf` at lower
 priority than the ordinary installation. An explicit theme choice
 still goes through the normal lookup; an installation of either same
 ref in the user's or ordinary system installation takes precedence.
+The build uses Flatpak's user-install mode to create the standalone tree,
+then makes its top directory `0755` for system-wide discovery. It pins both
+refs so `flatpak uninstall --unused` does not try to remove them from `/usr`.
 
 ## Consequences
 

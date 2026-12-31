@@ -266,7 +266,7 @@ user and system apps. It does not replace a theme chosen by a user or an
 administrator. The aliases provide both variants, so LibreOffice's own
 colour-scheme handling can select the right toolbar and icons. Neither alias
 is in the host GTK search path, and neither imports host CSS
-([ADR-0067](../adr/0067-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
+([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
 
 The `zz0-01-snowlinux-desktop.gschema.override` defaults are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and

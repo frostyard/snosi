@@ -30,4 +30,9 @@ for name in Snow Snow-light; do
     flatpak build-export --arch="$arch" --runtime "$work/repo" "$work/build" 3.22
     flatpak build-bundle --arch="$arch" --runtime "$work/repo" "$work/$name.flatpak" "$id" 3.22
     flatpak install --user --noninteractive --no-deps "$work/$name.flatpak"
+    # The next bootc image updates these refs; Flatpak cleanup must leave them alone.
+    flatpak pin --user "runtime/$id/$arch/3.22"
 done
+# Flatpak creates a private top-level directory when building with --user.
+# Once shipped as a system installation it must be readable by other UIDs.
+chmod 0755 "$install_dir"

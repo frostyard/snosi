@@ -198,7 +198,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends flatpak
-          ./test/snow-flatpak-gtk-themes-test.sh
+          sudo ./test/snow-flatpak-gtk-themes-test.sh
 
       - name: Validate remote desktop has no TPM access
         # Static guard: gnome-remote-desktop 48.1 seals RDP credentials in TPM
