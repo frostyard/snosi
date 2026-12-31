@@ -36,8 +36,10 @@ just snowfield
 just floe
 ```
 
-`make verify` is the baseline gate (it needs Node.js from `mise install` and
-`python3`; no root). `make ci` is what `.github/workflows/ci.yml` runs.
+`make verify` is the baseline gate (no root). See the
+[make gate prerequisites](docs/design/testing.md#make-gate), including `gjs`
+and `glib-compile-schemas` for the Snow extension fixtures. `make ci` is what
+`.github/workflows/ci.yml` runs.
 The full static suite is in `test/` and `.github/workflows/validate.yml`.
 Run targeted tests for your changes instead of running unrelated full-system builds.
 

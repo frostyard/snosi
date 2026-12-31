@@ -15,7 +15,9 @@ B4 of core's repository baseline, ADR-0071). It needs no root and no
 credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `verified_download()`, so the gate needs the network and x86_64 Linux;
 `mise install` provides the Node and ShellCheck releases that
-`mise.toml` and `mise.lock` pin. `make verify` runs
+`mise.toml` and `mise.lock` pin. The gate also needs Python 3, and
+its Snow extension fixtures need `gjs` and `glib-compile-schemas`
+(`libglib2.0-bin` on Debian and Ubuntu). `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
 and the two hash-pinned copies of core scripts), `scripts/shellcheck.sh`
@@ -270,6 +272,11 @@ does (base, then each `shared/*/tree` with presets, file over file), runs
 and stub units, and checks that `xfs_healer_start.service` stays enabled. Two
 control runs make it fail on purpose: no snosi presets, and a product tree file
 that replaces a base file with the line.
+`test/snow-gnome-extensions.test.mjs` runs Snow's build guard from the
+make gate and `validate.yml`, with compiled factory defaults and extension
+metadata fixtures for Trixie and Forky. It also checks that the guard names a
+missing extension or Shell major. The fixtures need no image build and do not
+resolve current APT candidates.
 `test/system-monitor-launcher-test.sh` keeps the Logomenu System Monitor
 item on a shipped program: `shared/packages/snow/mkosi.conf` must install
 `gnome-system-monitor` (no `RemovePackages=` may name it),
