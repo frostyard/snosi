@@ -383,6 +383,10 @@ your phone on the same local network, select your computer, and accept the
 pairing request. If you have disabled extensions globally, turn them back on
 first. If the GSConnect tile is off, turn it on too.
 
+Mobile Settings may still show **Browser Add-Ons** links. Ignore them: Snow
+does not ship the browser helper those add-ons need. Phone pairing does not
+require a browser add-on.
+
 While on, GSConnect normally binds UDP and TCP port **1716**. If the TCP port is
 busy it can use TCP **1717–1764**; transfers can listen on TCP **1739–1764**.
 Snow does not configure a firewall for this. Turn the tile off or run

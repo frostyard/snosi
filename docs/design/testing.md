@@ -359,17 +359,20 @@ metadata fixtures for Trixie and Forky. It also checks that the guard names a
 missing extension or Shell major. The fixtures need no image build and do not
 resolve current APT candidates.
 `test/snow-gsconnect-test.py` drives the package patcher and runs the actual GJS
-gate on a private session bus with a Shell stub and a loopback listener. It
-checks that the listener closes on opt-out, unexpected Shell deactivation, or
-Shell exit. It also checks lock keep-alive, no cold start while locked, and
-fail-closed behavior if the lock state cannot be read. It does not test the real GSConnect daemon,
-desktop activation or pairing.
+gate on a private session bus with a Shell stub and a Unix-domain socket
+listener. It checks delayed setting visibility after Shell activation, no
+listener while waiting, and no startup if the settings never agree or Shell
+deactivates during the wait. It also covers closure on opt-out or Shell exit,
+lock keep-alive, no cold start while locked, and unreadable lock state. It
+does not test the real GSConnect daemon, desktop activation or pairing.
 
 On both Debian suites, boot fresh and upgraded Snow accounts with no prior
 GSConnect opt-in. Before enabling, verify no daemon or GSConnect-owned TCP or UDP
 socket after sign-in, opening Files, following SMS/telephone links, requesting
 Mobile Settings, and a direct session-bus activation request. Enable GSConnect
-and pair with a KDE Connect phone on the same network. Switch off the tile,
+and pair with a KDE Connect phone on the same network. Repeat enablement from
+both the command line and the tile, including under disk load, and check that
+the daemon actually starts. Switch off the tile,
 disable the extension, and repeat with the global extensions switch: verify
 the listener closes each time and a subsequent activation request stays off.
 With a paired phone, lock and unlock with keep-alive both on and off, and

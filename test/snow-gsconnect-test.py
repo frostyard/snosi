@@ -119,10 +119,13 @@ def runtime_fixture(root):
     </node>''').interfaces[0]
     locked = False
     lock_reads = 0
+    extension_reads = 0
     lock_readable = True
     info = {'state': GLib.Variant('d', 1), 'path': GLib.Variant('s', f'/{EXTENSION}')}
 
     def reply(_conn, _sender, _path, _iface, _method, parameters, invocation):
+        nonlocal extension_reads
+        extension_reads += 1
         assert parameters.unpack() == (UUID,)
         invocation.return_value(GLib.Variant('(a{sv})', (info,)))
 
@@ -206,7 +209,7 @@ def runtime_fixture(root):
     opted_in = GLib.Variant('as', [UUID])
     empty = GLib.Variant('as', [])
     yes, no = GLib.Variant('b', True), GLib.Variant('b', False)
-    off('disabled in this session')
+    off('cannot verify opt-in')  # no desktop Shell, even with default settings
     set_value(shell, 'enabled-extensions', opted_in)
     off('cannot verify opt-in')  # settings alone do not authorize a start
     bus.register_object('/org/gnome/Shell', interface, reply, None, None)
@@ -221,6 +224,54 @@ def runtime_fixture(root):
     info['state'] = GLib.Variant('d', 2)
     off('image extension is not active')
     info['state'] = GLib.Variant('d', 1)
+
+    # Shell is already ACTIVE but the other process does not yet see the
+    # Shell or tile write. Exercise each delayed key before allowing startup.
+    for index, (settings, key, denied, allowed) in enumerate([
+        (shell, 'enabled-extensions', empty, opted_in),
+        (gsconnect, 'enabled', no, yes),
+    ]):
+        set_value(settings, key, denied)
+        address = root / f'delayed-{index}'
+        before = extension_reads
+        with start(address) as process:
+            try:
+                wait(lambda: extension_reads > before)
+                # Round-trip an ACTIVE event through the waiting main loop
+                # before delivering the delayed write.
+                state(1)
+                wait(lambda: extension_reads >= before + 2)
+                assert process.poll() is None and not address.exists()
+                set_value(settings, key, allowed)
+                wait(lambda: select.select([process.stdout], [], [], 0)[0])
+                assert process.stdout.readline() == 'listening\n', process.stderr.read()
+                connects(address)
+                assert extension_reads >= before + 3
+                set_value(settings, key, denied)
+                stopped(process, address, 'disabled in this session')
+            finally:
+                if process.poll() is None:
+                    process.kill()
+        set_value(settings, key, allowed)
+
+    # ACTIVE without agreeing settings is never enough, even after waiting.
+    set_value(gsconnect, 'enabled', no)
+    off('disabled in this session')
+    before = extension_reads
+    address = root / 'inactive-while-waiting'
+    with start(address) as process:
+        try:
+            wait(lambda: extension_reads > before)
+            state(2)
+            wait(lambda: process.poll() is not None)
+            stdout, stderr = process.communicate()
+            assert process.returncode == 1 and not stdout and not address.exists(), (stdout, stderr)
+            assert 'the image extension is not active' in stderr
+        finally:
+            if process.poll() is None:
+                process.kill()
+    state(1)
+    set_value(gsconnect, 'enabled', yes)
 
     def keep_through_lock(address):
         before = lock_reads
@@ -241,7 +292,7 @@ def runtime_fixture(root):
             keep_through_lock(address)
             set_value(settings, key, denied)
             stopped(process, address, reason)
-            off(reason if key != 'keep-alive-when-locked' else 'image extension is not active')
+            off('the image extension is not active')
         lock(False)
         state(1)
         set_value(settings, key, restored)

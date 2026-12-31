@@ -13,6 +13,7 @@ const lockPath = '/org/frostyard/Snow/GSConnect';
 const extensionPath = `/usr/share/gnome-shell/extensions/${uuid}`;
 // GNOME Shell ExtensionState values on both suites.
 const active = 1;
+const settingsWaitMs = 3000;
 const transitional = [2, 7, 8]; // INACTIVE, DEACTIVATING, ACTIVATING
 
 function stop(reason) {
@@ -28,14 +29,21 @@ try {
     gsconnect = new Gio.Settings({schema_id: 'org.gnome.Shell.Extensions.GSConnect'});
     // Gio's shared session connection already exits on bus closure.
     const bus = Gio.DBus.session;
+    let admitted = false;
     let keptWhileLocked = false;
     let unlockCheck = 0;
 
+    function settingsAllowStart() {
+        return !shell.get_boolean('disable-user-extensions') &&
+            shell.get_strv('enabled-extensions').includes(uuid) &&
+            !shell.get_strv('disabled-extensions').includes(uuid) &&
+            gsconnect.get_boolean('enabled');
+    }
+
     function checkSettings() {
-        if (shell.get_boolean('disable-user-extensions') ||
-            !shell.get_strv('enabled-extensions').includes(uuid) ||
-            shell.get_strv('disabled-extensions').includes(uuid) ||
-            !gsconnect.get_boolean('enabled'))
+        if (!admitted)
+            return;
+        if (!settingsAllowStart())
             stop('disabled in this session');
         if (keptWhileLocked && !gsconnect.get_boolean('keep-alive-when-locked'))
             stop('keep-alive while locked is disabled');
@@ -51,6 +59,12 @@ try {
         return query(shellPath, shellInterface, 'GetExtensionInfo', new GLib.Variant('(s)', [uuid]), '(a{sv})');
     }
 
+    function requireActive() {
+        const info = extensionInfo();
+        if (info.state !== active || info.path !== extensionPath)
+            stop('the image extension is not active');
+    }
+
     function guarded(callback) {
         return (...args) => {
             try {
@@ -59,6 +73,30 @@ try {
                 stop(`cannot verify opt-in: ${error.message}`);
             }
         };
+    }
+
+    function waitForSettings() {
+        if (settingsAllowStart())
+            return;
+
+        // Shell and the tile see their writes before the service's dconf
+        // client does. Let that client catch up, without entering GSConnect's
+        // code or opening a socket. Never grant permission on Shell alone.
+        const deadline = GLib.get_monotonic_time() + settingsWaitMs * 1000;
+        const wait = GLib.MainLoop.new(null, false);
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, guarded(() => {
+            if (GLib.get_monotonic_time() < deadline && !settingsAllowStart())
+                return GLib.SOURCE_CONTINUE;
+            wait.quit();
+            return GLib.SOURCE_REMOVE;
+        }));
+        wait.run();
+
+        if (GLib.get_monotonic_time() >= deadline || !settingsAllowStart())
+            stop('disabled in this session');
+        requireActive();
+        if (!settingsAllowStart())
+            stop('disabled in this session');
     }
 
     function cancelUnlockCheck() {
@@ -117,6 +155,11 @@ try {
     bus.signal_subscribe(shellName, shellInterface, 'ExtensionStateChanged',
         shellPath, uuid, Gio.DBusSignalFlags.NONE,
         guarded((_bus, _sender, _path, _interface, _signal, parameters) => {
+            if (!admitted) {
+                // A queued transition can predate our startup query.
+                requireActive();
+                return;
+            }
             const [, info] = parameters.recursiveUnpack();
             checkRunningState(info);
         }));
@@ -138,11 +181,10 @@ try {
                 stop('GNOME Shell left the session');
         });
 
-    checkSettings();
-    const info = extensionInfo();
     // Lock keep-alive is not permission for cold D-Bus activation.
-    if (info.state !== active || info.path !== extensionPath)
-        stop('the image extension is not active');
+    requireActive();
+    waitForSettings();
+    admitted = true;
 } catch (error) {
     stop(`cannot verify opt-in: ${error.message}`);
 }
