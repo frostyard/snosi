@@ -462,9 +462,12 @@ it needs. Flatpak may remove an unpinned runtime made unused by the update
 if it is end-of-life or eligible for automatic cleanup. If removal fails,
 the update stays installed and the old runtime can be cleaned up later.
 Runtimes that Flatpak pins when you install them directly are kept. If
-system policy denies installation of the new runtime, the updater leaves
-the app unchanged and points you to Bazaar instead of prompting for
-authorization. A change to downloaded app data alone does not
+your account is not an administrator (in the `sudo` group), a system-wide
+app that needs to install a new runtime is left for review in Bazaar
+without downloading the update. Per-user apps and moves to an already
+installed runtime are not subject to this limit. If system policy still
+denies a runtime install, the updater points you to Bazaar instead of
+prompting for authorization. A change to downloaded app data alone does not
 need approval. The review notice does not repeat while the held updates
 are unchanged. Already running apps are not restarted. NetworkManager's
 metered status pauses the background check, not manual updates in Bazaar

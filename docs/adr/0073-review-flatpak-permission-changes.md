@@ -51,10 +51,16 @@ Use the host's libflatpak with interaction disabled, as the signed-in user.
 Use its default dependency sources, like the Flatpak CLI, so a per-user app
 can reuse a system-wide runtime. Do not add a Polkit grant: the existing
 Flatpak policy authorizes ordinary updates for an active session. A system
-runtime install or removal may need additional authorization. If Flatpak
-denies installation of a new system runtime or extension, stop the
-transaction and send the usual Bazaar review notice, without requesting
-authorization. Other install errors remain failures. Check
+runtime install or removal may need additional authorization. Flatpak
+can pull runtime content before its system helper denies installation.
+In `ready-pre-auth`, if a system app move queues installation of its
+destination runtime and the session is not in Debian's `sudo` group,
+hold the update for Bazaar without downloading content. Resolution may
+still fetch remote metadata. This pre-check does not gate per-user moves
+or moves to an installed runtime, and does not replace Polkit. If the
+system helper still denies a runtime install, stop and send the same
+notice without requesting authorization. Other install errors remain
+failures. Check
 `/usr/libexec/snosi-network-is-metered` before fetching updates and again
 before proceeding with each resolved transaction. It returns 0
 only for NetworkManager's `Metered` property values 1 (yes) or 3 (guess yes).
