@@ -1,4 +1,4 @@
-# 0073 — Offer download help for Debian packages
+# 0074 — Offer download help for Debian packages
 
 - **Status:** Proposed
 - **Date:** 2026-12-31

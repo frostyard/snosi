@@ -374,7 +374,7 @@ these cases in an isolated GIO fixture. The window does not run the file and
 only opens Bazaar on request.
 
 The same window also covers `.deb` downloads
-([ADR-0073](../adr/0073-offer-download-help-for-debian-packages.md)). Snow's
+([ADR-0074](../adr/0074-offer-download-help-for-debian-packages.md)). Snow's
 `/etc/xdg/gnome-mimeapps.list` sets the Debian package default ahead of
 Debian's File Roller default. Both suites include `python3-gi` for the
 opener. It forwards `.deb` files to an eligible exact-type handler other
@@ -397,6 +397,49 @@ On a new account, enabling Bazaar's provider does not by itself populate
 results: the store must be opened once and finish loading before store apps
 show up; merely opening and closing it is not enough. Calculator answers work
 immediately. Bazaar results are as old as the store's last refresh.
+
+## Automatic Flatpak updates
+
+Snow and Snowfield check for Flatpak updates in the background while you
+are signed in to the desktop. No check runs in the greeter or when the
+session type cannot be confirmed. `snow-flatpak-update.timer`
+first runs about 15–30 minutes after sign-in, then tries again roughly every
+6 hours. It checks your per-user installation and the default system-wide
+installation without asking for a password. A per-user app can keep using
+its system-wide runtime. The updater leaves sandbox access changes and
+updates it cannot verify for manual review in Bazaar. If an update needs a
+new runtime installed, install the update manually. A change to downloaded
+app data alone does not need approval. The review notice does not repeat
+while the held updates are unchanged. Already running apps are not restarted. NetworkManager's
+metered status pauses the background check, not manual updates in Bazaar
+or Snow Manager. A missing, unknown or failed network status query does not
+pause it.
+
+The app store does not show a switch for Snow's background updates. If you
+previously enabled Bazaar's own **Automatic** updates, its updater stays
+enabled and its choice remains visible until you select **Manual**. Snow
+respects a saved **Manual** choice; it does not change Bazaar's settings.
+
+To stop future Snow checks for your account, run:
+
+```sh
+systemctl --user mask --now snow-flatpak-update.timer
+```
+
+If you previously selected **Manual** in Bazaar and want Snow's updates
+back, clear the saved choice inside the Bazaar Flatpak. Resetting the key
+leaves Bazaar's own updater off; it does not select **Automatic**:
+
+```sh
+flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
+```
+
+If you also masked the timer, run
+`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
+Other signed-in accounts have their own settings and can still update shared
+apps.
+See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
+transaction and network checks.
 
 ## First login
 
