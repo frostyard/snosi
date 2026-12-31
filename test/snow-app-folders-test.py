@@ -25,18 +25,18 @@ KEYFILES = REPO / "shared/snow/tree/etc/dconf/db/distro.d"
 
 EXPECTED = {
     "Office": [
+        "org.libreoffice.LibreOffice.writer.desktop",
+        "org.libreoffice.LibreOffice.calc.desktop",
+        "org.libreoffice.LibreOffice.impress.desktop",
         "org.gnome.Evince.desktop",
         "org.gnome.SimpleScan.desktop",
         "com.github.flxzt.rnote.desktop",
         "md.obsidian.Obsidian.desktop",
         "org.onlyoffice.desktopeditors.desktop",
+        "org.libreoffice.LibreOffice.draw.desktop",
         "org.libreoffice.LibreOffice.desktop",
         "org.libreoffice.LibreOffice.base.desktop",
-        "org.libreoffice.LibreOffice.calc.desktop",
-        "org.libreoffice.LibreOffice.draw.desktop",
-        "org.libreoffice.LibreOffice.impress.desktop",
         "org.libreoffice.LibreOffice.math.desktop",
-        "org.libreoffice.LibreOffice.writer.desktop",
     ],
     "PhotosMusicVideo": [
         "org.gnome.Loupe.desktop",
