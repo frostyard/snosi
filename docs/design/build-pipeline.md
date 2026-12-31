@@ -488,7 +488,9 @@ uses the older copies on rollback. Removed links stay, and
 `snosi-etc-drift-report` reports them, except known inert links such as the
 removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`)
 and the two global wants links for GNOME Keyring units masked on Trixie Snow
-and Snowfield.
+and Snowfield. The three former SSH enablement records (service, socket and
+alias) are also omitted from the drift report: they represent a change to
+the new-install default, not a change to local enablement.
 
 Without a deployment-local snapshot, reconciliation uses the legacy
 snapshot and removal report in `/var/lib/snosi` if present, without updating
@@ -535,11 +537,12 @@ initramfs of every product that ships it, and the sealed
 
 ### Snow SSH enablement
 
-[ADR-0080](../adr/0080-leave-ssh-off-on-new-snow-installs.md) adds the
+[ADR-0081](../adr/0081-leave-ssh-off-on-new-snow-installs.md) adds the
 `08-snow-ssh.preset` file to the shared Snow/Snowfield tree. The build guard
 checks for SSH listener enablement in both the stripped manifest and
 systemd's remaining unit links. `snow-ssh-first-boot.service` waits for `/var`
-and checks Firn's key paths only on a true first boot. The enablement-model
+and checks Firn's key paths only on a true first boot. The unit flushes key
+opt-in enablement before `first-boot-complete.target`. The enablement-model
 migration shadows the SSH preset in `/run` for its one migration boot.
 See the [SSH validation matrix](testing.md#snow-ssh-default).
 

@@ -614,7 +614,7 @@ compositions' preset trees and Debian SSH unit install sections. It checks
 first-boot preset results, installer-key detection, the migration override
 and the enable-only preset behavior. It does not boot a guest or verify
 sign-in. The Snow build also checks the actual image's enablement manifest
-and remaining links. See [ADR-0080](../adr/0080-leave-ssh-off-on-new-snow-installs.md).
+and remaining links. See [ADR-0081](../adr/0081-leave-ssh-off-on-new-snow-installs.md).
 
 Before merging, validate the candidate against the published image for each
 suite (Trixie and Forky), with the published Firn ISO:
@@ -623,7 +623,8 @@ suite (Trixie and Forky), with the published Firn ISO:
   on port 22, then repeat after reboot and an OS update. Include Snowfield
   as the second consumer of the Snow composition.
 - Install with only a root key and then with only a local user key. Check
-  real key sign-in on the first boot, then after a reboot.
+  real key sign-in on the first boot, then after a reboot. Interrupt a keyed
+  install's first boot before machine-ID commit and check sign-in on retry.
 - On a keyless install, use Settings → System → Secure Shell to turn SSH on.
   Check a real password sign-in, reboot, update and roll back to the
   deployment on which SSH was turned on. Turn SSH off again and check port 22.

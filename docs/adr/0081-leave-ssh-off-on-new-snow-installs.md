@@ -1,4 +1,4 @@
-# 0080 — Leave SSH off on new Snow installs
+# 0081 — Leave SSH off on new Snow installs
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
@@ -47,5 +47,5 @@ Snow SSH file, so the migration uses the same policy for SSH as before.
 - Shapes: [build pipeline](../design/build-pipeline.md#snow-ssh-enablement),
   [testing](../design/testing.md#snow-ssh-default)
 - Builds on: [ADR-0002](0002-ship-no-enablement-symlinks-in-etc.md),
-- Uses a first-boot, create-only exception under [ADR-0003](0003-runtime-etc-mutation-ban.md).
   [ADR-0046](0046-preset-new-unit-names-on-upgrade.md)
+- Uses a first-boot, create-only exception under [ADR-0003](0003-runtime-etc-mutation-ban.md).

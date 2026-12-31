@@ -1,6 +1,6 @@
 # 0003 — Ban runtime /etc mutation, enforced by scanning payload directories
 
-- **Status:** Accepted; [ADR-0080](0080-leave-ssh-off-on-new-snow-installs.md) records the first-boot SSH exception
+- **Status:** Accepted; [ADR-0081](0081-leave-ssh-off-on-new-snow-installs.md) records the first-boot SSH exception
 - **Date:** 2026-08-12
 
 ## Context

@@ -80,7 +80,8 @@ keeps the relevant AppArmor profile in complain mode).
    repeating `--domain`.
 
 3. Sign in. At the GDM screen choose **Not listed?** and enter the UPN
-   (`user@example.com`). Over SSH:
+   (`user@example.com`). For SSH sign-in, turn on SSH first. On Snow and
+   Snowfield, use **Settings → System → Secure Shell**. Then run:
 
    ```bash
    ssh 'user@example.com'@host

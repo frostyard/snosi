@@ -224,8 +224,10 @@ Once you are connected, install with Firn:
 4. Set the hostname, locale, time zone, and first user and groups. If your
    installer offers the keyboard layout picker on a later page instead of
    **Welcome**, choose your layout there. Add SSH keys and system Flatpaks
-   if you want them. On the graphical installer's **Region** page, type a
-   city name in **Time zone** and pick a match.
+   if you want them. On Snow and Snowfield, adding an SSH key also turns on
+   SSH; without a key, SSH stays off until you turn it on in **Settings → System → Secure Shell**.
+   On the graphical installer's **Region** page, type a city name in **Time zone**
+   and pick a match.
 5. Review the generated recipe. Confirm erasure by typing the exact target-disk
    path; a mismatch aborts before destructive work.
 6. Wait for payload verification and installation to finish. If Firn displays
