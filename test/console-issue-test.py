@@ -8,6 +8,7 @@ An installed-image update is needed to test bootc's preservation of local edits.
 import os
 import platform
 import pty
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -25,13 +26,18 @@ assert include not in installer.splitlines(), "The installer must keep its own b
 config = (ROOT / FRAGMENT / "mkosi.conf").read_text().splitlines()
 assert f"ExtraTrees=%D/{FRAGMENT}/tree" in config, "The banner must land after dpkg"
 issue = ROOT / FRAGMENT / "tree/etc/issue"
-assert issue.read_bytes() == b"\\S{NAME} \\n \\l\n", "Use NAME and keep the hostname and tty escapes"
+assert issue.read_bytes() == b"\\S{NAME} \\n \\l\n\n", "Use NAME and keep Debian's console layout"
+
+# Non-root developer shells may leave the system administration dirs off PATH.
+agetty = shutil.which("agetty") or shutil.which("agetty", path="/usr/sbin:/sbin")
+if agetty is None:
+    raise SystemExit("console-issue-test: agetty (util-linux) is required")
 
 # --show-issue reads terminal attributes even though it doesn't start login.
 master, slave = pty.openpty()
 try:
     rendered = subprocess.run(
-        ["agetty", "--show-issue", "--issue-file", str(issue)],
+        [agetty, "--show-issue", "--issue-file", str(issue)],
         stdin=slave,
         capture_output=True,
         text=True,
@@ -44,4 +50,5 @@ finally:
 
 name = platform.freedesktop_os_release()["NAME"]
 assert rendered.lstrip("\n").startswith(name + " "), repr(rendered)
+assert rendered.endswith("\n\n"), repr(rendered)
 print("PASS: the shared bootc banner displays the os-release NAME")
