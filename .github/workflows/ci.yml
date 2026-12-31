@@ -36,7 +36,7 @@ jobs:
       - name: Install Snow GNOME fixture packages
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends dconf-cli gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+          sudo apt-get install --yes --no-install-recommends dconf-cli gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin libgtk-3-common libgtk-4-common
 
       # mise.toml and mise.lock are the only source of the Node pin: this
       # installs the locked, checksum-verified Node, as `mise install` does

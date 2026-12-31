@@ -83,11 +83,17 @@ the VM handoff.
 
 ## Snow Files and file chooser sorting
 
-Snow and Snowfield set `sort-directories-first=true` in
-`org.gtk.gtk4.Settings.FileChooser` and `org.gtk.Settings.FileChooser`. Files
-reads the GTK 4 setting on both suites, so these factory defaults cover Files
-and both GTK file pickers; the shipped Nautilus schemas have no separate
-sorting key. The overrides are not locks, and a user's own sort choice wins.
+Snow and Snowfield set `sort-directories-first=true` in GTK 3's
+`org.gtk.Settings.FileChooser`. GTK 4's `org.gtk.gtk4.Settings.FileChooser`
+already defaults to true on both suites, so it needs no override. On its first
+start, Files copies the GTK 3 value into its GTK 4 setting. Files and both GTK
+file pickers therefore list folders first for new accounts.
+
+There is no migration for accounts that have already opened Files: their
+stored GTK 4 value is left unchanged, including an old off value. If you have
+used Files before, turn on **Sort Folders Before Files** in Files' preferences
+yourself. Stored GTK 3 and GTK 4 choices otherwise win over these factory
+defaults; the image rewrites no user setting.
 
 Sundog explicitly selects Plasma's executable helpers, settings and editors,
 System Monitor, Hunspell English spelling, Dolphin preview plugins, wallet
@@ -182,8 +188,10 @@ through GVfs FUSE; the action is absent for locations without a local path.
 
 Each suite has one overridable factory Ctrl+Alt+T default:
 `/usr/bin/ptyxis --new-window` on Trixie and
-`/usr/bin/igloo-terminal --new-window` on Forky. An existing custom shortcut
-list suppresses the factory list, and the image rewrites no user shortcut.
+`/usr/bin/igloo-terminal --new-window` on Forky. The shortcut reaches new and
+existing accounts that have not set a custom shortcut list. Any existing list,
+including an empty one, suppresses the factory list; the image rewrites no user
+shortcut.
 Shortcuts that call `ptyxis` run Ptyxis directly on Trixie and still work
 through the command alias on Forky. Replacing Ptyxis also drops its
 `xdg-terminal-exec` dependency from the Forky image; Igloo still provides the

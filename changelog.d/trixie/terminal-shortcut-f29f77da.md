@@ -1,2 +1,2 @@
 ### Fixed
-- Trixie Snow and Snowfield now have a default Ctrl+Alt+T shortcut that opens Ptyxis.
+- Ctrl+Alt+T opens Ptyxis on Trixie Snow and Snowfield for every account that has not set its own custom shortcut list.

@@ -106,6 +106,16 @@ def main():
                 "(install the GNOME and GTK common schema packages)"
             )
 
+    override = OVERRIDE.read_text()
+    assert "[org.gtk.Settings.FileChooser]" in override
+    assert "[org.gtk.gtk4.Settings.FileChooser]" not in override, \
+        "GTK 4 already defaults to folders first and needs no redundant override"
+    gtk4_schema = (SYSTEM_SCHEMAS / "org.gtk.gtk4.Settings.FileChooser.gschema.xml").read_text()
+    assert re.search(
+        r'<key type="b" name="sort-directories-first">\s*<default>true</default>',
+        gtk4_schema,
+    ), "GTK 4 must retain its stock folders-first default"
+
     trixie_packages = (REPO / "shared/packages/snow/trixie.conf").read_text()
     assert re.search(r"^Packages=ptyxis$", trixie_packages, re.MULTILINE), \
         "Trixie Snow must select the terminal named by its factory shortcut"
@@ -149,6 +159,7 @@ def main():
             assert read_dconf(env, TERMINAL_PATH + "name") == repr("Terminal")
             assert read_dconf(env, TERMINAL_PATH + "command") == repr(EXPECTED_COMMANDS[suite])
             assert read_dconf(env, TERMINAL_PATH + "binding") == repr("<Control><Alt>t")
+            # No stored user values: new accounts get folders first in both schemas.
             for schema in SORT_SCHEMAS:
                 assert read_setting(env, schema, "sort-directories-first") == "true", \
                     f"{suite} {schema} does not default to folders first"
@@ -174,6 +185,7 @@ def main():
             distro_database = databases / suite
             profile = write_profile(root, f"{suite}-custom", [custom_database, distro_database])
             env = environment(root, schemas, profile)
+            # Stored values model an account that already opened Files; they win unchanged.
             for schema in SORT_SCHEMAS:
                 assert read_setting(env, schema, "sort-directories-first") == "false", \
                     f"{suite} overwrote the user's {schema} sort choice"
@@ -183,7 +195,7 @@ def main():
             assert read_dconf(env, PERSONAL_PATH + "command") == repr("/usr/bin/true")
             assert read_dconf(env, PERSONAL_PATH + "binding") == repr("<Control><Alt>p")
 
-    print("PASS: compiled Snow defaults provide one terminal shortcut and folders first; user choices win")
+    print("PASS: compiled defaults provide folders first and a terminal shortcut without replacing stored user choices")
 
 
 if __name__ == "__main__":

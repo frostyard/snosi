@@ -12,11 +12,9 @@ accent-color='blue'
 font-name='Inter Variable 11'
 document-font-name='Inter Variable 11'
 
-# Files reads the GTK 4 chooser setting; keep GTK 3 pickers consistent.
+# Files copies the GTK 3 value into GTK 4 on its first start only.
+# GTK 4 already defaults to true, so it needs no override here.
 [org.gtk.Settings.FileChooser]
-sort-directories-first=true
-
-[org.gtk.gtk4.Settings.FileChooser]
 sort-directories-first=true
 
 [org.gnome.desktop.wm.preferences]

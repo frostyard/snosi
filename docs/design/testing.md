@@ -28,9 +28,10 @@ test checks the folder layout and verifies that a higher-priority folder list
 wins. The desktop-defaults test strict-compiles the override against the real
 GTK 3 and GTK 4 schemas, compiles the shared and per-suite dconf keyfiles for
 both suites, and checks the single terminal shortcut, folders-first defaults
-and higher-priority user shortcut and sort choices. Files reads the GTK 4
-file-chooser setting; no separate Nautilus sorting key is set. Neither test
-starts GNOME.
+and higher-priority user shortcut and sort choices. It also checks that GTK 4
+retains its stock `true` default without a redundant override. On first start,
+Files copies the GTK 3 value into GTK 4; accounts that already opened Files
+keep their stored GTK 4 value. Neither test starts GNOME or performs that copy.
 
 The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
 

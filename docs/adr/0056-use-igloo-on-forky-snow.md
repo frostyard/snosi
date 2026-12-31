@@ -35,10 +35,11 @@ command stay unchanged.
   Snowfield receive neither launcher hook nor shortcut. Trixie Snow and
   Snowfield receive their own Ptyxis shortcut, not the Forky Igloo hook.
 - Existing pins to the Ptyxis desktop ID and shortcuts calling `ptyxis`
-  resolve to the booted image's terminal. On both suites, existing custom
-  keybinding lists take precedence over the factory Ctrl+Alt+T binding.
-  Rolling back selects the older deployment's launcher, command and factory
-  defaults; the image does not migrate dconf or favorites. Igloo's own
+  resolve to the booted image's terminal. On both suites, new and existing
+  accounts that have not set a custom keybinding list receive the factory
+  Ctrl+Alt+T binding; any existing list takes precedence. Rolling back selects
+  the older deployment's launcher, command and factory defaults; the image does
+  not migrate dconf or favorites. Igloo's own
   first-use import of compatible Ptyxis preferences does not remove the
   Ptyxis data.
 - The Igloo Flatpak can remain installed, but it shares the canonical
