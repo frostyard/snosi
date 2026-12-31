@@ -187,6 +187,10 @@ Image builds have four phases, in order:
    `/usr/libexec/snosi-health-report`, and it fails a build that ships
    `/etc/snosi-health` ([ADR-0029](../adr/0029-snosi-health-records-problems.md),
    [ADR-0030](../adr/0030-floe-sends-problem-reports-with-admin-consent.md)).
+   `shared/outformat/image/finalize/bootc-finalize-durable.finalize` rejects a
+   finished bootc image without a readable, non-empty regular
+   `bootc-finalize-staged.service.d/10-durable.conf` under
+   `/usr/lib/systemd/system/`.
    `shared/bootc-secure/finalize/coredump.finalize` (secure composition)
    fails the build unless systemd-coredump ships with `Storage=none`,
    `ProcessSizeMax` at most 1G, `%d` and `%F` in `kernel.core_pattern`, no
@@ -235,7 +239,7 @@ when the forky fragments are cut out. The suite-specific content today:
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
 | dracut TPM module list (`20-tpm-luks.conf`) | `systemd-pcrphase` (dracut 106) | `systemd-pcrextend` (dracut 112), in `shared/suite/forky/{base,floe,snow}-tree` |
 | Product APT backports source and pin (`shared/floe/tree`, `shared/snow/tree`) | `trixie-backports` | `forky-backports`, in `shared/suite/forky/floe-tree` (Floe and Sundog, added last by `shared/suite/forky/floe.conf`) and `shared/suite/forky/snow-tree` (Snow and Snowfield, added last by `shared/suite/forky/snow.conf`) |
-| GTK 4 light style (Snow, Snowfield; [ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)) | `shared/suite/trixie/snow.conf`: `python3-gi`, and `shared/suite/trixie/snow-tree` with the `Snow-light` theme, `snow-gtk-style.service` and the dconf `user` profile | `Snow/gtk-4.0/gtk.css` in `shared/suite/forky/snow-tree`: GTK follows the style itself |
+| GTK 4 light style (Snow, Snowfield; [ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)) | `shared/suite/trixie/snow.conf` adds `shared/suite/trixie/snow-tree` with the `Snow-light` theme, `snow-gtk-style.service` and the dconf `user` profile | `Snow/gtk-4.0/gtk.css` in `shared/suite/forky/snow-tree`: GTK follows the style itself |
 | Native libadwaita colours (Snow, Snowfield; [ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)) | Shared comment-only `Snow/libadwaita/gtk.css`, no skel import | `shared/suite/forky/snow-tree` replaces the import target with dark, normal-contrast colours and seeds the one-line import in `/etc/skel/.config/gtk-4.0/gtk.css` |
 | First-login keyring (Snow, Snowfield; [Debian #1035061](https://bugs.debian.org/1035061)) | `shared/suite/trixie/snow.conf` masks the packaged `gnome-keyring-daemon` user socket and service in `/usr` after dpkg; its user preset disables both names. PAM can start the daemon on password login without a race against these units. Existing `/etc` wants links cannot start the masked units. The GCR, OpenSSH and GnuPG agent units are unchanged. Remove the masks and preset when trixie retires or Debian ships the fix there. | The package includes the upstream fix; no mask or preset override. |
 | `/var` outcome map | `var-outcomes.txt` plus `var-outcomes.trixie.txt` | `var-outcomes.txt` plus `var-outcomes.forky.txt` |
@@ -399,14 +403,23 @@ line distinguishes a verified download from a verified unlock; see the
 The desktop helper is ack-gated per digest and requires `libnotify-bin` on
 graphical products.
 
+At shutdown, the `bootc-finalize-staged.service` drop-in syncs `/sysroot` to
+reduce the risk of losing merged `/etc`. It also syncs `/boot` and requests a
+FAT device cache flush if the ESP is mounted there. It does not mount the
+ESP; encrypted installs on bootc 1.17.5 may have no `/boot` automount, in
+which case the drop-in does not flush the ESP
+([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
+
 ### Metered connections
 
 The Snow and Snowfield tree redirects `bootc-update-stage.timer`,
 `brew-update.timer`, `brew-upgrade.timer` and `updex-update.timer` to instances of
 `snosi-update-unmetered@.service`. After network-online, the dispatcher
-uses `/usr/libexec/snosi-network-is-metered` to read NetworkManager's
-system-wide D-Bus `Metered` property via `Properties.Get` with a two-second
-reply timeout and no service auto-start.
+uses the base-owned `/usr/libexec/snosi-network-is-metered`, also used by
+the [automatic Flatpak updater](../adr/0073-review-flatpak-permission-changes.md).
+The helper reads NetworkManager's system-wide D-Bus `Metered` property
+via `Properties.Get` with a two-second reply timeout and no service
+auto-start.
 Only `1` (yes) or `3` (guess yes) causes a skip. Unknown, no
 NetworkManager and failed queries leave the original update path available.
 

@@ -4,6 +4,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SNOW_USR = ROOT / "shared/snow/tree/usr"
 BASE = ROOT / "mkosi.images/base/mkosi.extra"
 DISPATCH = SNOW_USR / "libexec/snosi-update-unmetered"
-PROBE = SNOW_USR / "libexec/snosi-network-is-metered"
+PROBE = BASE / "usr/libexec/snosi-network-is-metered"
 BREW_UNITS = ("brew-update", "brew-upgrade")
 DROP_IN_UNITS = ("bootc-update-stage", "updex-update")
 UNITS = DROP_IN_UNITS + BREW_UNITS
@@ -23,6 +24,10 @@ class MeteredUpdates(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
+        # Model the built image: base and Snow files share /usr/libexec.
+        self.dispatch = self.work / DISPATCH.name
+        shutil.copy2(DISPATCH, self.dispatch)
+        shutil.copy2(PROBE, self.work / PROBE.name)
         self.record = self.work / "calls"
         self.notice = self.work / "deferred"
         self.env = {**os.environ, "PATH": f"{self.work}:{os.defpath}",
@@ -54,7 +59,7 @@ esac
 
     def scheduled_run(self, unit, reply, bus_rc=0, start_rc=0, failed_rc=1):
         self.record.unlink(missing_ok=True)
-        result = subprocess.run([DISPATCH, unit], text=True, capture_output=True,
+        result = subprocess.run([self.dispatch, unit], text=True, capture_output=True,
                                 env={**self.env, "REPLY": reply, "BUS_RC": str(bus_rc),
                                      "SYSTEMCTL_RC": str(start_rc), "FAILED_RC": str(failed_rc)}, timeout=5)
         return result, self.record.read_text().splitlines()
@@ -99,6 +104,10 @@ esac
                                          "is-failed --quiet brew-upgrade.service"])
 
     def test_product_and_timer_wiring(self):
+        providers = subprocess.check_output(
+            ["git", "ls-files", ":(glob)**/usr/libexec/snosi-network-is-metered"],
+            cwd=ROOT, text=True).splitlines()
+        self.assertEqual(providers, [PROBE.relative_to(ROOT).as_posix()])
         system = SNOW_USR / "lib/systemd/system"
         service = (system / "snosi-update-unmetered@.service").read_text()
         self.assertIn("Type=oneshot\n", service)

@@ -1,0 +1,8 @@
+[Unit]
+Description=Check for automatic Flatpak updates in the desktop session
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=15min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=15min

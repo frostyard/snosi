@@ -5,17 +5,27 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 tree="$root/shared/snow/tree"
 list="$tree/etc/xdg/gnome-mimeapps.list"
+help_id=org.frostyard.Snow.AppInstallHelp
+help_exec=/usr/libexec/snow-app-install-help
+help_data=/usr/share/snow/app-install-help
+shipped_help="$tree$help_data/applications"
+type1=application/x-iso9660-appimage
+type2=application/vnd.appimage
 
 fail() { echo "default-apps-test: $*" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$1"; }
 
 [[ -f $list ]] || fail 'shared/snow/tree/etc/xdg/gnome-mimeapps.list is missing'
-[[ ! -e $tree/etc/xdg/mimeapps.list ]] || fail 'Snow must not ship mimeapps.list; it would collide with desktop app sysexts'
+system_mimeapps="$tree/etc/xdg/mimeapps.list"
+[[ ! -e $system_mimeapps && ! -L $system_mimeapps ]] ||
+    fail 'Snow must not ship /etc/xdg/mimeapps.list; it would collide with desktop app sysexts'
 
 expected_associations='x-scheme-handler/mailto=org.mozilla.thunderbird_esr.desktop
 x-scheme-handler/appstream=io.github.kolunmi.Bazaar.desktop
 application/vnd.flatpak.ref=io.github.kolunmi.Bazaar.desktop
 application/vnd.flatpak=io.github.kolunmi.Bazaar.desktop
+audio/flac=org.gnome.Decibels.desktop
+audio/x-flac=org.gnome.Decibels.desktop
 application/zip=org.gnome.FileRoller.desktop
 application/x-7z-compressed=org.gnome.FileRoller.desktop
 application/vnd.rar=org.gnome.FileRoller.desktop
@@ -32,14 +42,21 @@ if grep -Eq 'application/vnd\.flatpak\.repo|\.flatpakrepo|flatpakrepo' "$list"; 
     fail 'gnome-mimeapps.list must not associate flatpakrepo with Bazaar'
 fi
 
-# The exact shared /usr/share/applications/mimeapps.list name is reserved by
-# sysext authors. gnome-mimeapps.list is a different deployment-owned name.
-if collision=$(find "$tree" \( -type f -o -type l \) -name mimeapps.list -print -quit) && [[ -n $collision ]]; then
-    fail "Snow payload collides with the sysext-owned shared path: $collision"
+# The shared /usr/share/applications/mimeapps.list path is reserved by
+# sysext authors. The help fallback has its own XDG data directory.
+collision=$(find "$tree" -name mimeapps.list ! -path "$shipped_help/mimeapps.list" -print -quit)
+[[ -z $collision ]] || fail "Snow payload ships another mimeapps.list: $collision"
+printf '[Added Associations]\n%s=%s.desktop;\n%s=%s.desktop;\n' "$type2" "$help_id" "$type1" "$help_id" |
+    cmp -s - "$shipped_help/mimeapps.list" || fail 'help must add only the two AppImage associations, with no defaults'
+if grep -Fq "$help_id.desktop" "$list"; then
+    fail 'app install help must not be a GNOME system default'
 fi
+[[ ! -e $tree/usr/share/applications/$help_id.desktop ]] ||
+    fail 'app install help must not compete in the main applications directory'
 pass 'static default-app associations and shared-path guards'
 
 command -v gio >/dev/null 2>&1 || fail 'gio is required (libglib2.0-bin)'
+command -v update-desktop-database >/dev/null 2>&1 || fail 'update-desktop-database is required (desktop-file-utils)'
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -55,8 +72,8 @@ cp "$list" "$system_config/gnome-mimeapps.list"
 [[ ! -e $config/mimeapps.list ]] || fail 'fixture unexpectedly starts with a user MIME choice'
 
 make_desktop() {
-    local id=$1 exec=$2 mime=$3
-    cat > "$apps/$id.desktop" <<EOF
+    local id=$1 exec=$2 mime=$3 dir=${4:-$apps}
+    cat > "$dir/$id.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=$id
@@ -64,13 +81,16 @@ Exec=$exec %u
 MimeType=$mime
 EOF
 }
-for executable in thunderbird firefox bazaar warehouse file-roller nautilus; do
+for executable in thunderbird firefox bazaar warehouse file-roller nautilus decibels; do
     printf '#!/bin/sh\nexit 0\n' > "$bin/$executable"
     chmod +x "$bin/$executable"
 done
 make_desktop org.mozilla.thunderbird_esr thunderbird 'x-scheme-handler/mailto;'
 make_desktop io.github.kolunmi.Bazaar bazaar 'x-scheme-handler/appstream;application/vnd.flatpak.ref;application/vnd.flatpak'
-make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;'
+# Relevant Flatpak declarations: Firefox claims canonical audio/flac;
+# Audio Player claims audio/mpeg and the audio/x-flac alias instead.
+make_desktop org.gnome.Decibels decibels 'audio/mpeg;audio/x-flac;audio/x-mp3;audio/x-mpeg;'
+make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;audio/flac;'
 make_desktop io.github.flattool.Warehouse warehouse 'application/vnd.flatpak.ref;application/vnd.flatpak;x-scheme-handler/appstream'
 make_desktop org.gnome.FileRoller file-roller 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
 make_desktop org.gnome.Nautilus nautilus 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
@@ -81,23 +101,27 @@ x-scheme-handler/mailto=org.mozilla.firefox.desktop;
 x-scheme-handler/appstream=io.github.flattool.Warehouse.desktop;
 application/vnd.flatpak.ref=io.github.flattool.Warehouse.desktop;
 application/vnd.flatpak=io.github.flattool.Warehouse.desktop;
+audio/flac=org.mozilla.firefox.desktop;
+audio/mpeg=org.gnome.Decibels.desktop;
+audio/x-flac=org.gnome.Decibels.desktop;
 application/zip=org.gnome.Nautilus.desktop;
 application/x-7z-compressed=org.gnome.Nautilus.desktop;
 application/vnd.rar=org.gnome.Nautilus.desktop;
 application/x-tar=org.gnome.Nautilus.desktop;
 EOF
 
-run_gio_mime() {
+data_dirs=$data
+run_gio() {
     env -i PATH="$bin:/usr/bin:/bin" HOME="$work/home" LC_ALL=C \
         XDG_CONFIG_HOME="$config" XDG_CONFIG_DIRS="$system_config" \
-        XDG_DATA_HOME="$work/data" XDG_DATA_DIRS="$data" \
+        XDG_DATA_HOME="$work/data" XDG_DATA_DIRS="$data_dirs" \
         XDG_RUNTIME_DIR="$work/runtime" XDG_CURRENT_DESKTOP=GNOME \
-        gio mime "$1"
+        gio "$@"
 }
 
 expect_mime() {
     local mime=$1 desktop=$2 output default_line
-    output=$(run_gio_mime "$mime")
+    output=$(run_gio mime "$mime")
     default_line=${output%%$'\n'*}
     # Only the first line reports the default; later lines list other handlers.
     # Match the exact desktop ID without depending on how GLib quotes the MIME type.
@@ -107,11 +131,19 @@ expect_mime() {
 
 expect_no_mime() {
     local mime=$1 output default_line
-    output=$(run_gio_mime "$mime")
+    output=$(run_gio mime "$mime")
     default_line=${output%%$'\n'*}
-    # run_gio_mime fixes the message locale; ignore the quoted MIME type.
+    # run_gio fixes the message locale; ignore the quoted MIME type.
     [[ $default_line == 'No default applications for '* ]] ||
         fail "gio mime $mime unexpectedly has a default: $default_line"
+}
+
+default_lines() {
+    local mime output
+    for mime in "$@"; do
+        output=$(run_gio_mime "$mime")
+        printf '%s=%s\n' "$mime" "${output%%$'\n'*}"
+    done
 }
 
 # All-suggested-app case.
@@ -119,6 +151,9 @@ expect_mime x-scheme-handler/mailto org.mozilla.thunderbird_esr.desktop
 expect_mime x-scheme-handler/appstream io.github.kolunmi.Bazaar.desktop
 expect_mime application/vnd.flatpak.ref io.github.kolunmi.Bazaar.desktop
 expect_mime application/vnd.flatpak io.github.kolunmi.Bazaar.desktop
+expect_mime audio/flac org.gnome.Decibels.desktop
+expect_mime audio/x-flac org.gnome.Decibels.desktop
+expect_mime audio/mpeg org.gnome.Decibels.desktop
 expect_mime application/zip org.gnome.FileRoller.desktop
 expect_mime application/x-7z-compressed org.gnome.FileRoller.desktop
 expect_mime application/vnd.rar org.gnome.FileRoller.desktop
@@ -133,6 +168,7 @@ x-scheme-handler/mailto=org.mozilla.firefox.desktop
 x-scheme-handler/appstream=io.github.flattool.Warehouse.desktop
 application/vnd.flatpak.ref=io.github.flattool.Warehouse.desktop
 application/vnd.flatpak=io.github.flattool.Warehouse.desktop
+audio/flac=org.mozilla.firefox.desktop
 application/zip=org.gnome.Nautilus.desktop
 application/x-7z-compressed=org.gnome.Nautilus.desktop
 application/vnd.rar=org.gnome.Nautilus.desktop
@@ -142,15 +178,31 @@ expect_mime x-scheme-handler/mailto org.mozilla.firefox.desktop
 expect_mime x-scheme-handler/appstream io.github.flattool.Warehouse.desktop
 expect_mime application/vnd.flatpak.ref io.github.flattool.Warehouse.desktop
 expect_mime application/vnd.flatpak io.github.flattool.Warehouse.desktop
+expect_mime audio/flac org.mozilla.firefox.desktop
 expect_mime application/zip org.gnome.Nautilus.desktop
 pass 'GIO user choices override Snow defaults'
 
-# Native/core-only fallthrough: remove the system list and every suggested
-# desktop entry, and leave no user MIME choice written.
+# Missing Audio Player must leave the previous fallbacks unchanged. Remove
+# its desktop entry and cache registrations but keep Snow's system list.
+rm -f "$config/mimeapps.list" "$apps/org.gnome.Decibels.desktop"
+sed -i '/org\.gnome\.Decibels\.desktop/d' "$apps/mimeinfo.cache"
+expect_mime audio/flac org.mozilla.firefox.desktop
+expect_no_mime audio/x-flac
+expect_no_mime audio/mpeg
+fallback_with_list=$(default_lines audio/flac audio/x-flac audio/mpeg)
+rm -f "$system_config/gnome-mimeapps.list"
+fallback_without_list=$(default_lines audio/flac audio/x-flac audio/mpeg)
+[[ $fallback_with_list == "$fallback_without_list" ]] ||
+    fail 'Snow defaults change MIME fallback when Audio Player is absent'
+pass 'GIO missing-Audio-Player fallbacks match the list-free behavior'
+
+# Native/core-only fallthrough: remove every remaining suggested desktop
+# entry; the system list and user MIME choice are already absent.
 rm -f "$config/mimeapps.list" "$system_config/gnome-mimeapps.list"
 rm -f "$apps/org.mozilla.thunderbird_esr.desktop" \
       "$apps/io.github.kolunmi.Bazaar.desktop" \
       "$apps/io.github.flattool.Warehouse.desktop" \
+      "$apps/org.gnome.Decibels.desktop" \
       "$apps/org.gnome.FileRoller.desktop"
 [[ ! -e $config/mimeapps.list ]] || fail 'native/core fixture unexpectedly has a user MIME choice'
 [[ ! -e $system_config/gnome-mimeapps.list ]] || fail 'native/core fixture unexpectedly has the system MIME list'
@@ -172,5 +224,139 @@ expect_mime application/vnd.rar org.gnome.Nautilus.desktop
 expect_mime application/x-tar org.gnome.Nautilus.desktop
 expect_no_mime application/vnd.flatpak.repo
 pass 'GIO native/core fallback with no system list or user choice'
+
+# Model the Flatpak generator's output and run our own generator against it.
+cp "$list" "$system_config/gnome-mimeapps.list"
+user_exports="$work/home/.local/share/flatpak/exports/share"
+system_exports="$work/var/lib/flatpak/exports/share"
+existing_dirs="$user_exports:$system_exports:$work/usr/local/share:$data"
+generator="$tree/usr/lib/systemd/user-environment-generators/80-snow-app-install-help"
+generated=$(XDG_DATA_DIRS="$existing_dirs" "$generator")
+[[ $generated == "XDG_DATA_DIRS=$existing_dirs:$help_data" ]] ||
+    fail 'app install help must follow native and Flatpak launchers'
+[[ -z $(XDG_DATA_DIRS="${generated#*=}" "$generator") ]] || fail 'fallback path was added twice'
+[[ $(env -u XDG_DATA_DIRS "$generator") == "XDG_DATA_DIRS=/usr/local/share:/usr/share:$help_data" ]] ||
+    fail 'the generator must preserve the default XDG search paths'
+
+# Use the shipped desktop entry and association list, relocating only the executable.
+help_apps="$work$help_data/applications"
+mkdir -p "$help_apps" "$user_exports/applications" "$system_exports/applications"
+[[ -x $tree$help_exec ]] || fail 'app install help launcher is not executable'
+grep -Fxq "Exec=$help_exec %f" "$shipped_help/$help_id.desktop" ||
+    fail 'app install help does not launch the shipped helper'
+sed "s|^Exec=$help_exec |Exec=$bin/snow-app-install-help |" \
+    "$shipped_help/$help_id.desktop" > "$help_apps/$help_id.desktop"
+cp "$shipped_help/mimeapps.list" "$help_apps/"
+cp "$tree$help_exec" "$bin/"
+fallback_dirs="${generated#*=}"
+fallback_dirs="${fallback_dirs%:*}:$work$help_data"
+data_dirs=$fallback_dirs
+
+cat > "$bin/zenity" <<EOF_ZENITY
+#!/bin/sh
+printf '%s\n' "\$@" > "$work/dialog.tmp"
+mv "$work/dialog.tmp" "$work/dialog"
+exit 1
+EOF_ZENITY
+cat > "$bin/flatpak" <<EOF_FLATPAK
+#!/bin/sh
+printf '%s\n' "\$@" > "$work/store"
+EOF_FLATPAK
+chmod +x "$bin/zenity" "$bin/flatpak"
+
+printf '\177ELF\002\001\001\000AI\001\000' > "$work/type 1.AppImage"
+printf '\177ELF\002\001\001\000AI\002\000' > "$work/type 2.AppImage"
+ln -s /usr/share/mime "$data/mime"
+
+expect_help_for() {
+    local file=$1 mime=$2 i
+    run_gio info -a standard::content-type "$file" | grep -Fx "  standard::content-type: $mime" >/dev/null ||
+        fail "unexpected MIME type for $file"
+    expect_mime "$mime" "$help_id.desktop"
+    rm -f "$work/dialog"
+    run_gio open "$file"
+    for ((i = 0; i < 200; i++)); do
+        [[ ! -s $work/dialog ]] || break
+        sleep .01
+    done
+    [[ -s $work/dialog ]] || fail "GIO did not show the dialog for $file"
+    grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail "no store button for $file"
+    if grep -Fq -- "$file" "$work/dialog"; then fail 'dialog received the download path'; fi
+}
+expect_help_for "$work/type 1.AppImage" "$type1"
+expect_help_for "$work/type 2.AppImage" "$type2"
+pass 'GIO opens help for both AppImage variants without other handlers'
+
+# Model the disk-image defaults in Debian gnome-session-common's
+# /usr/share/applications/gnome-mimeapps.list and the mounter entry from
+# gnome-disk-utility. GIO reaches the ISO parent for type 1 and the raw
+# disk-image ancestor (via SquashFS) for type 2.
+cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+application/x-cd-image=gnome-disk-image-mounter.desktop
+application/x-raw-disk-image=gnome-disk-image-mounter.desktop;gnome-disk-image-writer.desktop
+EOF
+mounter=gnome-disk-image-mounter
+make_desktop "$mounter" nautilus 'application/x-cd-image;application/x-raw-disk-image;'
+update-desktop-database "$apps"
+
+# Also include File Roller's Flathub export with its ISO association.
+roller=org.gnome.FileRoller.desktop
+sed "s|^Exec=/usr/bin/flatpak |Exec=$bin/flatpak |" \
+    "$root/test/fixtures/snow-appimage/$roller" > "$system_exports/applications/$roller"
+update-desktop-database "$system_exports/applications"
+[[ ! -e $config/mimeapps.list ]] || fail 'stock fixture unexpectedly has a user choice'
+data_dirs=$existing_dirs
+expect_mime "$type1" "$mounter.desktop"
+expect_mime "$type2" "$mounter.desktop"
+expect_mime application/x-cd-image "$mounter.desktop"
+data_dirs=$fallback_dirs
+expect_help_for "$work/type 1.AppImage" "$type1"
+expect_help_for "$work/type 2.AppImage" "$type2"
+expect_mime application/x-cd-image "$mounter.desktop"
+pass 'GIO stock fixture: AppImages switch from Disk Image Mounter to help; ISOs still use the mounter'
+
+# Gear Lever's Flathub desktop entry claims the exact type-2 MIME type.
+gear=it.mijorus.gearlever
+for exports in "$system_exports" "$user_exports"; do
+    make_desktop "$gear" nautilus "$type2;" "$exports/applications"
+    update-desktop-database "$exports/applications"
+    data_dirs=$existing_dirs
+    expect_mime "$type2" "$gear.desktop"
+    data_dirs=$fallback_dirs
+    expect_mime "$type1" "$help_id.desktop"
+    expect_mime "$type2" "$gear.desktop"
+    if [[ $exports == "$system_exports" ]]; then
+        rm -f "$exports/applications/$gear.desktop"
+        update-desktop-database "$exports/applications"
+    fi
+done
+pass 'GIO keeps type 1 on help and type 2 on Gear Lever in both Flatpak install scopes'
+
+# A native tool with an exact type-1 association also outranks help.
+make_desktop example.AppImageHandler nautilus "$type1;"
+update-desktop-database "$apps"
+expect_mime "$type1" example.AppImageHandler.desktop
+rm -f "$apps/example.AppImageHandler.desktop"
+update-desktop-database "$apps"
+pass 'GIO preserves an exact native association for type-1 AppImages'
+
+# Test cancel and accept synchronously. A filename must not reach Bazaar even
+# when it looks like a command-line option or contains shell syntax.
+PATH="$bin:$PATH" "$bin/snow-app-install-help" '--command=$(false).AppImage'
+[[ ! -e $work/store ]] || fail 'closing app install help launched the App Store'
+sed -i 's/^exit 1$/exit 0/' "$bin/zenity"
+PATH="$bin:$PATH" "$bin/snow-app-install-help" '--command=$(false).AppImage'
+printf 'run\nio.github.kolunmi.Bazaar\n' | cmp -s - "$work/store" || fail 'store button did not launch only Bazaar'
+pass 'closing the dialog does not open the store; accepting opens only Bazaar'
+
+# A saved choice wins even if the selected handler claims only a parent
+# type, as File Roller does. It also wins over installed Gear Lever.
+run_gio mime "$type1" "$roller"
+expect_mime "$type1" "$roller"
+make_desktop example.CustomHandler nautilus "$type2;"
+run_gio mime "$type2" example.CustomHandler.desktop
+expect_mime "$type2" example.CustomHandler.desktop
+pass 'GIO preserves user-selected handlers for both AppImage variants'
 
 printf 'default-apps test passed\n'

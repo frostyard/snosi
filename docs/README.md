@@ -80,6 +80,7 @@ states intent; the categories below hold the record.
 - [adr/0067-use-the-installed-keyboard-at-disk-unlock.md](adr/0067-use-the-installed-keyboard-at-disk-unlock.md) — **Accepted:** a read-only EFI partition hint selects a built-in keyboard for the signed UKI's password prompts
 - [adr/0075-defer-scheduled-updates-on-metered-connections.md](adr/0075-defer-scheduled-updates-on-metered-connections.md) — **Accepted:** Snow and Snowfield defer scheduled OS, Homebrew and feature downloads on metered connections without gating manual updates
 - [adr/0070-render-files-video-and-pdf-thumbnails.md](adr/0070-render-files-video-and-pdf-thumbnails.md) — **Accepted:** use Debian headless video and PDF renderers with bounded Files workers, preserving image thumbnails and the remote-folder policy without adding another visible viewer
+- [adr/0072-flush-bootc-deployment-writes.md](adr/0072-flush-bootc-deployment-writes.md) — **Accepted:** flush bootc deployment writes after shutdown finalization
 - [adr/0053-stop-distributing-the-notesd-sysext.md](adr/0053-stop-distributing-the-notesd-sysext.md) — **Accepted:** finishes ADR-0044 by removing the notesd sysext from builds and the base catalog, without touching installed state
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available
@@ -91,6 +92,8 @@ states intent; the categories below hold the record.
 - [adr/0058-do-not-infer-composefs-from-kernel-warnings.md](adr/0058-do-not-infer-composefs-from-kernel-warnings.md) — **Proposed:** amends ADR-0029: skip interrupted EROFS reads and record unattributed EROFS and OverlayFS diagnostics as `other`, not `composefs`
 - [adr/0059-keep-local-package-history-and-staged-notes.md](adr/0059-keep-local-package-history-and-staged-notes.md) — **Accepted:** expose staged notes and keep readable local package history
 - [adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md](adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md) — **Proposed:** give GTK 3 Flatpaks stock Adwaita variants when the Settings portal names a Snow theme, without changing native GTK or user settings
+- [adr/0071-offer-appimage-help-on-snow.md](adr/0071-offer-appimage-help-on-snow.md) — **Proposed:** offer help for both AppImage types without setting a system default
+- [adr/0073-review-flatpak-permission-changes.md](adr/0073-review-flatpak-permission-changes.md) — **Proposed:** update Flatpaks automatically only when sandbox access is unchanged
 
 ### Design
 

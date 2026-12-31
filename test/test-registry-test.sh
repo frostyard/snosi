@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Guard for test/registry.tsv — the declarative inventory of the test/ suite.
 #
-# The repository has no test discovery glob: a test becomes live only by being
-# named by hand in a .github/workflows/*.yml step. That wiring step is an
-# unenforced convention, and it has been missed (frostyard/snosi#851).
+# This inventory checks direct references in .github/workflows/*.yml; it does
+# not discover tests run indirectly through Make targets. Missing a direct
+# wiring step has previously left tests out of CI (frostyard/snosi#851).
 #
 # This guard makes the registry the checkable contract. It is deliberately
 # NOT fail-closed on unregistered new files, so that in-flight branches adding

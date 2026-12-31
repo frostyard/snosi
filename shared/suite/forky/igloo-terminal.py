@@ -28,7 +28,6 @@ def stage(root):
     native_bin = root / IGLOO.lstrip("/")
     brew = apps / "bbrew.desktop"
     menu = share / "gnome-shell/extensions/logomenu@aryan_k"
-    extension = menu / "extension.js"
     extension_schema = menu / "schemas" / LOGOMENU_SCHEMA
     system_schema = share / "glib-2.0/schemas" / LOGOMENU_SCHEMA
     provider = share / "nautilus-python/extensions/igloo-nautilus.py"
@@ -50,12 +49,12 @@ def stage(root):
                           "\nDBusActivatable=false\nStartupWMClass=org.frostyard.Igloo\n")
     hidden = replace_one(desktop, "[Desktop Entry]\n", "[Desktop Entry]\nNoDisplay=true\n")
 
-    code = replace_one(extension.read_text(), "_('Ptyxis')", "_('Terminal')")
     schema = extension_schema.read_text()
     if system_schema.read_text() != schema:
         raise ValueError("Logomenu schema copies must match before patching")
     schema = replace_one(schema, '<default>"ptyxis --new-window"</default>',
                          f'<default>"{IGLOO} --new-window"</default>')
+    # Keep the Forky default of the legacy Bold Brew key for compatibility.
     schema = replace_one(schema, f'<default>"{PTYXIS} -s -T ', f'<default>"{IGLOO} -s -T ')
     brew_desktop = replace_one(brew.read_text(), f"\nExec={PTYXIS} -s -T ",
                                f"\nExec={IGLOO} -s -T ")
@@ -65,7 +64,6 @@ def stage(root):
     extension_schema.write_text(schema)
     subprocess.run(["glib-compile-schemas", "--strict", extension_schema.parent], check=True)
     system_schema.write_text(schema)
-    extension.write_text(code)
     brew.write_text(brew_desktop)
     legacy.write_text(visible)
     igloo.write_text(hidden)

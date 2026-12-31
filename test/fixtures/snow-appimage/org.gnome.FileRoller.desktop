@@ -1,0 +1,8 @@
+# Flathub stable export fe042f7ae3728e6cf7bdd5f38bfd064209e213d4362320a1bb8adcb8813b77b2.
+# Only the MIME declaration relevant to AppImage lookup is retained.
+[Desktop Entry]
+Name=File Roller
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=file-roller --file-forwarding org.gnome.FileRoller @@u %U @@
+Type=Application
+MimeType=application/x-cd-image;
+X-Flatpak=org.gnome.FileRoller

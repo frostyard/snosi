@@ -329,7 +329,9 @@ To stage an OS update now, use Snow Manager or run
 and `brew upgrade` also still work. To update features now, use Snow Manager
 or run `sudo updex features update`. Manual updates can use metered data.
 If the connection is always marked metered, use manual updates or switch
-to an unmetered connection; the timers will not force downloads.
+to an unmetered connection; these timers will not force downloads. This is
+not a system-wide data limit: firmware metadata refresh still runs, and
+Snow Manager fetches Homebrew's list when opened.
 
 To return to the previous deployment:
 

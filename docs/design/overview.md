@@ -162,13 +162,29 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 [`snosi-kargs`](../snosi-kargs.md) signs a global ESP addon measured into PCR
 12, outside signed-PCR-11 LUKS unlock policy.
 
+## Snow menu
+
+On Snow and Snowfield, the snowflake's main menu offers **All Apps** (GNOME's
+app grid), **Snow Manager**, **Settings**, **App Store**, **Files**,
+**Terminal**, **Help** and **About**. Snow disables the hot corner and Logo
+Menu hides the Activities button by default, so keep **All Apps** in the menu.
+Launchers depend on the target app or command being available. With the default
+App Store setting, the menu opens an installed Bazaar, including a per-user
+copy, without installing it. Help opens the Snow documentation when a browser
+handles HTTPS links.
+
+Bold Brew, DistroShelf, Extension Manager and System Monitor no longer appear
+in the menu; their app distribution is unchanged. The update does not edit
+saved menu settings. The removed items' keys remain in the schema but no
+longer affect the menu.
+
 ## Snow terminal
 
 Snow and Snowfield use the native Igloo package on Forky and keep Ptyxis
 on Trixie ([ADR-0056](../adr/0056-use-igloo-on-forky-snow.md)). On Forky,
-**Terminal** in app search and the dock, Logomenu's Terminal and Bold Brew
-items, the Bold Brew launcher and the factory Ctrl+Alt+T shortcut lead
-to native Igloo. Files offers the packaged Igloo action for the current
+**Terminal** in app search and the dock, the default Logo Menu **Terminal**
+command, the Bold Brew desktop launcher and the factory Ctrl+Alt+T shortcut
+lead to native Igloo. Files offers the packaged Igloo action for the current
 folder or a single selected folder if it has a local filesystem path. This
 includes mounted network folders exposed through GVfs FUSE; the action
 is absent for locations without a local path.
@@ -290,7 +306,7 @@ ordinary priority overrides the alias on Flatpak 1.16.6; unusual extension
 priorities can reverse that order
 ([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
 
-The `zz0-01-snowlinux-desktop.gschema.override` defaults are
+The theme defaults in `zz0-01-snowlinux-desktop.gschema.override` are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and
 the font `Inter Variable 11` from `fonts-inter-variable`.
 
@@ -332,11 +348,87 @@ that path, so this file does not replace a package conffile.
 - `.flatpakref`, `.flatpak`, and `appstream:` use
   `io.github.kolunmi.Bazaar.desktop`. Bazaar and the archive app File Roller
   are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
+- FLAC (`audio/flac` and its `audio/x-flac` alias) uses
+  `org.gnome.Decibels.desktop` when Audio Player is installed; otherwise GIO
+  keeps the existing handler. Audio Player is also a core Snow app in
+  [`flatpaks/snow.json`](../../flatpaks/snow.json). The explicit names matter
+  because Firefox declares `audio/flac`, while Audio Player declares the
+  `audio/x-flac` alias rather than that canonical type.
 - ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
 
 Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
+
+Separately, Snow and Snowfield offer AppImage help
+([ADR-0071](../adr/0071-offer-appimage-help-on-snow.md)). The
+`80-snow-app-install-help` user environment generator appends
+`/usr/share/snow/app-install-help` to `XDG_DATA_DIRS`. Its
+`applications/mimeapps.list` adds associations for both exact AppImage MIME
+variants and sets no defaults. GIO checks exact associations before parent
+types, so both AppImage variants open help instead of Debian's Disk Image
+Mounter. Regular ISOs still open in Disk Image Mounter. Earlier exact
+associations and saved choices still win: Gear Lever claims only type 2,
+so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
+these cases in an isolated GIO fixture. The window does not run the file and
+only opens Bazaar on request.
+
+### Overview search providers
+
+Flatpak exports mark search providers `DefaultDisabled=true`. Snow's vendor
+override therefore lists only `io.github.kolunmi.Bazaar.desktop` and
+`org.gnome.Calculator.desktop` in `org.gnome.desktop.search-providers`
+`enabled`; it sets no other search-provider key. These are defaults, not a
+write to an account's dconf database. An account's explicit `enabled` value,
+including an empty list, overrides this default; its other search settings are
+unchanged. GNOME Shell ignores an enabled ID when its provider is not installed.
+On a new account, enabling Bazaar's provider does not by itself populate
+results: the store must be opened once and finish loading before store apps
+show up; merely opening and closing it is not enough. Calculator answers work
+immediately. Bazaar results are as old as the store's last refresh.
+
+## Automatic Flatpak updates
+
+Snow and Snowfield check for Flatpak updates in the background while you
+are signed in to the desktop. No check runs in the greeter or when the
+session type cannot be confirmed. `snow-flatpak-update.timer`
+first runs about 15–30 minutes after sign-in, then tries again roughly every
+6 hours. It checks your per-user installation and the default system-wide
+installation without asking for a password. A per-user app can keep using
+its system-wide runtime. The updater leaves sandbox access changes and
+updates it cannot verify for manual review in Bazaar. If an update needs a
+new runtime installed, install the update manually. A change to downloaded
+app data alone does not need approval. The review notice does not repeat
+while the held updates are unchanged. Already running apps are not restarted. NetworkManager's
+metered status pauses the background check, not manual updates in Bazaar
+or Snow Manager. A missing, unknown or failed network status query does not
+pause it.
+
+The app store does not show a switch for Snow's background updates. If you
+previously enabled Bazaar's own **Automatic** updates, its updater stays
+enabled and its choice remains visible until you select **Manual**. Snow
+respects a saved **Manual** choice; it does not change Bazaar's settings.
+
+To stop future Snow checks for your account, run:
+
+```sh
+systemctl --user mask --now snow-flatpak-update.timer
+```
+
+If you previously selected **Manual** in Bazaar and want Snow's updates
+back, clear the saved choice inside the Bazaar Flatpak. Resetting the key
+leaves Bazaar's own updater off; it does not select **Automatic**:
+
+```sh
+flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
+```
+
+If you also masked the timer, run
+`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
+Other signed-in accounts have their own settings and can still update shared
+apps.
+See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
+transaction and network checks.
 
 ## First login
 
