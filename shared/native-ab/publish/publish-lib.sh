@@ -9,11 +9,12 @@
 # Only the literal rclone: prefix selects the remote backend.
 # prepare-iso-publication.sh records the path below DEST (isos/native/v1).
 #
-# A plain local HTTP origin cannot emit custom response headers, so local
-# writes record Cache-Control and any custom metadata in "<name>.meta.json".
-# The rclone path writes no sidecar: final ISO transfers set Cache-Control
-# and the installer facts with --metadata-set; other writes that set cache
-# policy use --header-upload.
+# Local-rehearsal Cache-Control intent: a plain `python3 -m http.server`
+# origin cannot be told to emit custom response headers, so local writes
+# additionally produce a "<name>.meta.json" sidecar recording the intended
+# header (e.g. {"Cache-Control": "public, max-age=31536000, immutable"}).
+# Real-remote uploads set the header directly via rclone's
+# --header-upload flag; no sidecar is written for the rclone path.
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
@@ -49,17 +50,20 @@ register_cleanup() { # cmd
 # swallow the array append.
 new_tmpfile() { # dst
     local dst="$1"
-    mkdir -p "$(dirname "$dst")"
-    NEW_TMPFILE="$(mktemp --suffix=.tmp "${dst}.XXXXXX")"
+    mkdir -p "$(dirname "$dst")" || return 1
+    NEW_TMPFILE="$(mktemp --suffix=.tmp "${dst}.XXXXXX")" || return 1
     _PUBLISH_LIB_PENDING_TMPFILES+=("$NEW_TMPFILE")
 }
 
 # commit_tmpfile tmp dst -- rename tmp into place and stop tracking it.
 commit_tmpfile() { # tmp dst
     local tmp="$1" dst="$2" i
-    mv -f "$tmp" "$dst"
+    mv -f "$tmp" "$dst" || return 1
     for i in "${!_PUBLISH_LIB_PENDING_TMPFILES[@]}"; do
-        [[ "${_PUBLISH_LIB_PENDING_TMPFILES[$i]}" == "$tmp" ]] && unset '_PUBLISH_LIB_PENDING_TMPFILES[i]'
+        if [[ "${_PUBLISH_LIB_PENDING_TMPFILES[$i]}" == "$tmp" ]]; then
+            unset '_PUBLISH_LIB_PENDING_TMPFILES[i]'
+            break
+        fi
     done
 }
 
@@ -98,37 +102,45 @@ history_subpath() { # version
 }
 
 # ---------------------------------------------------------------------------
-# Writes: dest_put_file local-src relpath [cache-control [key=value ...]]
+# Writes: dest_put_file local-src relpath [cache-control] [rclone-timeout]
 # Copies local-src to DEST/relpath. For local DEST: atomic copy + optional
-# ".meta.json" sidecar with the intended headers and custom metadata.
-# For rclone DEST: rclone copyto with --header-upload for Cache-Control.
+# ".meta.json" Cache-Control sidecar. For rclone DEST: rclone copyto with
+# --header-upload when cache-control is given.
 # ---------------------------------------------------------------------------
 
-dest_put_file() { # local-src relpath [cache-control [key=value ...]]
+_publish_rclone() { # timeout (empty for no limit) args...
+    local deadline="$1"
+    shift
+    if [[ -n "$deadline" ]]; then
+        timeout --verbose --kill-after=5s "$deadline" rclone "$@"
+    else
+        rclone "$@"
+    fi
+}
+
+dest_put_file() { # local-src relpath [cache-control] [rclone-timeout]
     local src="$1" relpath="$2" cache_control="${3:-}"
-    local -a metadata=("${@:4}")
     case "$DEST_KIND" in
     local)
+        # Optional facts uploads inspect the return value, so do not rely
+        # on errexit inside this function when called in a conditional.
         local dst="$DEST_LOCAL_ROOT/$relpath" tmp
-        new_tmpfile "$dst"
+        new_tmpfile "$dst" || return 1
         tmp="$NEW_TMPFILE"
-        cp --sparse=always "$src" "$tmp"
-        commit_tmpfile "$tmp" "$dst"
+        cp --sparse=always "$src" "$tmp" || return 1
+        commit_tmpfile "$tmp" "$dst" || return 1
         if [[ -n "$cache_control" ]]; then
             local meta_dst="${dst}.meta.json"
-            new_tmpfile "$meta_dst"
+            new_tmpfile "$meta_dst" || return 1
             tmp="$NEW_TMPFILE"
-            jq -n --arg cache_control "$cache_control" '
-                ($ARGS.positional | map(capture("^(?<key>[^=]+)=(?<value>.*)$")) | from_entries)
-                + {"Cache-Control": $cache_control}
-            ' --args "${metadata[@]}" >"$tmp"
-            commit_tmpfile "$tmp" "$meta_dst"
+            printf '{\n  "Cache-Control": "%s"\n}\n' "$cache_control" >"$tmp" || return 1
+            commit_tmpfile "$tmp" "$meta_dst" || return 1
         fi
         ;;
     rclone)
         local -a args=(copyto "$src" "$DEST_RCLONE_TARGET/$relpath")
         [[ -z "$cache_control" ]] || args+=(--header-upload "Cache-Control: $cache_control")
-        rclone "${args[@]}"
+        _publish_rclone "${4:-}" "${args[@]}"
         ;;
     *)
         echo "Error: dest_put_file called before dest_parse" >&2
@@ -137,19 +149,19 @@ dest_put_file() { # local-src relpath [cache-control [key=value ...]]
     esac
 }
 
-# dest_copy_object src-relpath dst-relpath [cache-control [key=value ...]]
-# Copies an object already at DEST/src-relpath to DEST/dst-relpath. Explicit
-# custom metadata uses a streaming transfer; otherwise prefer server-side copy.
-dest_copy_object() { # src-relpath dst-relpath [cache-control [key=value ...]]
+# dest_copy_object src-relpath dst-relpath [cache-control] -- copy an object
+# already present at DEST/src-relpath to DEST/dst-relpath (server-side copy
+# for rclone where the backend supports it; a filesystem copy for local).
+# Records the supplied Cache-Control policy in a sidecar for local DEST.
+dest_copy_object() { # src-relpath dst-relpath [cache-control]
     local src_rel="$1" dst_rel="$2" cache_control="${3:-}"
-    local -a metadata=("${@:4}")
     case "$DEST_KIND" in
     local)
         [[ -f "$DEST_LOCAL_ROOT/$src_rel" ]] || {
             echo "Error: candidate object missing, cannot promote: $DEST_LOCAL_ROOT/$src_rel" >&2
             exit 1
         }
-        dest_put_file "$DEST_LOCAL_ROOT/$src_rel" "$dst_rel" "$cache_control" "${metadata[@]}"
+        dest_put_file "$DEST_LOCAL_ROOT/$src_rel" "$dst_rel" "$cache_control"
         ;;
     rclone)
         # rclone copyto of a MISSING source exits 0 on bucket backends
@@ -161,23 +173,14 @@ dest_copy_object() { # src-relpath dst-relpath [cache-control [key=value ...]]
             exit 1
         }
         local -a args=(copyto "$DEST_RCLONE_TARGET/$src_rel" "$DEST_RCLONE_TARGET/$dst_rel")
-        if (( ${#metadata[@]} )); then
-            # Ubuntu's rclone 1.60 does not apply --metadata-set on S3
-            # server-side copies. Stream to the final object with explicit
-            # metadata and don't skip it on a retry with identical bytes.
-            args+=(--disable Copy --ignore-times --metadata --metadata-set "cache-control=$cache_control")
-            local entry
-            for entry in "${metadata[@]}"; do args+=(--metadata-set "$entry"); done
-        else
-            [[ -z "$cache_control" ]] || args+=(--header-upload "Cache-Control: $cache_control")
-        fi
+        [[ -z "$cache_control" ]] || args+=(--header-upload "Cache-Control: $cache_control")
         rclone "${args[@]}"
         ;;
     esac
 }
 
-# dest_read_object relpath outfile -- fetch DEST/relpath's bytes into
-# outfile, directly from the storage backend without going through HTTP.
+# dest_read_object relpath outfile [rclone-timeout] -- fetch DEST/relpath's
+# bytes into outfile, directly from the storage backend, not via HTTP.
 # Fails (and leaves no outfile) when the object is missing, on every
 # backend: `rclone cat`/`copyto` of a nonexistent object exit 0 on bucket
 # backends (see dest_object_exists below), so success is judged by the
@@ -190,8 +193,8 @@ dest_read_object() { # relpath outfile
         cp "$DEST_LOCAL_ROOT/$relpath" "$outfile"
         ;;
     rclone)
-        rm -f "$outfile"
-        rclone copyto "$DEST_RCLONE_TARGET/$relpath" "$outfile" || return 1
+        rm -f "$outfile" || return 1
+        _publish_rclone "${3:-}" copyto "$DEST_RCLONE_TARGET/$relpath" "$outfile" || return 1
         [[ -f "$outfile" ]]
         ;;
     esac

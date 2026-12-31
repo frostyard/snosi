@@ -258,10 +258,24 @@ seeds `/etc/skel/.config/gtk-4.0/gtk.css` with one line importing
 `/usr/share/themes/Snow/libadwaita/gtk.css`. Its version of the target restores
 Snow's blue in dark style at normal contrast; light style and high contrast
 stay stock, and the user's accent applies in every style
-([ADR-0067](../adr/0067-restore-snow-blue-in-forky-dark-style.md)). Existing
+([ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)). Existing
 homes are unchanged: an old import still works on both suites, and an
 account without it keeps stock colours. Flatpak apps still receive the
 colour-scheme and accent settings through the portal.
+
+The portal also reports the GTK 3 theme name, but a Flatpak cannot load
+Snow's host stylesheets. Snow and Snowfield ship stock Adwaita aliases for
+`Snow` and `Snow-light` in `/usr/share/snow/flatpak-gtk-themes/x86_64/3.22`.
+`snow-flatpak-gtk-themes.conf` links the architecture directories under
+`/var/lib/flatpak/extension`; user and system apps find them through
+Flatpak's `org.gtk.Gtk3theme` extension point. The aliases are not installed
+Flatpak refs. They import runtime resources only, so LibreOffice can select
+the right variant without changing native appearance. Other theme names
+still work normally. A manually installed theme of the same name with
+ordinary priority overrides the alias on Flatpak 1.16.6; unusual extension
+priorities can reverse that order
+([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
+
 The `zz0-01-snowlinux-desktop.gschema.override` defaults are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and
 the font `Inter Variable 11` from `fonts-inter-variable`.
@@ -292,6 +306,23 @@ core's tokens. `test/snow-gtk-theme-test.py` rejects:
 
 To change a colour, change the token in core first, copy the file again,
 update the pin and regenerate the wallpaper.
+
+## Default applications
+
+Snow ships `shared/snow/tree/etc/xdg/gnome-mimeapps.list`, whose `/etc/xdg`
+copy supplies these system defaults. Nothing in an existing package supplies
+that path, so this file does not replace a package conffile.
+
+- `mailto:` uses `org.mozilla.thunderbird_esr.desktop` when Thunderbird is
+  installed; otherwise GIO keeps the existing mail handler.
+- `.flatpakref`, `.flatpak`, and `appstream:` use
+  `io.github.kolunmi.Bazaar.desktop`. Bazaar and the archive app File Roller
+  are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
+- ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
+
+Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
+ZIP and `.tar` both open in Files. An existing
+`~/.config/mimeapps.list` choice always has higher precedence.
 
 ## First login
 

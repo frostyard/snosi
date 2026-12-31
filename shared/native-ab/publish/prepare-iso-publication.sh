@@ -7,7 +7,7 @@
 # publication-info.json for candidate upload, remote verification and
 # signed promotion.
 #
-# Usage: prepare-iso-publication.sh <iso-path> <version> <dest-dir> <mkosi-manifest>
+# Usage: prepare-iso-publication.sh <iso-path> <version> <dest-dir> [mkosi-manifest]
 #
 #   iso-path  the built ISO, e.g. output/snosi-installer_<version>_x86-64.iso
 #             (shared/firn-installer/tools/build-iso.sh's
@@ -18,21 +18,20 @@
 #             must match the version embedded in iso-path's filename.
 #   dest-dir  directory to write <files> into directly (no product/x86-64
 #             subdirectory -- the ISO namespace is flat).
-#   mkosi-manifest  package manifest from the same mkosi build as the ISO rootfs.
+#   mkosi-manifest  package manifest from the same build as the ISO rootfs.
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 <iso-path> <version> <dest-dir> <mkosi-manifest>" >&2
+    echo "Usage: $0 <iso-path> <version> <dest-dir> [mkosi-manifest]" >&2
     exit 2
 }
-[[ $# -eq 4 ]] || usage
+[[ $# -eq 3 || $# -eq 4 ]] || usage
 
 ISO_PATH="$1"
 VERSION="$2"
 DEST_DIR="$3"
-MKOSI_MANIFEST="$4"
 
-for command in sha256sum git jq; do
+for command in sha256sum git; do
     command -v "$command" >/dev/null || { echo "Error: required command not found: $command" >&2; exit 1; }
 done
 
@@ -45,19 +44,6 @@ actual_name="$(basename "$ISO_PATH")"
     echo "Error: ISO filename '$actual_name' does not match the frozen public name '$expected_name' for version $VERSION (docs/native-ab-contracts.md \"Installer ISO\")" >&2
     exit 1
 }
-
-# The ISO packs the mkosi output tree. mkosi records its package manifest
-# with dpkg-query against that build root, before CleanPackageMetadata=yes
-# drops /var/lib/dpkg. Do not read the APT pin or the host dpkg database.
-if ! firn_version=$(jq -er '
-    select(.manifest_version == 1 and .config.name == "firn-installer")
-    | [.packages[] | select(.type == "deb" and .name == "frostyard-firn")]
-    | select(length == 1) | .[0].version
-    | strings | select(test("\\A[0-9][0-9A-Za-z.+:~\\-]*\\z"))
-' "$MKOSI_MANIFEST"); then
-    echo "Error: expected one frostyard-firn package version in built installer manifest: $MKOSI_MANIFEST" >&2
-    exit 1
-fi
 
 declare -a PENDING_TMPFILES=()
 cleanup_tmpfiles() {
@@ -107,6 +93,19 @@ echo "Writing $sums_file (unsigned; signing is the Phase 7 promotion step)"
 # archival step (which greps SHA256SUMS for "<channel>_<14-digit
 # version>") can find this publication type's own entries.
 source_commit="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse HEAD 2>/dev/null || echo unknown)"
+# mkosi runs dpkg-query on the build root before stripping its dpkg database.
+# These discovery facts are optional: never fall back to the package pin.
+firn_version=""
+if [[ $# -eq 4 ]] && ! firn_version=$(jq -ers '
+    select(length == 1) | .[0]
+    | select(.manifest_version == 1 and .config.name == "firn-installer")
+    | [.packages[] | select(.type == "deb" and .name == "frostyard-firn")]
+    | select(length == 1) | .[0].version
+    | strings | select(test("\\A[0-9][0-9A-Za-z.+:~\\-]*\\z"))
+' "$4"); then
+    firn_version=""
+    echo "::warning::Could not read frostyard-firn version from the build manifest; preparing the ISO without installer facts." >&2
+fi
 generated_at="$(date -u +%FT%TZ)"
 iso_size="$(stat -c %s "$DEST_DIR/$expected_name")"
 

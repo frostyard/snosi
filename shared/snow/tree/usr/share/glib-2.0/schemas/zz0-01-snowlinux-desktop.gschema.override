@@ -15,26 +15,6 @@ document-font-name='Inter Variable 11'
 [org.gnome.desktop.wm.preferences]
 button-layout='appmenu:minimize,maximize,close'
 
-[org/gnome/desktop/app-folders/folders/AppStores]
-apps=['bbrew.desktop']
-name='App Stores'
-translate=false
-
-[org/gnome/desktop/app-folders/folders/Containers]
-apps=['io.github.dvlv.boxbuddyrs.desktop', 'com.ranfdev.DistroShelf.desktop', 'io.podman_desktop.PodmanDesktop.desktop', 'com.github.marhkb.Pods.desktop']
-categories=['Distrobox']
-name='Containers'
-translate=false
-
-[org/gnome/desktop/app-folders/folders/Utilities]
-apps=['com.mattjakeman.ExtensionManager.desktop', 'io.github.flattool.Warehouse.desktop', 'org.frostyard.ChairLift.desktop', 'remote-viewer.desktop', 'org.gnome.Characters.desktop', 'org.gnome.SimpleScan.desktop', 'org.gnome.SystemMonitor.desktop', 'bitwarden.desktop']
-categories=['X-GNOME-Utilities']
-name='X-GNOME-Utilities.directory'
-translate=true
-
-[org.gnome.desktop.app-folders]
-folder-children=['Utilities', 'Containers', 'Microsoft', 'AppStores', 'System']
-
 [org.gnome.desktop.background]
 picture-uri='file:///usr/share/backgrounds/snow/snow-l.svg'
 picture-uri-dark='file:///usr/share/backgrounds/snow/snow-d.svg'

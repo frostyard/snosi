@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
  *
- * Snow's native libadwaita palette (ADR-0067). GTK 4.20+ follows the
+ * Snow's native libadwaita palette (ADR-0068). GTK 4.20+ follows the
  * effective style and contrast in the user stylesheet, including imports.
  * Keep every override inside this query and leave the accent to libadwaita.
  * Colours come from core's design tokens (test/fixtures/frostyard-design/colors.css).

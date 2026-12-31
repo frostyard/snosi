@@ -295,26 +295,19 @@ changed to add this. To recover from a bad ISO, see
 [Recovering a published installer ISO](design/ci-cd.md#recovering-a-published-installer-iso);
 the commands above are historical reference, not instructions to run by hand.
 
-The same mkosi build supplies `output/firn-installer.manifest`: mkosi runs
-`dpkg-query` on the build root before `CleanPackageMetadata=yes` removes
-`/var/lib/dpkg`. Preparation reads the full `frostyard-firn` version from
-that manifest, not the APT pin or the separately packaged GUI version. If
-that record is unreadable, missing, or ambiguous, the build fails before
-candidate upload. The package database does not ship in the live initramfs.
+Promotion uses an R2 server-side ISO copy without setting installer facts
+on the ISO. Before signing, it re-downloads the ISO from its public final
+URL and requires its digest to match the verified candidate. A failed copy
+or mismatched digest does not reach index publication.
 
-The promotion job reads `version`, `firn_version`, and `source_commit` from
-`publication-info.json` and sets them as `iso-version`, `firn-version`, and
-`snosi-commit` on the final ISO object before writing either signed-index
-object. Ubuntu's rclone 1.60 does not apply `--metadata-set` in S3 server-side
-copies. The final ISO transfer streams via the runner and forces a copy even
-when the final object already exists. If the prepared metadata is missing or
-invalid, promotion warns and writes no usable installer facts; it still
-publishes the ISO and signed index. A failed final object write does not
-reach index publication.
+Preparation records the `frostyard-firn` version from `firn-installer.manifest`,
+which mkosi produces using `dpkg-query` on the build root before removing the
+package database. If the manifest is missing or unreadable, the ISO still
+publishes without facts; the package pin is never a substitute.
 
 `test/iso-publication-pipeline-test.sh` exercises the ISO publication flow
-locally (tiny fixture files standing in for a real ISO), including missing
-build facts and a retry with a legacy publication artifact.
+with local fixtures, including corrupt final bytes and failures of either
+facts upload or its readback. It does not prove R2 behavior.
 
 ### Stable installer download URL
 
@@ -378,13 +371,21 @@ ISO promotion, `build-installer-iso.yml` runs
 ### Live installer info
 
 The same Worker serves [`installer-info.json`](https://repository.frostyard.org/isos/native/v1/installer-info.json).
-It reads custom metadata from the exact object selected by the live index,
-so no standalone JSON object is uploaded, purged, or retained. See the
-[consumer contract](integration-contracts.md#live-installer-info) for fields
-and failure behavior. The route returns 503 when first deployed against an
-older ISO; it can report facts only after a metadata-bearing ISO is promoted.
-After promotion CI compares its `iso_version` with the promoted version.
-A missing or mismatched response only warns and does not stop retention.
+After writing the signed index and running the configured CDN purge hook,
+promotion uses the same plain upload as `SHA256SUMS` to write
+`installer-info-data.json` into the current candidate folder. It reads the
+file back, compares the bytes, and runs candidate cleanup before uploading
+to the single live facts key as its last R2 operation. Each optional R2
+operation has a 20-second timeout and a 5-second grace before forced
+termination. A failed or timed-out facts upload or readback warns; it
+does not undo the index or stop retention. There is no facts history.
+
+The Worker reads that one live facts file and exposes the facts only if
+its ISO filename matches the live index. A failed facts publish normally
+leaves the previous file in place; it cannot describe a different ISO
+because the Worker returns a no-store JSON 503 on mismatch. An absent or
+invalid facts file also returns 503 without affecting `healthz` or the
+stable download. See the [consumer contract](integration-contracts.md#live-installer-info).
 
 ## Retention policy application
 

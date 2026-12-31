@@ -98,7 +98,7 @@ only core's design tokens (sha256-pinned copy
 `libadwaita/gtk.css` import target comment-only and ship no GTK 4 skel
 stylesheet on trixie (ADR-0048). Forky alone overlays that target with the
 normal-contrast dark palette and seeds its one-line import in skel
-(ADR-0067). Leave the accent to libadwaita and never rewrite a user's CSS
+(ADR-0068). Leave the accent to libadwaita and never rewrite a user's CSS
 (`test/snow-gtk-theme-test.py`). On trixie only, `snow-gtk-style.service`
 selects the `Snow-light` theme while the style is light, for GTK 4 apps without
 libadwaita. It must write only to its volatile dconf database, by its bus name and not
@@ -296,6 +296,15 @@ inside the UKI. Recheck when dracut or systemd moves the rule.
 `shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-root-unlock/`
 keeps the initrd's root unlock prompt until it is answered; the same test
 checks its two drop-ins inside the UKI.
+`shared/bootc-secure/tree/usr/lib/dracut/modules.d/91snosi-unlock-layout/`
+adds three startup keyboard maps and names the selected layout on the
+human-facing prompts ([ADR-0067](docs/adr/0067-use-the-installed-keyboard-at-disk-unlock.md)).
+Keep ESP reads bounded, read-only and out of the TPM unlock dependency
+chain. Test with the initrd's tools (Forky uses BusyBox); Debian Plymouth
+reads the initrd's `/etc/default/keyboard`, and its dracut console-setup
+udev hooks must stay masked there. Build and prove live install, update
+and rollback with rebuilt image and installer before marking ready; a
+main push automatically publishes the images.
 `shared/bootc-secure/finalize/disable-nvpcr.chroot` masks rootfs definitions.
 `shared/bootc-secure/tree/usr/lib/dracut/modules.d/90snosi-nvpcr-mask/` masks
 the NvPCR definitions that Forky dracut 113 copies into the initrd (#1378).

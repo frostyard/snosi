@@ -1,15 +1,39 @@
 #!/usr/bin/bash
 set -euo pipefail
 
+BREW_PREFIX="/home/linuxbrew/.linuxbrew"
+BREW_PATH="$BREW_PREFIX/bin/brew"
+
+wait_for_key() {
+    if [[ -t 0 ]]; then
+        read -r -n 1 -s -p "$1" || true
+        printf '\n' >&2
+    fi
+}
+
+fail() {
+    printf '\n%s\n' "$1" >&2
+    wait_for_key 'Press any key to close.'
+    exit 1
+}
+
+if [[ -d "$BREW_PREFIX" && ! -w "$BREW_PREFIX" ]]; then
+    printf '%s\n' \
+        "Homebrew on this computer belongs to another account, so Bold Brew here can't show or change its programs properly." >&2
+    wait_for_key 'Press any key to continue.'
+fi
+
 # Set up brew
-BREW_PATH="/home/linuxbrew/.linuxbrew/bin/brew"
-if [ -f "$BREW_PATH" ]; then
-    eval "$($BREW_PATH shellenv)"
+if [[ -f "$BREW_PATH" ]]; then
+    if ! brew_env=$("$BREW_PATH" shellenv) || ! eval "$brew_env"; then
+        fail 'Bold Brew could not set up Homebrew.'
+    fi
 fi
 
-# Install bbrew if not already installed
+# Install bbrew if not already installed, and only as the Homebrew owner.
 if ! command -v bbrew >/dev/null 2>&1; then
-    brew install "valkyrie00/bbrew/bbrew"
+    (( EUID == 1000 )) || fail 'Bold Brew is not installed.'
+    brew install "valkyrie00/bbrew/bbrew" || fail 'Bold Brew could not be installed. Try again later.'
 fi
 
-bbrew "$@"
+bbrew "$@" || fail 'Bold Brew did not run successfully.'

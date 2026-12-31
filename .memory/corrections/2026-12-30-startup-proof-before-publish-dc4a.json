@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "protected bootc publication",
+  "correction": "Live rebuild, install, update and rollback proof must precede readiness for a change to the signed start file. A push to main can publish and promote the new images automatically; there is no manual post-merge proof gate before latest.",
+  "evidence": ".github/workflows/build-images.yml, push trigger and Promote validated digest to latest at base 586d0e25; ticket 994 cross-review of 7edc97c.",
+  "promoted_to": "AGENTS.md"
+}

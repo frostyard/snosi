@@ -163,8 +163,10 @@ HTTP Range, tampering and index promotion with a throwaway signing key and
 local origin. The stable URL Worker derives its version from the R2 index
 and never guesses a fallback. The same Worker derives
 [`installer-info.json`](../native-ab-publication.md#live-installer-info)
-from the indexed ISO's object metadata; the job's post-promotion check of
-that route is advisory. After the new index and the redirect verify,
+from a separate facts file only when it names the live ISO. Uploading the
+facts is best-effort and separate from the server-side ISO copy. An absent,
+invalid, or stale facts file gives 503 without gating promotion. After the
+new index and the redirect verify,
 the promote job runs `shared/native-ab/publish/retention.sh --execute`
 ([ADR-0036](../adr/0036-prune-installer-isos-after-promotion.md)). It keeps
 the live `snosi-installer_<version>_x86-64.iso`, the two versions before it

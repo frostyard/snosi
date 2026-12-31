@@ -119,6 +119,7 @@ check_rootfs_suite() { # rootfs suite
 
 readonly SECURE_CAPABLE_LABEL="io.snosi.bootc.secureboot-capable=true"
 readonly SECURE_INCAPABLE_LABEL="io.snosi.bootc.secureboot-capable=false"
+readonly UNLOCK_LAYOUT_LABEL="io.snosi.bootc.unlock-layout"
 SECURE_ASSEMBLY_LABEL=""
 first_image=""
 final_container=""
@@ -209,6 +210,11 @@ if [[ ${SNOSI_BOOTC_SECURE:-0} == 1 ]]; then
     final_mount=""
     buildah config --label "$SECURE_CAPABLE_LABEL" "$final_container"
     buildah config --label "$SECURE_ASSEMBLY_LABEL" "$final_container"
+    # mkosi writes this marker only after checking the actual dracut output;
+    # the assembler verifies that exact initrd is inside the signed UKI.
+    if [[ -s "$ROOTFS_DIR/usr/lib/snosi/unlock-layout-v1" ]]; then
+        buildah config --label "$UNLOCK_LAYOUT_LABEL=1" "$final_container"
+    fi
     if [[ -n $VERSION_ANNOTATION_VALUE ]]; then
         buildah config --annotation "$VERSION_ANNOTATION_KEY=$VERSION_ANNOTATION_VALUE" "$final_container"
     fi
@@ -246,6 +252,10 @@ buildah config \
 
 # Apply additional labels passed as arguments
 for label in "$@"; do
+    [[ ${label%%=*} != "$UNLOCK_LAYOUT_LABEL" ]] || {
+        echo "Error: $UNLOCK_LAYOUT_LABEL is reserved by secure assembly" >&2
+        exit 1
+    }
     buildah config --label "$label" "$container"
 done
 

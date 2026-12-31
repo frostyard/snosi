@@ -356,6 +356,26 @@ prove a distinct unattended boot using the replacement TPM. Do not retain
 recovery bytes, TPM state, or writable firmware variables in the evidence
 record.
 
+## Startup keyboard
+
+[ADR-0067](adr/0067-use-the-installed-keyboard-at-disk-unlock.md) puts the
+US, German and French default layouts inside the signed UKI. A compatible
+installer can save one of those layouts for a new encrypted install. An
+update does not switch the layout on an existing computer. Older images
+still use US. A new image with a missing or unusable layout hint says
+**Startup keyboard: US (fallback)**. You may see this message on the splash
+screen even when the TPM unlocks the disk without a prompt.
+
+If the prompt names a different layout from the one you expected, type
+using the layout shown or use your saved recovery key, if you have one.
+Do not use the German combining macron below (Shift+AltGr+the ISO `<` key)
+in a disk passphrase: the Linux console map omits that dead key.
+
+A rollback to an earlier UKI also restores that UKI's keyboard behavior.
+Keep access to the recovery key (for TPM encryption) or know how to type
+the disk passphrase in US before going back to an image that predates
+layout support. Do not reenroll the TPM just to switch keyboard layouts.
+
 ## ESP Repair
 
 ESP repair is an installed-image responsibility. Snosi currently provides no

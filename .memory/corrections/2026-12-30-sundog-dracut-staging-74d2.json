@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "shared/composition/sundog/var-outcomes.txt",
+  "correction": "Adding console-setup gives Sundog ckbcomp and makes dracut write /var/lib/dracut/console-setup-files. The shared Sundog outcome map must classify that exact build residue on both suites.",
+  "evidence": "Ticket 994 cross-review of 7edc97c: var-audit.finalize rejects the otherwise valid Forky Sundog inventory when the build residue is added without a rule.",
+  "promoted_to": ""
+}

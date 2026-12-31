@@ -61,6 +61,7 @@ core-flatpaks-test.sh	ci	validate.yml
 coredump-guard-test.sh	ci	validate.yml
 cosign-format-test.py	ci	validate.yml
 debian-kernel-test.py	ci	validate.yml
+default-apps-test.sh	ci	validate.yml
 dps-luks-cleanup-test.sh	unwired	-
 duplicate-packages-test.sh	ci	validate.yml
 firn-catalog-test.sh	ci	validate.yml
@@ -122,6 +123,7 @@ snosi-health-timer-guard-test.sh	ci	validate.yml
 snosi-kargs-test.sh	ci	validate.yml
 snosi-deployments-test.sh	nested	bootc-container-policy-test.sh
 snosi-stream-test.sh	ci	validate.yml
+snow-app-folders-test.py	ci	validate.yml
 snow-avatar-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
 snow-gtk-theme-test.py	ci	validate.yml

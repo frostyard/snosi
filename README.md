@@ -74,8 +74,11 @@ for Bash, Zsh and Fish. Nothing loads until you add the loader line.
 
 ## Develop
 
+Install the [make gate's system prerequisites](docs/design/testing.md#make-gate)
+before running the checks.
+
 ```sh
-mise install   # the pinned tools (Node for the make gate)
+mise install   # the pinned Node.js and ShellCheck releases
 make ci        # what ci.yml runs
 just           # list the build recipes (mkosi is bootstrapped at its pin)
 ```

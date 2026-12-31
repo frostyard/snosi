@@ -1,4 +1,4 @@
-# 0067 — Restore Snow blue in Forky dark style
+# 0068 — Restore Snow blue in Forky dark style
 
 - **Status:** Proposed
 - **Date:** 2026-12-31

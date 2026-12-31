@@ -22,7 +22,20 @@ fi
 # resolution (see the helper).
 # shellcheck source=shared/kernel/scripts/build-initramfs.sh
 source "$SRCDIR/shared/kernel/scripts/build-initramfs.sh"
-build_initramfs "$KERNEL_VERSION" "/usr/lib/modules/$KERNEL_VERSION/initramfs.img"
+initrd="/usr/lib/modules/$KERNEL_VERSION/initramfs.img"
+build_initramfs "$KERNEL_VERSION" "$initrd"
+
+# Advertise only a normally built initrd with the entire startup keyboard
+# module installed. The assembler later compares the signed .initrd against
+# these exact input bytes. Dracut can log module installation failures
+# without failing the top-level command, so check the output, not exit alone.
+mod=/usr/lib/dracut/modules.d/91snosi-unlock-layout
+if [[ -d $mod ]]; then
+    # shellcheck source=shared/bootc-secure/check-unlock-layout.sh
+    source "$SRCDIR/shared/bootc-secure/check-unlock-layout.sh"
+    check_unlock_layout_image "$initrd" "$mod/layouts"
+    install -D -m644 "$mod/layouts" /usr/lib/snosi/unlock-layout-v1
+fi
 
 # bootc and assemble-uki.sh read the kernel from /usr/lib/modules/<version>.
 # Older Debian kernel packages install it only as /boot/vmlinuz-<version>.

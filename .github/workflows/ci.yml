@@ -33,6 +33,9 @@ jobs:
           # check-corrections.mjs --base reads the base commit's copy.
           fetch-depth: 0
 
+      - name: Install app-folder test packages
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y dconf-cli gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+
       # mise.toml and mise.lock are the only source of the Node pin: this
       # installs the locked, checksum-verified Node, as `mise install` does
       # on a developer host.

@@ -382,16 +382,6 @@ jobs:
         if: always()
         run: rm -rf /var/tmp/native-promote-secrets
 
-      - name: Check live installer info (advisory)
-        if: steps.marker.outcome == 'success' && steps.prepared.outcome == 'success'
-        run: |
-          set -euo pipefail
-          if ! ver="$(jq -er .version /var/tmp/native-publish/iso/publication-info.json)" ||
-             ! curl -fsS --max-time 15 https://repository.frostyard.org/isos/native/v1/installer-info.json |
-               jq -e --arg version "$ver" '.iso_version == $version' >/dev/null; then
-            echo "::warning::installer-info.json is unavailable or does not report the promoted ISO version."
-          fi
-
       - name: Record promoted marker
         if: steps.marker.outcome == 'success' && steps.prepared.outcome == 'success'
         run: |

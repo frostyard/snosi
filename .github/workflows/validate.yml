@@ -62,6 +62,9 @@ jobs:
           install: true
           cache: true
 
+      - name: Install app-folder test packages
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y dconf-cli gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+
       - name: Show shellcheck version
         run: shellcheck --version
 
@@ -168,6 +171,14 @@ jobs:
         # image build.
         run: ./test/first-login-trigger-test.sh
 
+      - name: Install GIO MIME fixture dependency
+        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin
+
+      - name: Validate Snow default applications
+        # Static and GIO fixtures cover Snow's system defaults, user precedence,
+        # missing suggested apps and the no-collision shared MIME path.
+        run: ./test/default-apps-test.sh
+
       - name: Validate the system monitor launcher
         # Static guard: Snow's package list installs gnome-system-monitor,
         # /usr/libexec/missioncenter-helper (the old Logomenu System Monitor
@@ -182,19 +193,28 @@ jobs:
       - name: Validate the Snow installer account avatar
         run: python3 ./test/snow-avatar-test.py
 
+      - name: Validate Snow app folders
+        run: python3 ./test/snow-app-folders-test.py
+
       - name: Validate the Snow GTK theme
         # Static guard: the vendored design tokens match their pin and the
         # Snow theme writes only those colours (ADR-0034). On trixie the
         # libadwaita import target stays comment-only and skel ships no GTK 4
         # user stylesheet (ADR-0048). Forky seeds the one-line skel import;
         # its target sets colours only in normal-contrast dark style and
-        # leaves the accent to libadwaita (ADR-0067).
+        # leaves the accent to libadwaita (ADR-0068).
         # The gschema defaults name the shipped theme, an installed font and
         # the day/night wallpaper, whose SVGs equal the generator's output
         # and paint only tokens.
         # GTK 3 flat buttons stay transparent in backdrop. No root, network,
         # GTK, or image build.
         run: python3 ./test/snow-gtk-theme-test.py
+
+      - name: Validate the Snow Flatpak GTK 3 fallback themes
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends flatpak
+          sudo ./test/snow-flatpak-gtk-themes-test.sh
 
       - name: Validate remote desktop has no TPM access
         # Static guard: gnome-remote-desktop 48.1 seals RDP credentials in TPM
@@ -384,10 +404,7 @@ jobs:
         run: ./test/sysext-required-paths-test.sh
 
       - name: Validate GitHub Copilot URL handling
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes libglib2.0-bin
-          ./test/github-copilot-url-test.sh
+        run: ./test/github-copilot-url-test.sh
 
       - name: Validate 1Password desktop entries
         run: ./test/1password-desktop-test.sh

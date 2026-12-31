@@ -6,7 +6,9 @@ app_id=$1
 app_name=$2
 shift 2
 
-if ! flatpak list --system --columns=application | grep -Fx "$app_id" >/dev/null; then
+# --user checks only the account launching the helper.
+if ! flatpak list --user --app --columns=application | grep -Fx "$app_id" >/dev/null &&
+   ! flatpak list --system --app --columns=application | grep -Fx "$app_id" >/dev/null; then
     # The pipe stays open until Flatpak exits. EOF closes the progress dialog;
     # the install result does not depend on whether the dialog could be shown.
     if ! {
