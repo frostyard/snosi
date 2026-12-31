@@ -306,7 +306,7 @@ ordinary priority overrides the alias on Flatpak 1.16.6; unusual extension
 priorities can reverse that order
 ([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
 
-The `zz0-01-snowlinux-desktop.gschema.override` defaults are
+The theme defaults in `zz0-01-snowlinux-desktop.gschema.override` are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and
 the font `Inter Variable 11` from `fonts-inter-variable`.
 
@@ -359,6 +359,76 @@ that path, so this file does not replace a package conffile.
 Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
+
+Separately, Snow and Snowfield offer AppImage help
+([ADR-0071](../adr/0071-offer-appimage-help-on-snow.md)). The
+`80-snow-app-install-help` user environment generator appends
+`/usr/share/snow/app-install-help` to `XDG_DATA_DIRS`. Its
+`applications/mimeapps.list` adds associations for both exact AppImage MIME
+variants and sets no defaults. GIO checks exact associations before parent
+types, so both AppImage variants open help instead of Debian's Disk Image
+Mounter. Regular ISOs still open in Disk Image Mounter. Earlier exact
+associations and saved choices still win: Gear Lever claims only type 2,
+so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
+these cases in an isolated GIO fixture. The window does not run the file and
+only opens Bazaar on request.
+
+### Overview search providers
+
+Flatpak exports mark search providers `DefaultDisabled=true`. Snow's vendor
+override therefore lists only `io.github.kolunmi.Bazaar.desktop` and
+`org.gnome.Calculator.desktop` in `org.gnome.desktop.search-providers`
+`enabled`; it sets no other search-provider key. These are defaults, not a
+write to an account's dconf database. An account's explicit `enabled` value,
+including an empty list, overrides this default; its other search settings are
+unchanged. GNOME Shell ignores an enabled ID when its provider is not installed.
+On a new account, enabling Bazaar's provider does not by itself populate
+results: the store must be opened once and finish loading before store apps
+show up; merely opening and closing it is not enough. Calculator answers work
+immediately. Bazaar results are as old as the store's last refresh.
+
+## Automatic Flatpak updates
+
+Snow and Snowfield check for Flatpak updates in the background while you
+are signed in to the desktop. No check runs in the greeter or when the
+session type cannot be confirmed. `snow-flatpak-update.timer`
+first runs about 15–30 minutes after sign-in, then tries again roughly every
+6 hours. It checks your per-user installation and the default system-wide
+installation without asking for a password. A per-user app can keep using
+its system-wide runtime. The updater leaves sandbox access changes and
+updates it cannot verify for manual review in Bazaar. If an update needs a
+new runtime installed, install the update manually. A change to downloaded
+app data alone does not need approval. The review notice does not repeat
+while the held updates are unchanged. Already running apps are not restarted. NetworkManager's
+metered status pauses the background check, not manual updates in Bazaar
+or Snow Manager. A missing, unknown or failed network status query does not
+pause it.
+
+The app store does not show a switch for Snow's background updates. If you
+previously enabled Bazaar's own **Automatic** updates, its updater stays
+enabled and its choice remains visible until you select **Manual**. Snow
+respects a saved **Manual** choice; it does not change Bazaar's settings.
+
+To stop future Snow checks for your account, run:
+
+```sh
+systemctl --user mask --now snow-flatpak-update.timer
+```
+
+If you previously selected **Manual** in Bazaar and want Snow's updates
+back, clear the saved choice inside the Bazaar Flatpak. Resetting the key
+leaves Bazaar's own updater off; it does not select **Automatic**:
+
+```sh
+flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
+```
+
+If you also masked the timer, run
+`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
+Other signed-in accounts have their own settings and can still update shared
+apps.
+See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
+transaction and network checks.
 
 ## First login
 

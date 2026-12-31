@@ -334,6 +334,23 @@ command line (ADR-0033).
 
 ## Updates and publication
 
+Snow and Snowfield start `snow-flatpak-update.timer` from a vendor Wants
+link at graphical login, on fresh and upgraded images. Before checking any
+settings or updates, require logind to identify the account's display session
+as `Class=user` and `Type=wayland` or `x11`. Skip greeters and unknown sessions;
+a UID range cannot tell a dynamic greeter from a domain user.
+Include libflatpak's default dependency sources so per-user apps can reuse
+system-wide runtimes without installing a copy. Keep the service unprivileged
+and noninteractive, do not restore the retired `bazaar.service`,
+and never write Bazaar's `auto-update` key. A user's timer mask and explicit
+Bazaar off setting win. Before resolving automatic Flatpak updates, use
+`/usr/libexec/snosi-network-is-metered`: only NetworkManager's yes (1) or
+guess-yes (3) defer the check, not a missing or failed query. Manual updates
+and core-app seeding do not use this gate. Review changes to sandbox access,
+not extra-data payload metadata, in libflatpak's resolved transaction. Hold
+updates if the access metadata cannot be compared. The local fixture in
+`test/snow-flatpak-update-test.py` is not VM evidence (snosi ADR-0073).
+
 Cosign signs and verifies images in the legacy key-signature format: every
 `cosign verify` passes `--new-bundle-format=false`, every `cosign sign` passes
 that and `--use-signing-config=false`, each with a one-line reason above it, and

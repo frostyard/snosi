@@ -173,13 +173,20 @@ jobs:
         # image build.
         run: ./test/first-login-trigger-test.sh
 
+      - name: Install GIO MIME fixture dependencies
+        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin shared-mime-info desktop-file-utils
+
       - name: Validate Snow GNOME extension compatibility
         run: node --test test/snow-gnome-extensions.test.mjs
 
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,
-        # missing suggested apps and the no-collision shared MIME path.
+        # missing suggested apps, AppImage help precedence, and shared MIME
+        # path ownership.
         run: ./test/default-apps-test.sh
+
+      - name: Validate Snow Debian wallpaper and launcher cleanup
+        run: python3 ./test/debian-leftovers-test.py
 
       - name: Validate the system monitor launcher
         # Static guard: Snow's package list installs gnome-system-monitor,

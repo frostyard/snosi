@@ -41,6 +41,8 @@ runs without root. It needs Node.js and ShellCheck from `mise install`, plus
 `python3` and the packages for the Snow app-folder and extension fixtures:
 `dconf-cli`, `gettext`, `gjs`, `libglib2.0-bin`, `gnome-shell-common` and
 `gsettings-desktop-schemas` (use GNOME 47 or later for the schema packages).
+The Flatpak update fixture also needs `/usr/bin/python3`, `flatpak`,
+`python3-gi` and `gir1.2-flatpak-1.0`.
 `make ci` is what
 `.github/workflows/ci.yml` runs.
 The full static suite is in `test/` and `.github/workflows/validate.yml`.

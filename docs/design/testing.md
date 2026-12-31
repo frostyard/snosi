@@ -23,11 +23,35 @@ GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
 supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 47 or later: strict compilation of Snow's schema override needs the
 `org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
-Snow's defaults in a temporary directory, checks the folder layout and
-verifies that a higher-priority folder list wins. It does not start GNOME.
+Snow's defaults in a temporary directory, checks the folder layout and the
+Bazaar and Calculator search-provider defaults, and verifies that
+higher-priority folder and provider lists win. It does not start GNOME, Bazaar,
+or either search provider, and it does not build Bazaar's caches or prove live
+result availability or freshness.
+
+The separate live VM proof must record the new-account before/after behavior:
+Bazaar store apps appear only after Bazaar's window has been opened once and
+has finished loading, while Calculator answers work immediately. In the VM
+proof, closing the window after about 2 seconds left search empty and loading
+took about 19 seconds on Forky; wait for loading to finish rather than using a
+fixed delay. Bazaar results are as old as the store's last refresh, so record
+that refresh time when checking result age. The proof must also confirm that
+store apps still appear after sign-out and restart without reopening Bazaar.
+Those are live checks, not claims of the compiled fixture.
 
 The Snow extension fixtures also use `gjs`, `glib-compile-schemas`, and
 `msgfmt` and `msgunfmt` from `gettext`.
+
+`test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
+`flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
+NetworkManager decision, and uses a disposable Flatpak remote and loopback
+HTTP server to verify that a per-user app with a system-wide runtime updates
+when only extra-data checksums, sizes and URLs change. A second app with the
+same payload changes and a new network permission is held. Losing access to
+the remote leaves both apps installed and the ordinary update can be retried.
+The test also exercises logind responses for high-UID users and greeters,
+unknown sessions, and notice deduplication. It does not start a graphical
+session or exercise Polkit. See the [VM checklist](#automatic-flatpak-updates-vm-check).
 
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
@@ -92,15 +116,17 @@ suites below.
 
 ## Test registry and static gates
 
-`test/registry.tsv` records whether each test runs in CI (`ci`), is invoked
-by another test (`nested`), is a helper, or remains `unwired`.
-`test/test-registry-test.sh` verifies tracked entries against the workflow
-references and runs in `validate.yml`, so a dropped wiring step fails CI.
-New tests should be registered alongside their workflow or parent; `unwired`
-describes a known coverage gap, not a passing test. Three tests remain
-`unwired`: `bootc-migration-test.sh` and `bootc-update-test.sh`, which need
-image references, and `dps-luks-cleanup-test.sh`, which needs root. The
-shared `scripts/shellcheck.sh` discovers scripts by extension and shebang.
+`test/registry.tsv` records direct workflow references (`ci`), tests invoked
+by another test (`nested`), helpers, and known CI gaps (`unwired`).
+`test/test-registry-test.sh` runs in `validate.yml` and checks direct
+references; it does not follow calls through Make targets. The
+`debian-leftovers-test.py` fixture runs in both `make verify` (and thus
+`make ci`) and `validate.yml`, which names the test directly. It runs the
+Snow finalizer against a scratch tree, not a live GNOME session.
+Three tests remain `unwired`: `bootc-migration-test.sh` and
+`bootc-update-test.sh`, which need image references, and
+`dps-luks-cleanup-test.sh`, which needs root. The shared
+`scripts/shellcheck.sh` discovers scripts by extension and shebang.
 Runtime `/etc` deletion, `RequiredBy=`, `Upholds=`, publication, sysext and profile
 dependency guards have fixture suites.
 `test/preset-vendor-pin-test.sh` runs in `validate.yml`
@@ -680,3 +706,39 @@ publisher fixture, bootc publication guards, sysext signatures and runtime
 `/etc` policy without credentials or live artifacts. See [CI/CD](ci-cd.md)
 for the workflow boundaries and [build pipeline](build-pipeline.md) for
 runtime update state.
+
+## Automatic Flatpak updates: VM check
+
+On current Snow images built from the change, boot one Trixie VM and one
+Forky VM. Record image and Flatpak/Bazaar versions; use a test remote and
+record the deployed commits before and after each check. The local fixture
+is not evidence for these checks:
+
+1. Install older test apps into the default system and per-user installations,
+   including a per-user app whose runtime is only installed system-wide.
+   Publish an update that changes the extra-data URL, checksum and size but
+   leaves sandbox access unchanged. At the GDM greeter, verify a timer
+   firing in the greeter account makes no requests to the Flatpak remote,
+   including with Forky's dynamic greeter. Log into GNOME as a regular
+   desktop user, leave Bazaar closed, and let `snow-flatpak-update.timer`
+   fire. Both scopes should update without a password prompt. Keep an app
+   open through the update and verify that it remains usable; a new launch
+   should use the new deployment. Check both a clean install and a bootc
+   upgrade from a previous image where Bazaar's auto-update key was unset.
+2. Publish another update that adds a sandbox permission (such as network
+   access). Check that its old commit remains active after the timer, a
+   review notification appears, and an unrelated update still deploys.
+   Open Bazaar and verify that its manual update shows the added access:
+   decline it and check the commit is unchanged, then accept it and check the
+   new commit. Check manual update in Snow Manager separately.
+3. Turn on NetworkManager's metered setting and verify the timer makes no
+   requests to the remote. Verify manual update still works on that link.
+   Repeat on an unmetered link and check the timer resumes. Also try an
+   unknown metered status and an unavailable NetworkManager query.
+4. Go offline or fail the remote mid-update. Check the installed app remains
+   usable and the next scheduled check succeeds after connectivity returns.
+5. On separate upgraded accounts, set an explicit Bazaar opt-out before
+   upgrading and mask `snow-flatpak-update.timer` after upgrading. Verify
+   each account stays opted out across sign-outs and another deployment,
+   with manual updates still available. Run opt-out tests without another
+   desktop account concurrently updating the shared installation.
