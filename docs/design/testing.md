@@ -17,17 +17,28 @@ credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `mise install` provides the Node and ShellCheck releases that
 `mise.toml` and `mise.lock` pin. The gate also needs `python3`.
 
-`test/snow-app-folders-test.py` uses `dconf compile` from `dconf-cli` and
-`glib-compile-schemas` and `gsettings` from `libglib2.0-bin`. It reads the
-GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
-supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
-47 or later: strict compilation of Snow's schema override needs the
-`org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
-Snow's defaults in a temporary directory, checks the folder layout and the
-Bazaar and Calculator search-provider defaults, and verifies that
-higher-priority folder and provider lists win. It does not start GNOME, Bazaar,
-or either search provider, and it does not build Bazaar's caches or prove live
-result availability or freshness.
+`test/snow-app-folders-test.py` and `test/snow-desktop-defaults-test.py` use
+`dconf compile` from `dconf-cli` and `glib-compile-schemas` and `gsettings`
+from `libglib2.0-bin`. They read schema XML from
+`/usr/share/glib-2.0/schemas`, supplied by `gnome-shell-common`,
+`gsettings-desktop-schemas`, `libgtk-3-common` and `libgtk-4-common`. Use
+GNOME 47 or later: strict compilation of Snow's schema override needs the
+`org.gnome.desktop.interface` schema's `accent-color` key.
+
+The app-folder test compiles Snow's defaults in a temporary directory, checks
+the folder layout and the Bazaar and Calculator search-provider defaults, and
+verifies that higher-priority folder and provider lists win. It does not start
+GNOME, Bazaar, or either search provider, and it does not build Bazaar's caches
+or prove live result availability or freshness.
+
+The desktop-defaults test strict-compiles the override against the real GTK 3
+and GTK 4 schemas, compiles the shared and per-suite dconf keyfiles for both
+suites, and checks the single terminal shortcut, folders-first defaults and
+higher-priority user shortcut and sort choices. It also checks that GTK 4
+retains its stock `true` default without a redundant override. On first start,
+Files copies the GTK 3 value into GTK 4; accounts that already opened Files
+keep their stored GTK 4 value. The desktop-defaults test does not start GNOME
+or perform that copy.
 
 The separate live VM proof must record the new-account before/after behavior:
 Bazaar store apps appear only after Bazaar's window has been opened once and
@@ -41,6 +52,10 @@ Those are live checks, not claims of the compiled fixture.
 
 The Snow extension fixtures also use `gjs`, `glib-compile-schemas`, and
 `msgfmt` and `msgunfmt` from `gettext`.
+
+`test/snow-brew-completion.test.mjs` uses Bash with a stand-in for the
+Debian completion loader to check the startup guards, lazy compatibility
+fallback, and user precedence. It does not open a graphical terminal.
 
 `test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
 `flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
@@ -213,8 +228,8 @@ deployment staged it names `bootc-update-stage.service` as the repair; with an
 unlocked deployment staged it reports that a deployment is staged that is not
 download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
-command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
-every pull, no `--policy` and no `POLICY:-`.
+command's source: one `readonly BOOTC_POLICY=` line, no `--policy` and no
+`POLICY:-`.
 `test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
 fixture trees and checks the vendor drop-in directives and profile wiring
 for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
@@ -497,24 +512,23 @@ directly before the publish.
 [ADR-0038](../adr/0038-publish-signed-forky-test-images.md) and
 [ADR-0039](../adr/0039-publish-forky-test-images-of-every-product.md): the
 required `profile` choice input with exactly the 4 products, a `select` job
-(main gate, a token that only reads, no action, no secret) whose fixed table equals
+(main gate, no token, action or secret) whose fixed table equals
 the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
-4 on an automatic run, none when main has moved on, and fails on any
-other value (the self-test runs both scripts of the job), no
-`inputs.` reference outside a fixed list of lines (step `env:`, the concurrency
-group, conditions),
+4 on an automatic run, and fails on any other profile (the self-test runs the
+select script), no `inputs.` reference outside a fixed list of lines (step
+`env:` and job conditions),
 the triggers of
 [ADR-0050](../adr/0050-publish-forky-images-automatically.md) with a push filter
 that ignores no path that starts `build-images.yml`, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
-`build-images.yml` `secure-build` minus the omitted steps, with the check
-of the head of main, the move of `:forky` and the trace of a hold in the place
-of the move of `latest`, held to their exact text and to the default success
-gate of the checks before them ([ADR-0051](../adr/0051-move-the-forky-tag-automatically.md)); a shared step outside
-the test's short list of forky-specific steps must be byte-identical, apart from
-the condition on the head of main. For
+`build-images.yml` `secure-build` minus the omitted steps, with registry login
+and the ancestry check before the immutable push, and the move of `:forky`
+and hold trace in the place of the move of `latest`. The push and the checks
+after it require the ancestry check's eligibility output and the default
+success gate. Shared steps outside the test's short list of forky-specific
+steps must otherwise be byte-identical. For
 [ADR-0040](../adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)
 it also checks the boolean `promote` input (default false) and the
 `source_tag` input, the refusal of a `source_tag` without `promote` in
@@ -527,23 +541,24 @@ as its only registry write, and no `latest` in its steps. It also holds the
 product, the same for publish and promote, with `cancel-in-progress: false`
 ([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md),
 ADR-0051),
-the groups in which automatic runs, and promotions of 1 product, take turns,
-`queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
-limits of the build. The 4 steps that read the head of main must come first in the
-job, directly before the signing keys are written, before the push and before
-the move, with their exact text, and every step after one of them up to the last
-signature check must have the condition that the commit is the head
-([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)); only the
-removal of the signing keys always runs. The self-test runs that script. It holds the
+the replaceable pending slot for fresh automatic runs, `queue: max` for
+writing jobs, `fail-fast: false`, `max-parallel: 2` and the build time limits.
+The pre-push guard is exercised with a real Git commit graph and stub registry
+and GitHub responses: advancing while main moves, refreshing the same source,
+skipping older and unrelated commits, reruns after rollback, and failing closed
+on unreadable registry or Git state ([ADR-0076](../adr/0076-advance-forky-without-waiting-for-main.md)).
+Signing-key removal and the final disk-space report still run on failure.
+The test holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
-second page of runs, a run that failed for 1 product, runs in which main moved
+second page of runs, a run that failed for 1 product, historical runs in which main moved
 on, a move back today, a dispatch that moved nothing, a promotion from
 before ADR-0051, a hold. The scripts that
 write the run summaries run for each reason why `:forky` stays.
 Its self-test mutates the workflow and requires each mutation to fail; the
-mutations include a waiting run that can be replaced, a group without the
-product, separate groups for publish and promote, a move without the check of the head of main and `cancel-in-progress: true`. It also checks that in
+mutations include an accumulating automatic queue, a group without the
+product, separate groups for publish and promote, a push without the registry
+guard and `cancel-in-progress: true`. It also checks that in
 `build-images.yml` the steps from the immutable push through `latest` promotion use
 Actions' default success gate, with validation and attestation before
 promotion ([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)).
@@ -756,16 +771,31 @@ is not evidence for these checks:
 directories, real GIO MIME lookup and launch, and stub desktop commands. It
 models the relevant default lines from Trixie and Forky's
 `gnome-session-common`. It checks help, handoff to installed package viewers,
-and saved-choice precedence, but does not exercise Files in a live session.
+and saved-choice precedence. For Windows downloads
+([ADR-0077](../adr/0077-offer-download-help-for-windows-programs.md)) it opens
+inert PE, NE, DOS and generic MZ samples with `.exe`, `.scr`, `.com` and no
+suffix, plus `.dll`, `.sys`, `.efi`, `.bat`, `.url`, `.lnk` and `.msi`. It
+exercises Wine's claims in system and user locations, checks the Bottles
+handoff, and verifies that `.bat` and `.url` open in Text Editor or a saved
+`text/plain` default when Bottles does not claim them. Without a text handler
+those files show help. It checks that the Windows program and shortcut help
+says the file is made for Windows and Snow did not run it, while `.deb`,
+AppImage and `.bat`/`.url` fallback help keeps the original text, and that no
+file path or content enters the window. The fixture compares MSI and ordinary
+file defaults before and after the override. A synthetic Files launch context
+checks both `Open` platform-data fields on a warm D-Bus editor for `.bat` and `.url`,
+and both environment variables on a stub Bottles `Exec`. A cold D-Bus
+package viewer also checks the startup-ID fallback. These checks do not
+exercise Files, the real apps, or compositor focus in a live session.
 
 Run the following on **each** of Trixie and Forky Snow, with the core Flatpaks
 present. Log in after deploying the image so the user environment generator
 has run. Use a disposable user and an inert Debian package.
 
 1. With no saved default and no package viewer, double-click the `.deb` in
-   Files. It shows **How to get apps on Snow** instead of opening File Roller.
-   Close dismisses the window; Open App Store opens Bazaar without the file.
-   File Roller is still offered in **Open With**.
+   Files. It shows **How to get apps on Snow** instead of opening File Roller,
+   with no sentence about Windows. Close dismisses the window; Open App Store
+   opens Bazaar without the file. File Roller is still offered in **Open With**.
 2. Install a package viewer that registers the Debian package MIME type but
    do not set it as the default. Double-click the same `.deb`. The viewer
    gets the file without showing Snow's help. Do not install the package.
@@ -773,3 +803,22 @@ has run. Use a disposable user and an inert Debian package.
    from **Open With**, then set File Roller as the default and open it again.
    Both opens go straight to File Roller. Clear the saved choice and verify
    that the viewer gets the file again.
+
+Then use inert Windows samples on each suite:
+
+1. With no saved default and no Wine or Bottles, double-click recognized
+   `.exe`, `.scr`, `.com`, `.dll`, `.sys`, `.efi` and extensionless Windows
+   executable samples and an inert `.lnk`. Expect Snow's help saying the file
+   is made for Windows, so Snow did not run it. Double-click `.bat` and
+   `.url`; expect Text Editor. Leave it running, put Files in front, and open
+   each again. Verify that Text Editor comes forward with the file, as on
+   stock Snow. Change the default for `text/plain` and verify both open in the
+   newly selected app. If no text app is installed, `.bat` and `.url` show
+   help without the Windows sentence.
+2. Repeat with Wine installed in each supported scope. The same files still
+   show help or open in the text app as above; none goes to Wine. Check that
+   Wine and File Roller remain in **Open With** where they claim the type.
+3. With Bottles installed and set up, open samples of the types it claims.
+   Check that it asks for a bottle; do not choose one. Verify that MSI
+   still opens as before, and that saving a default for a file's own type
+   bypasses Snow's opener.

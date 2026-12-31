@@ -23,19 +23,29 @@ GDM is up, but a greeter cannot start a Flatpak check: GDM 51's dynamic
 `gdm-greeter` UID is not in the low system range, and domain users can also
 have high UIDs, so a UID range is not a session check.
 A user mask wins. Also check Bazaar's explicit `auto-update=false` user
-value in its Flatpak GLib settings keyfile. Do not copy or rewrite settings.
+value in its Flatpak GLib settings keyfile. The updater does not copy or
+rewrite settings.
 The unset key is not a recorded opt-out.
 
 Ship `/etc/bazaar/bazaar.yaml` with `hide-auto-update-options: true`,
 [Bazaar 0.10.2's distributor option](https://gitlab.gnome.org/World/bazaar/-/blob/c81d63404be8834bbab2f4c7a7687f47a19f6e8f/docs/overview.md).
 The app store has no switch for Snow's updater. Bazaar still shows its own
 choice to users who previously enabled **Automatic**, until they select
-**Manual**. The image never enables Bazaar's updater or rewrites the key.
+**Manual**. Neither the image configuration nor Snow's background updater
+turns on Bazaar's updater or changes its `auto-update` key.
+
+Snow Manager 0.22.0 has no switch for Snow's updater. On images with
+Snow's timer, **Update apps automatically** requires a newer Snow Manager
+that includes [ChairLift #504](https://github.com/frostyard/chairlift/pull/504).
+When a user confirms turning that switch on, Snow Manager clears a saved
+Bazaar **Manual** choice, if any, with `gsettings reset`. This does not turn
+on Bazaar's updater.
+
 For users, `systemctl --user mask --now snow-flatpak-update.timer` stops
 future Snow checks. The [desktop guide](../design/overview.md#automatic-flatpak-updates)
 gives the `flatpak run … gsettings reset io.github.kolunmi.Bazaar auto-update`
 command to clear a saved **Manual** opt-out without enabling Bazaar's updater,
-and the unmask command to reverse a timer mask.
+and the commands to unmask and start the timer in the current session.
 
 Use the host's libflatpak with interaction disabled, as the signed-in user.
 Use its default dependency sources, like the Flatpak CLI, so a per-user app

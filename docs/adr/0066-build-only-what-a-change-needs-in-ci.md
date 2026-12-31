@@ -1,6 +1,6 @@
 # 0066 — Build only what a change needs in CI
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR-0076](0076-advance-forky-without-waiting-for-main.md) (replace the Forky early-exit checks with queue coalescing)
 - **Date:** 2026-12-30
 
 ## Context

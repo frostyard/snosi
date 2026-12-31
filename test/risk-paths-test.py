@@ -301,6 +301,11 @@ required_coverage = {
     "mkosi.images/base/mkosi.conf": "signing",
     "cosign.pub": "signing",
     "shared/security/no-private-keys.finalize": "credentials",
+    "mkosi.images/base/mkosi.extra/usr/lib/snosi/bootc-transfer.sh": "update-verification",
+    "mkosi.images/base/mkosi.extra/usr/lib/snosi/containers/bootc-transfer.conf": "update-verification",
+    "mkosi.images/base/mkosi.extra/usr/lib/snosi/containers/bootc-transfer-storage.conf": "update-verification",
+    "shared/outformat/image/finalize/bootc-transfer.finalize": "update-verification",
+    "shared/outformat/image/mkosi.conf": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/libexec/bootc-update-stage": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.service": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.timer": "update-verification",
@@ -349,7 +354,13 @@ required_coverage = {
     "mkosi.profiles/firn-installer/mkosi.conf": "destructive-disk-operations",
     "shared/firn-installer/catalog.json": "installer",
 }
-for path, boundary in required_coverage.items():
+# Snow's composition also loads the site rc hook; require both boundaries.
+completion_coverage = {
+    "shared/composition/snow/mkosi.conf": "authentication",
+    "shared/snow/scripts/postinstall/brew-completion.chroot": "authentication",
+    "shared/snow/tree/etc/bash_completion.d/snow-brew.sh": "authentication",
+}
+for path, boundary in (*required_coverage.items(), *completion_coverage.items()):
     covering = covering_boundaries(entries, path)
     if boundary not in covering:
         fail(f"{path} must be covered by an entry whose why names {boundary} (got {covering or 'none'})")
@@ -381,9 +392,10 @@ for glob in globs:
         if not matched:
             fail(f"stale risk-path glob: {glob}")
 
-for path in required_coverage:
+coverage_paths = required_coverage.keys() | completion_coverage.keys()
+for path in sorted(coverage_paths):
     if path not in tracked_files:
-        fail(f"coverage path {path} is not a tracked file; update required_coverage")
+        fail(f"coverage path {path} is not a tracked file; update the coverage list")
 
 unlock_prefix = "shared/bootc-secure/tree/usr/lib/dracut/modules.d/91snosi-unlock-layout/"
 unlock_files = sorted(path for path in tracked_files if path.startswith(unlock_prefix))
@@ -532,4 +544,4 @@ if validate.count(command) != 1:
     fail("validate.yml must run risk-paths-test.py exactly once")
 
 l1_entries = sum(1 for glob, level, why in entries if level == "L1")
-print(f"risk-paths-test: PASSED ({len(entries)} entries, {l1_entries} at L1, {len(tracked_files)} tracked files, {self_test_cases} self-test cases, {len(required_coverage)} coverage paths, {len(unlock_files)} startup keyboard files, {len(worker_files)} Worker L1 files, {resolved_packages} registry/SHA-512 packages)")
+print(f"risk-paths-test: PASSED ({len(entries)} entries, {l1_entries} at L1, {len(tracked_files)} tracked files, {self_test_cases} self-test cases, {len(coverage_paths)} coverage paths, {len(unlock_files)} startup keyboard files, {len(worker_files)} Worker L1 files, {resolved_packages} registry/SHA-512 packages)")

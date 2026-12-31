@@ -415,10 +415,9 @@ again; `journalctl -k -g fs-verity` shows the kernel side. When a
 download-only deployment was left staged, it names
 `bootc-update-stage.service` as the repair.
 
-If `snosi-stream` is not on your image yet, do the same by hand. Pull the
-image with Podman under the strict update policy first, then switch from local
-storage, as `bootc-update-stage` does: a direct `bootc switch` from the
-registry fails on these images (see
+On older images without `snosi-stream`, pull the image with Podman under
+the strict update policy first, then switch from local storage. A direct
+`bootc switch` from the registry fails on these images (see
 [NBC to bootc migration](nbc-to-bootc-migration.md#7-how-updates-behave-after-migration)),
 and it would read the system policy, which root overrides can replace
 ([ADR-0025](adr/0025-scope-strict-container-policy-to-bootc-updates.md)):
@@ -445,9 +444,9 @@ with `_14_` on forky and `_13_` on trixie. `sunshine` and `himmelblau`
 (Microsoft Entra ID login) are built only on trixie, so on forky these features
 have no image. Do not switch a machine that needs `himmelblau` to log in.
 
-The publication of a new forky image moves the `:forky` tag to it when the checks
-that a trixie image must pass have passed, unless main has moved on or the tag is
-held ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). These checks do
+Forky publishes only when the build advances the source commit or refreshes the
+same source with a newer image version. It moves `:forky` after trixie's checks
+pass, unless a maintainer has held it ([ADR-0076](adr/0076-advance-forky-without-waiting-for-main.md)). These checks do
 not boot the image, so an image can pass them and still fail on your machine. Do
 not follow a `forky-<timestamp>` tag: it always names the same image. A maintainer
 can move `:forky` back to an earlier image. That does not repair a machine that
@@ -464,7 +463,7 @@ To return to the trixie stream later, run `sudo snosi-stream trixie`. It runs
 `bootc rollback` itself when the pulled image is still the rollback deployment,
 because bootc refuses that switch, and otherwise it switches to `:latest`.
 
-By hand, first look at `sudo bootc status`. If
+On older images without `snosi-stream`, first look at `sudo bootc status`. If
 the trixie image you want is still the rollback deployment, use the
 `bootc rollback` above: bootc refuses to switch to an image with the same
 fs-verity digest as the rollback deployment. In every other case, pull and

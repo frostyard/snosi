@@ -1,0 +1,2 @@
+### Fixed
+- On Snow and Snowfield, recognized Windows executables and `.lnk` shortcuts no longer go to Wine by default. Recognized `.dll`, `.sys` and `.efi` files inherit the Windows program default and show **How to get apps on Snow** unless Bottles handles them. If Bottles does not handle a `.bat` or `.url`, it opens in your plain-text app (normally Text Editor), or shows help if no text app can open it. Defaults you set for the file type still win.

@@ -12,8 +12,8 @@
 #                ShellCheck through scripts/shellcheck.sh, the same script
 #                that validate.yml runs. It does not change the checkout.
 #                test/cosign-format-test.py downloads the pinned Cosign, so it
-#                needs the network and x86_64 Linux. The Snow app-folder
-#                test needs system packages listed in docs/design/testing.md.
+#                needs the network and x86_64 Linux. The Snow desktop tests
+#                need system packages listed in docs/design/testing.md.
 #   make check   the developer gate; the same as verify.
 #   make ci      verify, plus the corrections records check against BASE
 #                when BASE is set (CI passes the pull request base commit).
@@ -42,9 +42,12 @@ verify:
 	./test/bootc-secure-forky-promotion-test.sh
 	./test/snosi-stream-test.sh
 	python3 ./test/metered-updates-test.py
+	./test/bootc-container-policy-test.sh
 	./test/bootc-finalize-durable-guard-test.sh
 	./test/package-history-test.sh
 	./test/snow-boot-menu-name-test.sh
+	python3 ./test/console-issue-test.py
+	./test/update-notify-units-test.sh
 	./test/os-release-links-test.sh
 	./test/preset-vendor-pin-test.sh
 	./test/modemmanager-preset-test.sh
@@ -55,6 +58,7 @@ verify:
 	python3 ./test/snow-avatar-test.py
 	python3 ./test/snow-feature-launchers-test.py
 	python3 ./test/snow-app-folders-test.py
+	python3 ./test/snow-desktop-defaults-test.py
 	/usr/bin/python3 ./test/snow-flatpak-update-test.py
 	python3 ./test/debian-leftovers-test.py
 	python3 ./test/retirement-plan-test.py

@@ -365,17 +365,21 @@ the ISO checksum and all four workflow pins move together. Publish workflow
 wiring (which digest reaches a step, whether a step runs) is not tested offline:
 the first publish shows it.
 
-On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
-under the strict update policy in `/usr`
+On installed bootc systems, `bootc-update-stage.timer` checks for updates.
+When it pulls, it uses Podman and the strict update policy in `/usr`
 (`/usr/lib/snosi/containers/bootc-policy.json`), which root dotfiles and `/etc`
 drift cannot weaken, and stages without forcing a reboot. Snow and Snowfield
 route this timer, the two Homebrew timers and `updex-update.timer`
 through `snosi-update-unmetered@.service` (ADR-0075). The gate defers
 only for NetworkManager's metered yes and guess-yes. Manual commands and
-Varlink calls do not use the gate. The stager leaves a queued rollback alone
-and records `rollback-queued` instead of staging or unlocking an update. It
-checks the staged digest and writes `/run/snosi/update-check` and
-`/run/snosi/update-staged`. The motd and desktop notifier consume these
+Varlink calls do not use the gate. The stager and `snosi-stream` share the
+private overlay transfer profile in `/usr/lib/snosi/containers/` (ADR-0079).
+The cache preflight and reset run under the stage lock. Never prune or repair
+default Podman storage here; migration is limited to the exact legacy OS tag.
+The stager leaves a queued rollback alone and records `rollback-queued`
+instead of staging or unlocking an update. It checks the staged digest
+and writes `/run/snosi/update-check` and `/run/snosi/update-staged`.
+The motd and desktop notifier consume these
 records; `snosi-update-status` reads the check result and live bootc state.
 The stager atomically replaces `update-check` with the observed rollback and
 staged versions, stage lock and rollback queue flags. The last output line on
@@ -485,16 +489,21 @@ signed OCI images by immutable digest before promoting `latest`.
 Snow, Snowfield and Sundog: all 4 on an automatic run (a push that starts
 `build-images.yml`, and daily) and 1 on a dispatch (the required `profile` choice
 input) (ADR-0050). They go under immutable `forky-<ts>` tags, never `latest`.
-After the checks that trixie's `latest` needs, the run moves `:forky` too, unless
-main has moved on or `FORKY_HOLD` has a value (ADR-0051);
+Before pushing, the product job reads the current `:forky` config by its
+registry digest and checks the source commit. The candidate must descend
+from it or have the same commit with a newer version; unreadable state fails
+before any registry write. A rerun also needs the current head of main
+([ADR-0076](docs/adr/0076-advance-forky-without-waiting-for-main.md)).
+After the checks that trixie's `latest` needs, the run moves `:forky`
+unless `FORKY_HOLD` has a value (ADR-0051).
 `SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky contract (ADR-0038,
 ADR-0039). With `promote=true` it builds nothing and moves only `:forky` back
 to a `source_tag` digest after its signature and version checks: set the
-variable `FORKY_HOLD` of the `native-build` environment first, or the next run
-can move it forward, and never delete in GHCR (ADR-0040, ADR-0051). Its writing
-jobs take turns per product. Never cancel a started one: it can leave an unsigned
-tag. The step before the push and the one before the move check that the commit of
-the run is the head of main. `nightly-compliance.yml` fails when,
+variable `FORKY_HOLD` of the `native-build` environment first, or the next
+eligible run can move it forward, and never delete in GHCR (ADR-0040,
+ADR-0051). Writing jobs take turns per product. Fresh automatic runs share
+one replaceable pending slot; never cancel a started run: it can leave an
+unsigned tag. `nightly-compliance.yml` fails when,
 for a product, no run has passed the step that moves `:forky` for 3 days.
 The retired server add-ons have no build or base sysupdate wiring; don't add
 automatic removal of installed images or state

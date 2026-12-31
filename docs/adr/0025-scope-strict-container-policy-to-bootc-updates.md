@@ -84,9 +84,7 @@ and `/etc`.
   refused by policy. What still stands in its way: (a) the stager refuses to
   auto-update from it; (b) under Secure Boot its UKI is not signed by the
   enrolled MOK, so it is expected not to boot. (b) is expected, not proven;
-  the plan adds a lab proof before this ADR is Accepted. After such a switch
-  the stager's pull fails on every run and records `outcome=failed`, which
-  the motd and `snosi-update-status` show: loud, not silent.
+  the plan adds a lab proof before this ADR is Accepted.
 - A lookalike repository (`ghcr.io/frostyard/snow-x`, `ghcr.io/frost-yard/snow`)
   is not covered by a scope, so manual pulls of it are unverified. The stager
   still refuses it.
