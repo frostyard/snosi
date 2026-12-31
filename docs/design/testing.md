@@ -17,17 +17,28 @@ credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `mise install` provides the Node and ShellCheck releases that
 `mise.toml` and `mise.lock` pin. The gate also needs `python3`.
 
-`test/snow-app-folders-test.py` uses `dconf compile` from `dconf-cli` and
-`glib-compile-schemas` and `gsettings` from `libglib2.0-bin`. It reads the
-GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
-supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
-47 or later: strict compilation of Snow's schema override needs the
-`org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
-Snow's defaults in a temporary directory, checks the folder layout and the
-Bazaar and Calculator search-provider defaults, and verifies that
-higher-priority folder and provider lists win. It does not start GNOME, Bazaar,
-or either search provider, and it does not build Bazaar's caches or prove live
-result availability or freshness.
+`test/snow-app-folders-test.py` and `test/snow-desktop-defaults-test.py` use
+`dconf compile` from `dconf-cli` and `glib-compile-schemas` and `gsettings`
+from `libglib2.0-bin`. They read schema XML from
+`/usr/share/glib-2.0/schemas`, supplied by `gnome-shell-common`,
+`gsettings-desktop-schemas`, `libgtk-3-common` and `libgtk-4-common`. Use
+GNOME 47 or later: strict compilation of Snow's schema override needs the
+`org.gnome.desktop.interface` schema's `accent-color` key.
+
+The app-folder test compiles Snow's defaults in a temporary directory, checks
+the folder layout and the Bazaar and Calculator search-provider defaults, and
+verifies that higher-priority folder and provider lists win. It does not start
+GNOME, Bazaar, or either search provider, and it does not build Bazaar's caches
+or prove live result availability or freshness.
+
+The desktop-defaults test strict-compiles the override against the real GTK 3
+and GTK 4 schemas, compiles the shared and per-suite dconf keyfiles for both
+suites, and checks the single terminal shortcut, folders-first defaults and
+higher-priority user shortcut and sort choices. It also checks that GTK 4
+retains its stock `true` default without a redundant override. On first start,
+Files copies the GTK 3 value into GTK 4; accounts that already opened Files
+keep their stored GTK 4 value. The desktop-defaults test does not start GNOME
+or perform that copy.
 
 The separate live VM proof must record the new-account before/after behavior:
 Bazaar store apps appear only after Bazaar's window has been opened once and

@@ -73,13 +73,27 @@ Snow and Snowfield use Debian's `ffmpegthumbnailer` for video and `poppler-utils
 for PDF rendering. Image-owned thumbnailer commands reject oversized or broken
 inputs, render asynchronously through Files and leave no partial output. The
 PDF path is a headless Poppler command, not Evince or Papers, so the image does
-not add another visible Document Viewer. No Nautilus setting is changed:
-Files retains its own remote-location policy, and existing image thumbnails are
-left to their existing providers. See
+not add another visible Document Viewer. The thumbnail providers change no
+Nautilus setting: Files retains its own remote-location policy, and existing
+image thumbnails are left to their existing providers. See
 [ADR-0070](../adr/0070-render-files-video-and-pdf-thumbnails.md) for the package
 sizes, limits and rejected alternatives, and the
 [testing design](testing.md#snow-files-video-and-pdf-thumbnail-validation) for
 the VM handoff.
+
+## Snow Files and file chooser sorting
+
+Snow and Snowfield set `sort-directories-first=true` in GTK 3's
+`org.gtk.Settings.FileChooser`. GTK 4's `org.gtk.gtk4.Settings.FileChooser`
+already defaults to true on both suites, so it needs no override. On its first
+start, Files copies the GTK 3 value into its GTK 4 setting. Files and both GTK
+file pickers therefore list folders first for new accounts.
+
+There is no migration for accounts that have already opened Files: their
+stored GTK 4 value is left unchanged, including an old off value. If you have
+used Files before, turn on **Sort Folders Before Files** in Files' preferences
+yourself. Stored GTK 3 and GTK 4 choices otherwise win over these factory
+defaults; the image rewrites no user setting.
 
 Sundog explicitly selects Plasma's executable helpers, settings and editors,
 System Monitor, Hunspell English spelling, Dolphin preview plugins, wallet
@@ -188,11 +202,16 @@ lead to native Igloo. Files offers the packaged Igloo action for the current
 folder or a single selected folder if it has a local filesystem path. This
 includes mounted network folders exposed through GVfs FUSE; the action
 is absent for locations without a local path.
-An existing custom shortcut list suppresses the factory list; shortcuts
-that already call `ptyxis` still work through the command alias.
-Replacing Ptyxis also drops its `xdg-terminal-exec` dependency from the
-Forky image; Igloo still provides the separate `x-terminal-emulator`
-alternative.
+
+Each suite has one overridable factory Ctrl+Alt+T default:
+`/usr/bin/ptyxis --new-window` on Trixie and
+`/usr/bin/igloo-terminal --new-window` on Forky. The shortcut reaches new and
+existing accounts that have not set a custom shortcut list. Any existing list,
+including an empty one, suppresses the factory list; the image rewrites no user
+shortcut. Shortcuts that call `ptyxis` run Ptyxis directly on Trixie and still
+work through the command alias on Forky. Replacing Ptyxis also drops its
+`xdg-terminal-exec` dependency from the Forky image; Igloo still provides the
+separate `x-terminal-emulator` alternative.
 
 The dock keeps the desktop ID `org.gnome.Ptyxis.desktop` on both suites,
 so it need not rewrite an explicit pin to that ID or re-pin an unpinned
