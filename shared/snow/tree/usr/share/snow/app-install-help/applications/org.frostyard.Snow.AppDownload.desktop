@@ -2,6 +2,6 @@
 Type=Application
 Name=How to get apps on Snow
 Exec=/usr/libexec/snow-open-app-download %u
-MimeType=application/vnd.debian.binary-package;
+MimeType=application/vnd.debian.binary-package;application/x-msdownload;application/x-bat;application/x-ms-shortcut;application/x-mswinurl;
 NoDisplay=true
 Terminal=false

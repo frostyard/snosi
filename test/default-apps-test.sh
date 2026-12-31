@@ -52,7 +52,7 @@ collision=$(find "$tree" -name mimeapps.list ! -path "$shipped_help/mimeapps.lis
 printf '[Added Associations]\n%s=%s.desktop;\n%s=%s.desktop;\n' "$type2" "$help_id" "$type1" "$help_id" |
     cmp -s - "$shipped_help/mimeapps.list" || fail 'help must add only the two AppImage associations, with no defaults'
 if grep -Fq "$help_id.desktop" "$list"; then
-    fail 'app install help must not be a GNOME system default'
+    fail 'the AppImage fallback must not be a GNOME system default'
 fi
 [[ ! -e $tree/usr/share/applications/$help_id.desktop ]] ||
     fail 'app install help must not compete in the main applications directory'
@@ -121,7 +121,7 @@ run_gio() {
         XDG_CONFIG_HOME="$config" XDG_CONFIG_DIRS="$system_config" \
         XDG_DATA_HOME="$work/data" XDG_DATA_DIRS="$data_dirs" \
         XDG_RUNTIME_DIR="$work/runtime" XDG_CURRENT_DESKTOP=GNOME \
-        gio "$@"
+        "${SNOW_TEST_GIO:-gio}" "$@"
 }
 
 expect_mime() {
@@ -272,7 +272,7 @@ chmod +x "$bin/zenity" "$bin/flatpak"
 
 printf '\177ELF\002\001\001\000AI\001\000' > "$work/type 1.AppImage"
 printf '\177ELF\002\001\001\000AI\002\000' > "$work/type 2.AppImage"
-ln -s /usr/share/mime "$data/mime"
+ln -s "${SNOW_TEST_MIME_DB:-/usr/share/mime}" "$data/mime"
 
 expect_help_for() {
     local file=$1 mime=$2 i
@@ -384,7 +384,8 @@ printf '!<arch>\ndebian-binary   0           0     0     100644  4         `\n2.
 test_deb="$work/sample package.deb"
 
 grep -Fxq "Exec=$download_exec %u" "$shipped_help/$download" || fail 'wrong download desktop command'
-grep -Fxq "MimeType=$deb;" "$shipped_help/$download" || fail 'download opener must claim only Debian packages'
+grep -Fxq "MimeType=$deb;application/x-msdownload;application/x-bat;application/x-ms-shortcut;application/x-mswinurl;" \
+    "$shipped_help/$download" || fail 'download opener must claim only DEB and the supported Windows types'
 sed "s|^Exec=$download_exec |Exec=$bin/snow-open-app-download |" \
     "$shipped_help/$download" > "$help_apps/$download"
 sed "s|/usr/libexec/snow-app-install-help|$bin/snow-app-install-help|" \
@@ -517,36 +518,206 @@ rm "$apps/$viewer.desktop"
 update-desktop-database "$apps"
 pass 'GIO delivers the DEB to a cold D-Bus app and shows help if activation fails'
 
-# Forky's Debian defaults are still in place from the suite loop. The
-# Debian package default leaves these types untouched: GIO picks File
-# Roller even if Wine is registered in the earlier per-user export directory.
-# Use inert MIME signatures, not runnable programs. Cover the Windows parent
-# type as well as PE, including content-based detection without a suffix.
+# The package XML from shared-mime-info 2.4-5+b2 (Trixie) and 2.4-5+b3
+# (Forky) gives these same types. Override the fixture's MIME database with
+# SNOW_TEST_MIME_DB to rerun against an extracted suite database.
 windows=application/x-msdownload
 pe=application/vnd.microsoft.portable-executable
-printf 'MZ' > "$work/sample.com"
-printf 'MZ' > "$work/sample parent.exe"
-{ printf 'MZ'; head -c 62 /dev/zero; printf 'PE\0\0'; head -c 256 /dev/zero; } > "$work/sample.exe"
-cp "$work/sample.exe" "$work/sample.scr"
-cp "$work/sample.exe" "$work/sample program"
+dos=application/x-dosexec
+ne=application/x-ms-ne-executable
+msi=application/x-msi
+lnk=application/x-ms-shortcut
+bat=application/x-bat
+url=application/x-mswinurl
+samples="$work/windows"
+mkdir -p "$samples" "$work/data/applications"
+printf 'MZ' > "$samples/mz"
+{ printf 'MZ'; head -c 62 /dev/zero; } > "$samples/dos"
+{ cat "$samples/dos"; printf 'NE'; head -c 256 /dev/zero; } > "$samples/ne"
+{ cat "$samples/dos"; printf 'PE\0\0'; head -c 256 /dev/zero; } > "$samples/pe"
+for format in mz dos ne pe; do
+    for ext in exe scr com; do cp "$samples/$format" "$samples/$format.$ext"; done
+done
+for ext in dll sys efi; do cp "$samples/pe" "$samples/pe.$ext"; done
+printf '\r\n' > "$samples/sample.bat"
+printf '[InternetShortcut]\r\n' > "$samples/sample.url"
+printf '\x4c\0\0\0\x01\x14\x02\0\0\0\0\0\xc0\0\0\0\0\0\0\x46' > "$samples/sample.lnk"
+printf '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' > "$samples/sample.msi"
+printf '\0\xff' > "$samples/unrecognized.com"
+printf 'plain text\n' > "$samples/sample.txt"
 
-expect_forky_file_roller() {
-    expect_download_action "$work/sample.com" "$windows" "$roller" opened roller
-    expect_download_action "$work/sample parent.exe" "$windows" "$roller" opened roller
-    expect_download_action "$work/sample.exe" "$pe" "$roller" opened roller
-    expect_download_action "$work/sample.scr" "$pe" "$roller" opened roller
-    expect_download_action "$work/sample program" "$pe" "$roller" opened roller
+# A file's extension alone is neither a complete test nor the routing policy.
+# DOS with .scr matches the parent glob rather than DOS magic in GIO.
+windows_rows() {
+    local suffix
+    for suffix in '' .exe .scr .com; do
+        printf 'mz%s %s\npe%s %s\nne%s %s\n' "$suffix" "$windows" "$suffix" "$pe" "$suffix" "$ne"
+        if [[ $suffix == .scr ]]; then
+            printf 'dos%s %s\n' "$suffix" "$windows"
+        else
+            printf 'dos%s %s\n' "$suffix" "$dos"
+        fi
+    done
+    printf 'pe.dll %s\npe.sys %s\npe.efi %s\n' "$pe" "$pe" "$pe"
+    printf 'sample.lnk %s\nsample.bat %s\nsample.url %s\n' "$lnk" "$bat" "$url"
 }
-expect_forky_file_roller
 
-# Wine 11.0's loader entry, exported as org.winehq.Wine.desktop by Flathub,
-# claims the legacy alias. Exercise the association without running Wine.
-wine=org.winehq.Wine
-make_desktop "$wine" 'record-open wine' 'application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;application/x-mswinurl;' "$user_exports/applications"
-update-desktop-database "$user_exports/applications"
-expect_offered "$windows" "$wine.desktop"
-expect_offered "$pe" "$wine.desktop"
-expect_forky_file_roller
-pass 'Forky defaults: EXE, SCR, COM and extensionless PE still open in File Roller, with or without per-user Wine'
+# Relevant package declarations, copied without changing any MIME claims:
+# wine.desktop from Debian wine 10.0~repack-6 and 12.0~rc3~repack-1 (both
+# provide it as an example); Wine 11.0 loader registered as org.winehq.Wine
+# by the Flathub manifest; and the Bottles 67.13 desktop template.
+wine_types='application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;application/x-mswinurl'
+bottles_types='x-scheme-handler/bottles;x-scheme-handler/ms-appx-web;application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-wine-extension-msp;'
+bottles=com.usebottles.bottles.desktop
+
+expect_content_type() {
+    run_gio info -a standard::content-type "$1" | grep -Fx "  standard::content-type: $2" >/dev/null ||
+        fail "unexpected MIME type for $1 (expected $2)"
+}
+
+text_editor=org.gnome.TextEditor.desktop
+alternate_editor=example.TextEditor.desktop
+editor_dir="$system_exports/applications"
+for suite in trixie forky; do
+    # Relevant gnome-session-common default lines verbatim. Snow's core
+    # Text Editor Flatpak exports a text/plain association.
+    if [[ $suite == trixie ]]; then
+        cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+text/plain=org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+EOF
+    else
+        cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+text/plain=org.gnome.TextEditor.desktop;org.gnome.gedit.desktop;
+application/x-ms-dos-executable=org.gnome.FileRoller.desktop;
+EOF
+    fi
+    make_desktop "${text_editor%.desktop}" 'record-open text-editor' 'text/plain;' "$editor_dir"
+    update-desktop-database "$editor_dir"
+    expect_mime text/plain "$text_editor"
+
+    for wine_dir in '' "$apps" "$work/data/applications" "$user_exports/applications" "$system_exports/applications"; do
+        wine=wine.desktop
+        if [[ -n $wine_dir ]]; then
+            [[ $wine_dir == "$work/data/applications" || $wine_dir == "$apps" ]] || wine=org.winehq.Wine.desktop
+            make_desktop "${wine%.desktop}" 'record-open wine' "$wine_types" "$wine_dir"
+            update-desktop-database "$wine_dir"
+        fi
+        # First reproduce the base GIO defaults without the Snow override.
+        grep -Ev "^($windows|$bat|$lnk|$url)=" "$list" > "$system_config/gnome-mimeapps.list"
+        while read -r name mime; do
+            expect_content_type "$samples/$name" "$mime"
+            case $mime in
+                "$bat"|"$url")
+                    if [[ -n $wine_dir ]]; then expect_mime "$mime" "$wine"; else expect_mime "$mime" "$text_editor"; fi
+                    ;;
+                "$lnk")
+                    if [[ -n $wine_dir ]]; then expect_mime "$mime" "$wine"; else expect_no_mime "$mime"; fi
+                    ;;
+                *)
+                    if [[ $suite == trixie && ( $wine_dir == "$work/data/applications" || $wine_dir == "$user_exports/applications" ) ]]; then
+                        expect_mime "$mime" "$wine"
+                    else
+                        expect_mime "$mime" "$roller"
+                    fi
+                    ;;
+            esac
+        done < <(windows_rows)
+        expect_content_type "$samples/sample.msi" "$msi"
+        before=$(default_lines "$deb" "$msi" application/zip text/plain application/octet-stream)
+
+        cp "$list" "$system_config/gnome-mimeapps.list"
+        while read -r name mime; do
+            case $mime in
+                "$bat"|"$url") expect_download_action "$samples/$name" "$mime" "$download" opened text-editor ;;
+                *) expect_download_action "$samples/$name" "$mime" "$download" dialog ;;
+            esac
+            if [[ -n $wine_dir ]]; then expect_offered "$mime" "$wine"; fi
+            case $mime in
+                "$windows"|"$pe"|"$dos"|"$ne") expect_offered "$mime" "$roller" ;;
+            esac
+        done < <(windows_rows)
+        [[ $(default_lines "$deb" "$msi" application/zip text/plain application/octet-stream) == "$before" ]] ||
+            fail 'Windows associations change MSI or non-Windows defaults'
+        expect_content_type "$samples/unrecognized.com" application/octet-stream
+        expect_content_type "$samples/sample.txt" text/plain
+        expect_no_mime application/octet-stream
+
+        if [[ -n $wine_dir ]]; then
+            expect_download_action "$samples/sample.msi" "$msi" "$wine" opened wine
+            # Open With launches the chosen desktop entry directly. It does
+            # not pass through Snow's opener or persist a default.
+            rm -f "$work/dialog" "$work/opened"
+            run_gio launch "$wine_dir/$wine" "$samples/pe.exe"
+            for ((i = 0; i < 200; i++)); do
+                [[ ! -s $work/opened ]] || break
+                sleep .01
+            done
+            printf 'wine\n%s\n' "$samples/pe.exe" | cmp -s - "$work/opened" || fail 'Open With did not deliver the EXE'
+            [[ ! -e $work/dialog ]] || fail 'Open With showed the help window'
+            expect_mime "$pe" "$download"
+
+            # A saved choice on the parent still wins for all executable
+            # subtypes. Do not set subtype defaults in the image.
+            for chosen in "$wine" "$roller"; do
+                run_gio mime "$windows" "$chosen"
+                if [[ $chosen == "$wine" ]]; then label=wine; else label=roller; fi
+                while read -r name mime; do
+                    case $mime in
+                        "$windows"|"$pe"|"$dos"|"$ne")
+                            expect_download_action "$samples/$name" "$mime" "$chosen" opened "$label" ;;
+                    esac
+                done < <(windows_rows)
+                rm -f "$config/mimeapps.list"
+            done
+            run_gio mime "$pe" "$roller"
+            expect_download_action "$samples/pe.exe" "$pe" "$roller" opened roller
+            rm -f "$config/mimeapps.list"
+            rm "$wine_dir/$wine"
+            update-desktop-database "$wine_dir"
+        fi
+    done
+
+    for bottles_dir in "$user_exports/applications" "$system_exports/applications"; do
+        make_desktop "${bottles%.desktop}" 'record-open bottles' "$bottles_types" "$bottles_dir"
+        update-desktop-database "$bottles_dir"
+        while read -r name mime; do
+            case $mime in
+                "$bat"|"$url") expect_download_action "$samples/$name" "$mime" "$download" opened text-editor ;;
+                *) expect_download_action "$samples/$name" "$mime" "$download" opened bottles ;;
+            esac
+        done < <(windows_rows)
+        expect_download_action "$samples/sample.msi" "$msi" "$bottles" opened bottles
+        rm "$bottles_dir/$bottles"
+        update-desktop-database "$bottles_dir"
+    done
+    # The current Bottles entry does not claim either text subtype. Model a
+    # version that does, and prove that the exact claim beats the text default.
+    make_desktop "${bottles%.desktop}" 'record-open bottles' "$bottles_types$bat;$url;" "$user_exports/applications"
+    update-desktop-database "$user_exports/applications"
+    make_desktop "${alternate_editor%.desktop}" 'record-open alternate-editor' 'text/plain;' "$apps"
+    update-desktop-database "$apps"
+    for ext in bat url; do
+        mime=${!ext}
+        expect_download_action "$samples/sample.$ext" "$mime" "$download" opened bottles
+        run_gio mime "$mime" "$text_editor"
+        expect_download_action "$samples/sample.$ext" "$mime" "$text_editor" opened text-editor
+        rm -f "$config/mimeapps.list"
+    done
+    rm "$user_exports/applications/$bottles"
+    update-desktop-database "$user_exports/applications"
+
+    run_gio mime text/plain "$alternate_editor"
+    expect_download_action "$samples/sample.bat" "$bat" "$download" opened alternate-editor
+    expect_download_action "$samples/sample.url" "$url" "$download" opened alternate-editor
+    rm -f "$config/mimeapps.list" "$apps/$alternate_editor" "$editor_dir/$text_editor"
+    update-desktop-database "$apps"
+    update-desktop-database "$editor_dir"
+    expect_no_mime text/plain
+    expect_download_action "$samples/sample.bat" "$bat" "$download" dialog
+    expect_download_action "$samples/sample.url" "$url" "$download" dialog
+    pass "$suite Windows defaults: text editor fallback, help, saved choices, Bottles handoff, unchanged MSI"
+done
 
 printf 'default-apps test passed\n'
