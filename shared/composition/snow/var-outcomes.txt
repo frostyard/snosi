@@ -51,6 +51,9 @@ lib/fprint	tmpfiles
 # bazaar-flatpak.conf's L rule (a static per-app flatpak override, not
 # machine state).
 lib/flatpak/overrides/io.github.kolunmi.Bazaar	tmpfiles
+# snow-flatpak-gtk-themes.conf recreates the two runtime extension aliases.
+lib/flatpak/extension/org.gtk.Gtk3theme.Snow/x86_64	tmpfiles
+lib/flatpak/extension/org.gtk.Gtk3theme.Snow-light/x86_64	tmpfiles
 lib/geoclue	tmpfiles
 # ghostscript ships ~250 individual CMap symlinks via a generated tmpfiles.d
 # rule; every one is an exact L-type target (see the floe map for detail).
