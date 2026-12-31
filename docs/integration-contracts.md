@@ -296,7 +296,7 @@ Every other deletion of published objects is subject to
 ### Live installer info
 
 `GET https://repository.frostyard.org/isos/native/v1/installer-info.json`
-returns `200` JSON with three strings:
+returns `200` JSON with three strings when the live ISO carries valid facts.
 
 | Field | Meaning |
 | --- | --- |
@@ -310,8 +310,8 @@ JSON with `status: "unavailable"` and a `reason` code instead of any version
 fields. `GET` and `HEAD` responses are `no-store`; `HEAD` omits the body.
 Missing installer facts do not affect `healthz` or the stable download. The
 JSON is a discovery aid, not a substitute for checking the ISO against the
-signed index. See [publication](native-ab-publication.md#live-installer-info)
-for how the facts are attached during promotion.
+signed index. [Promotion](native-ab-publication.md#live-installer-info)
+currently sets no installer facts, so the route normally returns `503`.
 
 ## Problem records (snosi-health)
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "shared/native-ab/publish/promote.sh",
+  "correction": "Local Moto accepted the streamed ISO promotion copy, but production R2 returned HTTP 501. Treat local S3 rehearsal as a fixture check, not proof that R2 accepts a changed publication operation.",
+  "evidence": "frostyard/snosi#1594 local Moto rehearsal; https://github.com/frostyard/snosi/actions/runs/52867764678 (promote-iso, NotImplemented on copy before writing the live index).",
+  "promoted_to": ""
+}

@@ -201,27 +201,13 @@ echo "Promoting candidate objects to final names ($product_dir/):"
 mapfile -t object_names < <(candidate_object_names "$PREPARED_DIR")
 [[ ${#object_names[@]} -gt 0 ]] || { echo "Error: SHA256SUMS in $PREPARED_DIR lists no objects" >&2; exit 1; }
 
-# The live index is the sole pointer. Put the facts on the final ISO in the
-# same write as its bytes, before publishing either member of the index pair.
-if facts=$(jq -er '
-    select(.version | strings | test("\\A[0-9]{14}\\z"))
-    | select(.firn_version | strings | test("\\A[0-9][0-9A-Za-z.+:~\\-]*\\z"))
-    | select(.source_commit | strings | test("\\A[0-9a-f]{40}\\z"))
-    | [.version, .firn_version, .source_commit] | @tsv
-' "$PREPARED_DIR/publication-info.json"); then
-    IFS=$'\t' read -r iso_version firn_version snosi_commit <<<"$facts"
-else
-    echo "::warning::Installer metadata is missing or invalid; installer-info.json will be unavailable for $PUB_VERSION." >&2
-    # Explicitly clear the facts, including on a retry of an existing object.
-    iso_version="" firn_version="" snosi_commit=""
-fi
-
+# Use the R2 server-side copy. Streaming the ISO to attach custom metadata
+# failed on production R2 (run 52867764678); installer info is optional.
 for name in "${object_names[@]}"; do
     [[ -n "$name" ]] || continue
     echo "  $name"
     dest_copy_object "$product_dir/$candidate_rel/$name" "$product_dir/$name" \
-        "public, max-age=31536000, immutable" \
-        "iso-version=$iso_version" "firn-version=$firn_version" "snosi-commit=$snosi_commit"
+        "public, max-age=31536000, immutable"
 done
 
 # ---------------------------------------------------------------------------
