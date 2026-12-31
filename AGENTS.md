@@ -349,10 +349,14 @@ the first publish shows it.
 On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
 under the strict update policy in `/usr`
 (`/usr/lib/snosi/containers/bootc-policy.json`), which root dotfiles and `/etc`
-drift cannot weaken, and stages without forcing a reboot. It leaves a queued
-rollback alone and records `rollback-queued` instead of staging or unlocking
-an update. It checks the staged digest and writes `/run/snosi/update-check`
-and `/run/snosi/update-staged`. The motd and desktop notifier consume these
+drift cannot weaken, and stages without forcing a reboot. Snow and Snowfield
+route this timer, the two Homebrew timers and `updex-update.timer`
+through `snosi-update-unmetered@.service` (ADR-0075). The gate defers
+only for NetworkManager's metered yes and guess-yes. Manual commands and
+Varlink calls do not use the gate. The stager leaves a queued rollback alone
+and records `rollback-queued` instead of staging or unlocking an update. It
+checks the staged digest and writes `/run/snosi/update-check` and
+`/run/snosi/update-staged`. The motd and desktop notifier consume these
 records; `snosi-update-status` reads the check result and live bootc state.
 The stager atomically replaces `update-check` with the observed rollback and
 staged versions, stage lock and rollback queue flags. The last output line on

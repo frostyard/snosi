@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "shared/snow/tree/usr/libexec/snosi-network-is-metered",
+  "correction": "Use busctl call with org.freedesktop.DBus.Properties.Get when the property query needs a bounded reply wait. In systemd v257, call passes --timeout to sd_bus_call; get-property does not use this option.",
+  "evidence": "Review of b0abc1d2; systemd v257 src/busctl/busctl.c (call and get_property); test/metered-updates-test.py checks the call arguments, variant response and error fallback.",
+  "promoted_to": "docs/design/build-pipeline.md#metered-connections"
+}
