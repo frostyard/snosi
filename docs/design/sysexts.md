@@ -1050,11 +1050,11 @@ image is also new enough, a live refresh can merge the revision at once. When th
 running image is older than `<value>`, updex skips the live refresh and warns
 `refresh skipped: <component> needs image >= <value> (running image
 <running>); it takes effect at the next boot`. For `bootc status` to know
-that version, bootc 1.17.7 can use the OCI config label
-`org.opencontainers.image.version` without a manifest annotation. Older
-bootc builds such as 1.17.5 read the annotation for composefs deployments
-(frostyard/snosi#1126). Snosi publication still requires both fields to
-match `IMAGE_VERSION`.
+that version on composefs deployments, bootc 1.17.7 prefers the OCI config
+label `org.opencontainers.image.version` and falls back to the manifest
+annotation; bootc 1.17.3 through 1.17.6 prefer the annotation and fall back
+to the config label. Snosi publication still requires both fields to match
+`IMAGE_VERSION`.
 
 ### When a sysext update takes effect
 

@@ -264,9 +264,9 @@ via Snow's updater, rollback in both directions, TPM unlock on every test
 boot, recovery-key unlock, fresh install and a real Flatpak delta update.
 On encrypted test installs `/boot` had an automount with bootc 1.17.7 but not
 1.17.5. The update started from an older Snow rebuilt with test keys, not a
-published image. This does not cover release-key signing, TPM unlock
-across a release-signed update, or a build of the pins on the newer main
-base. Separately, the Firn ISO from run `52954758706` installed published
+published image. The test-key results apply to `11c8954d` only; they do not
+cover release-key signing or TPM unlock across a release-signed update.
+Separately, the Firn ISO from run `52954758706` installed published
 Trixie Snow. See `docs/bootc-secure-assembly-compatibility.md` for the
 scope, earlier rootfs and artifact checks, and the release-key gate.
 `shared/packages/bootc/finalize/bootc-pair.chroot` checks the bootc version,
