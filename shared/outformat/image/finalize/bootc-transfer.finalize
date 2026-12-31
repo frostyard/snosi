@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Every finished bootc product must carry the private transfer profile.
+set -euo pipefail
+: "${BUILDROOT:?must run as a mkosi FinalizeScript}"
+
+fail() { echo "bootc-transfer.finalize: $*" >&2; exit 1; }
+usr=$BUILDROOT/usr
+for path in libexec/bootc-update-stage bin/snosi-stream bin/podman bin/bootc bin/skopeo bin/jq; do
+    [[ -x $usr/$path ]] || fail "missing executable /usr/$path"
+done
+for path in lib/snosi/bootc-transfer.sh lib/snosi/containers/bootc-{policy.json,transfer.conf,transfer-storage.conf}; do
+    [[ -f $usr/$path && ! -L $usr/$path && -r $usr/$path ]] || fail "missing regular file /usr/$path"
+done
+for path in libexec/bootc-update-stage bin/snosi-stream; do
+    grep -Fq 'lib/snosi/bootc-transfer.sh"' "$usr/$path" &&
+        grep -qE '^[[:space:]]*(if ! )?transfer_prepare([;[:space:]]|$)' "$usr/$path" &&
+        grep -Fq 'transfer_exec bootc ' "$usr/$path" || fail "/usr/$path does not use the private transfer store"
+done
+for setting in 'driver = "overlay"' 'graphroot = "/var/lib/snosi-bootc-transfer/storage"' 'runroot = "/run/snosi-bootc-transfer/storage"'; do
+    grep -Fxq "$setting" "$usr/lib/snosi/containers/bootc-transfer-storage.conf" || fail "missing setting: $setting"
+done
+grep -Fxq 'tmp_dir = "/run/snosi-bootc-transfer/tmp"' "$usr/lib/snosi/containers/bootc-transfer.conf" || fail 'Podman runtime is not private'
