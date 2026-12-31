@@ -433,9 +433,9 @@ immediately. Bazaar results are as old as the store's last refresh.
 
 Snow and Snowfield check for Flatpak updates in the background while you
 are signed in to the desktop. No check runs in the greeter or when the
-session type cannot be confirmed. By default, `snow-flatpak-update.timer`
-starts at sign-in and schedules a first check about 15–30 minutes later,
-then tries again roughly every 6 hours. It checks your per-user installation and the default system-wide
+session type cannot be confirmed. `snow-flatpak-update.timer`
+first runs about 15–30 minutes after sign-in, then tries again roughly every
+6 hours. It checks your per-user installation and the default system-wide
 installation without asking for a password. A per-user app can keep using
 its system-wide runtime. The updater leaves sandbox access changes and
 updates it cannot verify for manual review in Bazaar. If an update needs a
@@ -452,12 +452,15 @@ enabled and its choice remains visible until you select **Manual**. Snow
 respects a saved **Manual** choice. The background updater does not change
 Bazaar's settings.
 
-If your version of Snow Manager shows **Update apps automatically** under
-**Updates → Flatpak**, use it to stop or resume Snow's checks for your
-account. Turning it on clears a saved Bazaar **Manual** choice, if any,
-without turning on Bazaar's own updater. You do not need to sign out.
+Snow Manager 0.22.0 has no switch for these checks. On an image with
+Snow's timer, **Update apps automatically** under **Updates → Flatpak**
+requires a newer Snow Manager that includes
+[ChairLift #504](https://github.com/frostyard/chairlift/pull/504). With that
+version, use the switch to pause or resume your account's checks without
+signing out. After you confirm turning it on, Snow Manager clears any saved
+Bazaar **Manual** choice without enabling Bazaar's own updater.
 
-To stop future Snow checks from a terminal instead, run:
+If you do not have the switch, stop future Snow checks from a terminal:
 
 ```sh
 systemctl --user mask --now snow-flatpak-update.timer
