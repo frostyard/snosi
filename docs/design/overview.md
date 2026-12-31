@@ -404,7 +404,9 @@ Batch files and shortcuts also use the opener; MSI does not. If Bottles
 cannot handle a `.bat` or `.url`, the opener asks GIO for the `text/plain`
 default (normally Text Editor) before showing help. It does not hand those
 files to Wine. Wine and File Roller remain in Open With where they claim the
-type. Explicit defaults for the file's type still win.
+type. Explicit defaults for the file's type still win. All handoffs through
+this opener keep the caller's startup metadata using GIO, so a running app
+that supports startup notification can use it to request focus.
 See the [VM checks](testing.md#snow-app-downloads).
 
 ### Overview search providers

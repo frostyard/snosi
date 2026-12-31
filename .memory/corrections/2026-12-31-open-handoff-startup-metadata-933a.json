@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow download opener activation",
+  "correction": "An Exec helper does not forward startup notification to a D-Bus app just by inheriting the caller's environment. Opt the helper into StartupNotify and pass the received startup ID to the outgoing GIO launch context so GIO can populate both Open platform-data fields.",
+  "evidence": "test/default-apps-test.sh fails against the old opener when checking the cold D-Bus receiver's Open metadata, and passes with the fix, including warm editor and Bottles Exec fixtures.",
+  "promoted_to": "docs/adr/0077-offer-download-help-for-windows-programs.md"
+}

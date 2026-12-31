@@ -29,7 +29,19 @@ look up the saved or system text default with GIO and open the original file
 in that app, normally Text Editor. Do not redispatch on the Windows type or
 hand off through the text default to a Wine loader, Bottles or the opener.
 If no eligible app launches successfully, show **How to get apps on Snow**
-without passing the file to the window. Keep the Debian package handoff unchanged.
+without passing the file to the window. Keep the Debian package handler
+selection unchanged.
+
+The shared opener sets `StartupNotify=true` on its desktop entry. Files
+launches the entry through `Exec`, not D-Bus, and GIO puts the startup ID in
+both `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`. On handoff, an `Exec`
+target such as Bottles inherits that environment. For a `DBusActivatable`
+target, the opener supplies the received ID to GIO's launch context, using
+the Wayland token first and the desktop startup ID as a fallback. GIO sends
+that ID in both `activation-token` and `desktop-startup-id` in `Open`
+platform data for targets with `StartupNotify=true`. This preserves the
+normal GIO launch path, including Flatpak file forwarding, and does not
+invent an ID when the caller supplied none.
 
 ## Consequences
 
