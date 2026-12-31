@@ -1,6 +1,7 @@
 name = "Incus"
 summary = "Run system containers and virtual machines"
 description = "Run and manage Linux system containers and virtual machines. Choose this if you need separate environments for testing or for running services on the same machine."
+programs = ["Incus", "Incus web UI", "Virtual Machine Viewer"]
 
 [links]
 documentation = "https://frostyard.org/docs/sysexts/incus/"

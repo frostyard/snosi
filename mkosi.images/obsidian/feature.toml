@@ -1,6 +1,7 @@
 name = "Obsidian"
 summary = "Write and link notes on your own device"
 description = "Write notes and link them to one another in a desktop app. Choose this if you want to keep a journal or a collection of notes stored as files on your own device."
+programs = ["Obsidian"]
 
 [links]
 project = "https://obsidian.md"

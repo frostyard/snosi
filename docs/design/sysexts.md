@@ -234,12 +234,11 @@ re-opens the guard's scope explicitly.
 **Delta semantics:** for `Overlay=yes` images the finalize `$BUILDROOT` is the
 sysext DELTA (the overlay upper layer — exactly what ships), not the merged
 base view. Only list paths the sysext itself provides. A package that is also
-in the base image (e.g. `wget`, `gcc`, `make`, `automake`) is "already
-installed" at build time, contributes nothing to the delta, and its paths will
-always fail the check even though they exist at runtime — caught live when
-`wget` in debdev's list failed CI on the first run.
+in the base tree need not contribute any paths to the delta. Do not list
+base-owned paths even if they exist at runtime: `wget` in debdev's list
+failed CI on the first run.
 
-`code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `paseo`, and `sunshine` are the current exceptions to the `Packages=` line: each downloads a pinned upstream artifact with `verified_download()` and installs it with `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
+For some extensions the primary program comes from the install script, not `Packages=`. For example, `code-server`, `coder`, `edge`, `bitwarden`, `gitdesktop`, `github-copilot`, `paseo`, and `sunshine` install pinned upstream debs with `verified_download()` and `dpkg -i`. `github-copilot` uses GitHub's official `.deb` and `gitdesktop` uses the upstream GitDesktop `.deb`; both Tauri payloads already have a native `/usr` layout. The shared postoutput script resolves every `KEYPACKAGE` version from the merged dpkg database. `edge` does the same via the shared `shared/packages/edge/mkosi.postinst.d/edge.chroot` (pinned Edge .deb, postinst repo hooks stripped, `/opt/microsoft/msedge` relocated to `/usr/lib/microsoft-edge`, product logos symlinked into hicolor); its runtime dependency list comes from `Include=%D/shared/packages/edge/mkosi.conf`, used by the Edge sysext. `bitwarden` follows the same shape (`shared/packages/bitwarden/`): pinned .deb, `/opt/Bitwarden` relocated to `/usr/lib/Bitwarden`, SUID `chrome-sandbox`, desktop-file `Exec=` rewrite, deps via `Include=`. `paseo` is the same shape again (`shared/packages/paseo/`), plus the `edge`-style update-alternatives repointing (its deb registers `/usr/bin/Paseo` through `/etc/alternatives`, which a sysext never ships).
 
 ## Sysext-Specific Extra Files
 
@@ -1677,14 +1676,21 @@ repeat it in TOML. See [ADR-0061](../adr/0061-keep-feature-copy-beside-the-recip
 - `name` is the display name; `summary` is a short line about what the
   extension does; `description` explains what it does and who needs it.
   Use plain text. If licensing affects the choice, say so in the description.
+- `programs` is a required, nonempty array of nonblank, single-line
+  plain-text names, in display order. List just the main tools by names a
+  person will recognize. Check each name against what the extension installs
+  (its recipe, install scripts and required payload paths), and update the
+  list when that payload changes. Do not list versions, sizes, incidental
+  dependencies or tools the extension only integrates with.
 - `[links]` has a `project` link to the upstream project or its docs,
   a `documentation` link to a guide for the extension, or both. Use the
   extension's Frostyard guide, not the Frostyard home page. An optional
   `license` link points to the licence terms. Links must be absolute HTTPS
   URLs without credentials.
 - Check copy against the Frostyard extension guide and upstream project.
-  Don't infer package inventories, download sizes or activation effects
-  from recipe inputs or upstream documentation.
+  The authored program highlights are not a package inventory. Exact package
+  inventories, download sizes and activation effects still need evidence tied
+  to the artifact.
 
 `python3 scripts/feature-catalog.py` checks the source files without a build.
 `make ci` also tests the check and the base install hook. The base finalizer
@@ -1694,7 +1700,9 @@ object keyed by feature ID, with the validated TOML fields as values. It
 is copy only: use it to enrich features already offered by updex, never
 to discover installable features. In particular, the base is shared by all
 products; the catalogue doesn't override product-specific visibility.
-No consumer changes in this build step.
+`programs` is an additive field in schema 1. Readers can ignore it or omit
+just the program list if it is absent or invalid; it does not replace the
+existing description or links.
 
 ## Adding a New Sysext
 
