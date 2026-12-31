@@ -270,7 +270,7 @@ ordinary priority overrides the alias on Flatpak 1.16.6; unusual extension
 priorities can reverse that order
 ([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
 
-The `zz0-01-snowlinux-desktop.gschema.override` defaults are
+The theme defaults in `zz0-01-snowlinux-desktop.gschema.override` are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and
 the font `Inter Variable 11` from `fonts-inter-variable`.
 
@@ -315,6 +315,16 @@ that path, so this file does not replace a package conffile.
 Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
+
+### Overview search providers
+
+Flatpak exports mark search providers `DefaultDisabled=true`. Snow's vendor
+override therefore lists only `io.github.kolunmi.Bazaar.desktop` and
+`org.gnome.Calculator.desktop` in `org.gnome.desktop.search-providers`
+`enabled`; it sets no other search-provider key. These are defaults, not a
+write to an account's dconf database. An account's explicit `enabled` value,
+including an empty list, overrides this default; its other search settings are
+unchanged. GNOME Shell ignores an enabled ID when its provider is not installed.
 
 ## First login
 

@@ -23,8 +23,10 @@ GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
 supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 47 or later: strict compilation of Snow's schema override needs the
 `org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
-Snow's defaults in a temporary directory, checks the folder layout and
-verifies that a higher-priority folder list wins. It does not start GNOME.
+Snow's defaults in a temporary directory, checks the folder layout and the
+Bazaar and Calculator search-provider defaults, and verifies that
+higher-priority folder and provider lists win. It does not start GNOME or
+require either search provider to be installed.
 
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
