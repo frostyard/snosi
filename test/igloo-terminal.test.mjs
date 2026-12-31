@@ -113,7 +113,7 @@ test('fails closed if Ptyxis was pulled in, Igloo is incomplete or the pinned me
     }
 });
 
-test('only the Forky Snow composition gets the new terminal, Files loader and shortcut', () => {
+test('only the Forky Snow composition gets the Igloo terminal and Files loader', () => {
     const neutral = read('shared/packages/snow/mkosi.conf');
     const trixie = read('shared/packages/snow/trixie.conf');
     const forky = read('shared/packages/snow/forky.conf');

@@ -73,13 +73,21 @@ Snow and Snowfield use Debian's `ffmpegthumbnailer` for video and `poppler-utils
 for PDF rendering. Image-owned thumbnailer commands reject oversized or broken
 inputs, render asynchronously through Files and leave no partial output. The
 PDF path is a headless Poppler command, not Evince or Papers, so the image does
-not add another visible Document Viewer. No Nautilus setting is changed:
-Files retains its own remote-location policy, and existing image thumbnails are
-left to their existing providers. See
+not add another visible Document Viewer. The thumbnail providers change no
+Nautilus setting: Files retains its own remote-location policy, and existing
+image thumbnails are left to their existing providers. See
 [ADR-0070](../adr/0070-render-files-video-and-pdf-thumbnails.md) for the package
 sizes, limits and rejected alternatives, and the
 [testing design](testing.md#snow-files-video-and-pdf-thumbnail-validation) for
 the VM handoff.
+
+## Snow Files and file chooser sorting
+
+Snow and Snowfield set `sort-directories-first=true` in
+`org.gtk.gtk4.Settings.FileChooser` and `org.gtk.Settings.FileChooser`. Files
+reads the GTK 4 setting on both suites, so these factory defaults cover Files
+and both GTK file pickers; the shipped Nautilus schemas have no separate
+sorting key. The overrides are not locks, and a user's own sort choice wins.
 
 Sundog explicitly selects Plasma's executable helpers, settings and editors,
 System Monitor, Hunspell English spelling, Dolphin preview plugins, wallet
@@ -167,16 +175,19 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 Snow and Snowfield use the native Igloo package on Forky and keep Ptyxis
 on Trixie ([ADR-0056](../adr/0056-use-igloo-on-forky-snow.md)). On Forky,
 **Terminal** in app search and the dock, Logomenu's Terminal and Bold Brew
-items, the Bold Brew launcher and the factory Ctrl+Alt+T shortcut lead
-to native Igloo. Files offers the packaged Igloo action for the current
-folder or a single selected folder if it has a local filesystem path. This
-includes mounted network folders exposed through GVfs FUSE; the action
-is absent for locations without a local path.
-An existing custom shortcut list suppresses the factory list; shortcuts
-that already call `ptyxis` still work through the command alias.
-Replacing Ptyxis also drops its `xdg-terminal-exec` dependency from the
-Forky image; Igloo still provides the separate `x-terminal-emulator`
-alternative.
+items and the Bold Brew launcher lead to native Igloo. Files offers the
+packaged Igloo action for the current folder or a single selected folder if
+it has a local filesystem path. This includes mounted network folders exposed
+through GVfs FUSE; the action is absent for locations without a local path.
+
+Each suite has one overridable factory Ctrl+Alt+T default:
+`/usr/bin/ptyxis --new-window` on Trixie and
+`/usr/bin/igloo-terminal --new-window` on Forky. An existing custom shortcut
+list suppresses the factory list, and the image rewrites no user shortcut.
+Shortcuts that call `ptyxis` run Ptyxis directly on Trixie and still work
+through the command alias on Forky. Replacing Ptyxis also drops its
+`xdg-terminal-exec` dependency from the Forky image; Igloo still provides the
+separate `x-terminal-emulator` alternative.
 
 The dock keeps the desktop ID `org.gnome.Ptyxis.desktop` on both suites,
 so it need not rewrite an explicit pin to that ID or re-pin an unpinned

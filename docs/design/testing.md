@@ -17,14 +17,20 @@ credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `mise install` provides the Node and ShellCheck releases that
 `mise.toml` and `mise.lock` pin. The gate also needs `python3`.
 
-`test/snow-app-folders-test.py` uses `dconf compile` from `dconf-cli` and
-`glib-compile-schemas` and `gsettings` from `libglib2.0-bin`. It reads the
-GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
-supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
-47 or later: strict compilation of Snow's schema override needs the
-`org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
-Snow's defaults in a temporary directory, checks the folder layout and
-verifies that a higher-priority folder list wins. It does not start GNOME.
+`test/snow-app-folders-test.py` and `test/snow-desktop-defaults-test.py` use
+`dconf compile` from `dconf-cli` and `glib-compile-schemas` and `gsettings`
+from `libglib2.0-bin`. They read schema XML from
+`/usr/share/glib-2.0/schemas`, supplied by `gnome-shell-common`,
+`gsettings-desktop-schemas`, `libgtk-3-common` and `libgtk-4-common`. Use
+GNOME 47 or later: strict compilation of Snow's schema override needs the
+`org.gnome.desktop.interface` schema's `accent-color` key. The app-folder
+test checks the folder layout and verifies that a higher-priority folder list
+wins. The desktop-defaults test strict-compiles the override against the real
+GTK 3 and GTK 4 schemas, compiles the shared and per-suite dconf keyfiles for
+both suites, and checks the single terminal shortcut, folders-first defaults
+and higher-priority user shortcut and sort choices. Files reads the GTK 4
+file-chooser setting; no separate Nautilus sorting key is set. Neither test
+starts GNOME.
 
 The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
 

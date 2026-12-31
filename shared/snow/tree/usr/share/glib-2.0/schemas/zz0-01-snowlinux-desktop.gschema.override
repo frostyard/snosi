@@ -12,6 +12,13 @@ accent-color='blue'
 font-name='Inter Variable 11'
 document-font-name='Inter Variable 11'
 
+# Files reads the GTK 4 chooser setting; keep GTK 3 pickers consistent.
+[org.gtk.Settings.FileChooser]
+sort-directories-first=true
+
+[org.gtk.gtk4.Settings.FileChooser]
+sort-directories-first=true
+
 [org.gnome.desktop.wm.preferences]
 button-layout='appmenu:minimize,maximize,close'
 
