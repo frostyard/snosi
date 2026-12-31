@@ -476,6 +476,27 @@ trees, the list shape and the finalize in `validate.yml`. Base ships
 `/etc/profile.d/snosi-brew.sh`, which gives non-root login shells the Homebrew
 environment when brew is installed.
 
+### Homebrew completion
+
+Snow and Snowfield enable option completion for Homebrew commands on `PATH`
+that ship Bash completions. It applies to interactive Bash in both login and
+non-login terminals, including Ptyxis on Trixie and Igloo on Forky, without a
+change to personal startup files. Zsh and Fish are unchanged.
+
+The Snow composition adds the Bash hook to the packaged `/etc/bash.bashrc`
+after dpkg at build time. The hook skips root, mismatched real and effective
+UIDs, POSIX-mode Bash, and systems without Brew. Debian's `bash-completion`
+searches the prefix's `share/bash-completion/completions` on Tab; Snow adds
+an on-demand fallback for command-named files in `etc/bash_completion.d`
+(including lazygit).
+If the first Brew Tab loads the framework, Snow saves and restores existing
+completion registrations with `complete -p`, without restoring its temporary
+default loader. Debian's normal search still takes precedence over the legacy
+fallback. This does not depend on the optional shell setup switches, change
+`PATH`, or scan either Brew directory at shell startup. An
+administrator-customized Bash setup that ignores Debian's site rc or
+replaces the default completion loader can bypass the integration.
+
 ## Rootless Podman API
 
 Base presets disable eager `podman.service` startup; the socket retains

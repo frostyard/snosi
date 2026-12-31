@@ -32,6 +32,8 @@
     { "glob": "**/libexec/snow-flatpak-update", "level": "L1", "why": "update-verification: gates automatic Flatpak deployments on a desktop session and unchanged sandbox access" },
     { "glob": "**/systemd/user/{snow-flatpak-update.service,snow-flatpak-update.timer,graphical-session.target.wants/snow-flatpak-update.timer}", "level": "L1", "why": "update-verification: runs and enables the unattended Flatpak transactions in the graphical user session" },
     { "glob": "shared/{composition,packages}/snow/mkosi.conf", "level": "L1", "why": "update-verification: composes the Flatpak updater and selects the libflatpak binding used to gate transactions" },
+    { "glob": "shared/{composition/snow/mkosi.conf,snow/scripts/postinstall/brew-completion.chroot}", "level": "L1", "why": "authentication: adds the guarded Bash hook to the Snow and Snowfield site rc after dpkg" },
+    { "glob": "shared/snow/tree/etc/bash_completion.d/snow-brew.sh", "level": "L1", "why": "authentication: only unprivileged Bash may activate completion code from the user-owned Brew prefix" },
     { "glob": "**/libexec/bootc-update-stage", "level": "L1", "why": "update-verification: pulls and stages updates under the strict policy" },
     { "glob": "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.{service,timer}", "level": "L1", "why": "update-verification: the units that run the strict-policy update stager and set its schedule" },
     { "glob": "shared/snow/tree/usr/lib/systemd/system/snosi-update-unmetered@.service", "level": "L1", "why": "update-verification: starts the timer-only dispatcher as root" },

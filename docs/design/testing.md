@@ -42,6 +42,10 @@ Those are live checks, not claims of the compiled fixture.
 The Snow extension fixtures also use `gjs`, `glib-compile-schemas`, and
 `msgfmt` and `msgunfmt` from `gettext`.
 
+`test/snow-brew-completion.test.mjs` uses Bash with a stand-in for the
+Debian completion loader to check the startup guards, lazy compatibility
+fallback, and user precedence. It does not open a graphical terminal.
+
 `test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
 `flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
 NetworkManager decision, and uses a disposable Flatpak remote and loopback
