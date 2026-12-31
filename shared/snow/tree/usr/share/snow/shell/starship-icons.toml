@@ -1,0 +1,12 @@
+# Optional Nerd Font variant of the fallback, using the terminal palette.
+format = "$directory$git_branch$character"
+[directory]
+format = "[ $path]($style)[$read_only]($read_only_style) "
+style = "bold cyan"
+[git_branch]
+symbol = " "
+style = "purple"
+[character]
+success_symbol = "[>](bold green)"
+error_symbol = "[>](bold red)"
+vimcmd_symbol = "[<](bold green)"

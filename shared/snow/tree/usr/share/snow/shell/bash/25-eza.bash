@@ -7,7 +7,7 @@ if type -P eza >/dev/null && ! declare -F ls >/dev/null; then
         case $(type -ap ls) in
             /usr/bin/ls|/bin/ls|/usr/bin/ls$'\n'*|/bin/ls$'\n'*)
                 case $(type -P ls) in
-                    /usr/bin/ls|/bin/ls) alias ls='eza' ;;
+                    /usr/bin/ls|/bin/ls) alias ls='eza' && __snow_eza_alias=1 ;;
                 esac ;;
         esac
     fi

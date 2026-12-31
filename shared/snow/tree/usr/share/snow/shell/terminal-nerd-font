@@ -1,0 +1,35 @@
+#!/bin/sh
+# Both supported terminals export PTYXIS_PROFILE. For other terminals we
+# cannot infer the displayed font. Read only; never start a settings writer.
+[ -n "${PTYXIS_PROFILE:-}" ] || exit 1
+follows=false
+for schema in org.gnome.Ptyxis org.frostyard.Igloo; do
+    if setting=$(/usr/bin/gsettings get "$schema" use-system-font 2>/dev/null); then
+        [ "$setting" = true ] || exit 1
+        follows=true
+    fi
+done
+"$follows" || exit 1
+font=$(/usr/bin/gsettings get org.gnome.desktop.interface monospace-font-name 2>/dev/null) || exit 1
+font=${font#\'}
+font=${font%\'}
+case "$font" in
+    *' Nerd Font'*) ;;
+    *) exit 1 ;;
+esac
+# Fontconfig can populate caches even for a list operation. Give it a
+# read-only filesystem view (including the user's real font directories).
+fonts=$(/usr/bin/bwrap --ro-bind / / -- /usr/bin/fc-list --format='%{family}\n' ':spacing=100' 2>/dev/null) || exit 1
+# Snow Manager writes family and size. Strip a numeric size, not an
+# arbitrary trailing word that could itself be part of the family.
+printf '%s\n' "$fonts" | font="$font" /usr/bin/awk -F, '
+    BEGIN {
+        family = ENVIRON["font"]
+        if (match(family, / [0-9]+([.][0-9]+)?$/)) {
+            size = substr(family, RSTART) + 0
+            if (size > 0 && size <= 200) family = substr(family, 1, RSTART - 1)
+        }
+    }
+    { for (i = 1; i <= NF; i++) if ($i == family) found = 1 }
+    END { exit !found }
+'
