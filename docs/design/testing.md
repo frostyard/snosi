@@ -48,11 +48,15 @@ HTTP server to verify that a per-user app with a system-wide runtime updates
 when only extra-data checksums, sizes and URLs change. A second app with the
 same payload changes and a new network permission is held. Losing access to
 the remote leaves both apps installed and the ordinary update can be retried.
-Runtime-move cases cover a new runtime and its extension, cleanup of a newly
-unused end-of-life runtime, retention of a pinned one, and permission holds
-on the app, runtime or extension. They check that the old app and runtime
-remain after a failed payload download or an OSTree space reservation
-failure and that a retry deploys the new commit. The non-root fixture
+Runtime-move cases install a platform with KDE-like context and bus policy,
+its own extension, and a runtime-versioned extension of the app. They
+verify app permissions still gate updates, USB declarations on a new
+platform are held, and reordering bare context flags alone is not a
+permission change. They check cleanup of a newly unused end-of-life
+runtime, retention of a pinned one, and an update that succeeds despite a
+filesystem refusal to remove its old runtime. They check that the old app
+and runtime remain after a failed payload download or an OSTree space
+reservation failure, and that a retry deploys the new commit. The non-root fixture
 opens the system installation to test permission holds but uses a writable
 view of its path for deployments. The test also exercises logind responses
 for high-UID users and greeters,
