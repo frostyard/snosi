@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: LGPL-2.1-or-later
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +13,31 @@ from gi.repository import Flatpak, GLib
 
 
 BAZAAR = "io.github.kolunmi.Bazaar"
+ACCESS_GROUPS = {"Context", "Session Bus Policy", "System Bus Policy",
+                 "Accessibility Bus Policy", "USB Devices", "X-DConf"}
+
+
+def desktop_session():
+    # The user manager itself is not in the graphical session scope. Ask
+    # logind for this account's display session, not for the worker's PID.
+    uid = str(os.getuid())
+
+    def query(command, *args):
+        return subprocess.check_output(
+            ["/usr/bin/loginctl", "--no-pager", command, *args],
+            text=True, timeout=5, stderr=subprocess.DEVNULL)
+
+    try:
+        display = query("show-user", "--property=Display", "--value", "--", uid).strip()
+        if not display:
+            return False
+        lines = query("show-session", "--property=Class", "--property=Type",
+                      "--property=User", "--", display).splitlines()
+        props = dict(line.split("=", 1) for line in lines)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return (props.get("User") == uid and props.get("Class") == "user"
+            and props.get("Type") in {"wayland", "x11"})
 
 
 def bazaar_opted_out(home):
@@ -37,11 +63,27 @@ def metered():
 def approved(operation):
     if operation.get_operation_type() != Flatpak.TransactionOperationType.UPDATE:
         return False
-    old = operation.get_old_metadata()
-    new = operation.get_metadata()
-    # Compare complete parsed metadata instead of maintaining a list of
-    # permission keys. Unknown changes (including removals) require review.
-    return old is not None and new is not None and old.to_data() == new.to_data()
+    try:
+        kind, name, _, _ = operation.get_ref().split("/")
+        identity = {"app": "Application", "runtime": "Runtime"}[kind]
+        old = operation.get_old_metadata()
+        new = operation.get_metadata()
+        if any(m is None or m.get_string(identity, "name") != name for m in (old, new)):
+            return False
+        return access_metadata(old) == access_metadata(new)
+    except (GLib.Error, KeyError, ValueError):
+        return False
+
+
+def access_metadata(metadata):
+    # Compare whole access groups, including keys Bazaar does not surface.
+    # Preserve list order within each value (Flatpak can apply overrides in
+    # sequence), but not key/group order. Extra Data describes the payload,
+    # not the sandbox permissions granted to the running app.
+    return {(group, key): metadata.get_value(group, key)
+            for group in metadata.get_groups()[0]
+            if group in ACCESS_GROUPS or group.startswith("Policy ")
+            for key in metadata.get_keys(group)[0]}
 
 
 def update(installation, label, held):
@@ -107,7 +149,7 @@ def notify_held(held, state_home):
 
 
 def main():
-    if bazaar_opted_out(Path.home()) or metered():
+    if not desktop_session() or bazaar_opted_out(Path.home()) or metered():
         return 0
     ok = True
     held = set()

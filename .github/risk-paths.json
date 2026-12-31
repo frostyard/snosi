@@ -29,7 +29,7 @@
     { "glob": "**/containers/bootc-policy.json", "level": "L1", "why": "update-verification: the strict signed-image policy for bootc updates" },
     { "glob": "**/etc/containers/policy.json", "level": "L1", "why": "update-verification: the system container policy that keeps the Frostyard scopes signed" },
     { "glob": "**/libexec/snosi-network-is-metered", "level": "L2", "why": "update-verification: gates network use for unattended downloads without changing manual updates" },
-    { "glob": "**/libexec/snow-flatpak-update", "level": "L1", "why": "update-verification: gates automatic Flatpak deployments on unchanged metadata and leaves verification to libflatpak" },
+    { "glob": "**/libexec/snow-flatpak-update", "level": "L1", "why": "update-verification: gates automatic Flatpak deployments on a desktop session and unchanged sandbox access" },
     { "glob": "**/systemd/user/{snow-flatpak-update.service,snow-flatpak-update.timer,graphical-session.target.wants/snow-flatpak-update.timer}", "level": "L1", "why": "update-verification: runs and enables the unattended Flatpak transactions in the graphical user session" },
     { "glob": "shared/{composition,packages}/snow/mkosi.conf", "level": "L1", "why": "update-verification: composes the Flatpak updater and selects the libflatpak binding used to gate transactions" },
     { "glob": "**/libexec/bootc-update-stage", "level": "L1", "why": "update-verification: pulls and stages updates under the strict policy" },

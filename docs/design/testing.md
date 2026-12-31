@@ -28,13 +28,14 @@ verifies that a higher-priority folder list wins. It does not start GNOME.
 
 `test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
 `flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
-NetworkManager decision, and uses a disposable local remote to verify that
-libflatpak deploys an unchanged-metadata update for a per-user app with a
-system-wide runtime, while holding an app that requests network access.
-Losing access to the remote leaves both apps installed and the ordinary
-update can be retried. The test checks the greeter exclusions in both units
-and that the same held set is not notified twice. It does not start a
-graphical user manager or exercise Polkit. See the [VM checklist](#automatic-flatpak-updates-vm-check).
+NetworkManager decision, and uses a disposable Flatpak remote and loopback
+HTTP server to verify that a per-user app with a system-wide runtime updates
+when only extra-data checksums, sizes and URLs change. A second app with the
+same payload changes and a new network permission is held. Losing access to
+the remote leaves both apps installed and the ordinary update can be retried.
+The test also exercises logind responses for high-UID users and greeters,
+unknown sessions, and notice deduplication. It does not start a graphical
+session or exercise Polkit. See the [VM checklist](#automatic-flatpak-updates-vm-check).
 
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
@@ -679,9 +680,11 @@ is not evidence for these checks:
 
 1. Install older test apps into the default system and per-user installations,
    including a per-user app whose runtime is only installed system-wide.
-   Publish an update without changing metadata. At the GDM greeter, verify
-   neither update unit starts. Log into GNOME as a regular desktop user,
-   leave Bazaar closed, and let `snow-flatpak-update.timer`
+   Publish an update that changes the extra-data URL, checksum and size but
+   leaves sandbox access unchanged. At the GDM greeter, verify a timer
+   firing in the greeter account makes no requests to the Flatpak remote,
+   including with Forky's dynamic greeter. Log into GNOME as a regular
+   desktop user, leave Bazaar closed, and let `snow-flatpak-update.timer`
    fire. Both scopes should update without a password prompt. Keep an app
    open through the update and verify that it remains usable; a new launch
    should use the new deployment. Check both a clean install and a bootc

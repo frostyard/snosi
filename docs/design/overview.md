@@ -341,13 +341,15 @@ ZIP and `.tar` both open in Files. An existing
 ## Automatic Flatpak updates
 
 Snow and Snowfield check for Flatpak updates in the background while you
-are signed in to the desktop, not at the greeter. `snow-flatpak-update.timer`
+are signed in to the desktop. No check runs in the greeter or when the
+session type cannot be confirmed. `snow-flatpak-update.timer`
 first runs about 15–30 minutes after sign-in, then tries again roughly every
 6 hours. It checks your per-user installation and the default system-wide
 installation without asking for a password. A per-user app can keep using
-its system-wide runtime. The updater leaves changes it cannot approve for
-manual review in Bazaar and does not repeat the notice while the held updates
-are unchanged; other updates can proceed. Already running apps are not restarted. NetworkManager's
+its system-wide runtime. The updater leaves sandbox access changes and
+updates it cannot verify for manual review in Bazaar. A change to downloaded
+app data alone does not need approval. The review notice does not repeat
+while the held updates are unchanged. Already running apps are not restarted. NetworkManager's
 metered status pauses the background check, not manual updates in Bazaar
 or Snow Manager. A missing, unknown or failed network status query does not
 pause it.

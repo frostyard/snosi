@@ -1,4 +1,4 @@
-# 0071 — Keep automatic Flatpak updates behind a metadata check
+# 0071 — Check sandbox access before automatic Flatpak updates
 
 - **Status:** Proposed
 - **Date:** 2026-12-31
@@ -15,10 +15,14 @@ network.
 
 Start `snow-flatpak-update.timer` from a vendor Wants link in the graphical
 user manager. This does not depend on first-run state, a systemd preset
-replay or Bazaar being installed or started. Both units use
-`ConditionUser=!@system` to exclude the greeter and other system accounts.
-A user mask wins. Before the
-first transaction, also check Bazaar's explicit `auto-update=false` user
+replay or Bazaar being installed or started. Before reading settings or
+resolving updates, use logind's display session for the worker's UID. Require
+the session's `User` to match, `Class=user` and `Type=wayland` or `x11`.
+Skip on an unknown classification or failed query. The timer can fire while
+GDM is up, but a greeter cannot start a Flatpak check: GDM 51's dynamic
+`gdm-greeter` UID is not in the low system range, and domain users can also
+have high UIDs, so a UID range is not a session check.
+A user mask wins. Also check Bazaar's explicit `auto-update=false` user
 value in its Flatpak GLib settings keyfile. Do not copy or rewrite settings.
 The unset key is not a recorded opt-out.
 
@@ -34,17 +38,27 @@ Neither an inconclusive query nor a missing NetworkManager pauses updates.
 This check is for unattended downloads, not for manual updates.
 
 At libflatpak's `ready-pre-auth` callback, proceed only when every resolved
-operation is an update and has unchanged old and new metadata. Do not use
-a preflight against one commit followed by a CLI update to whatever happens
-to be latest. The transaction resolves the commits and libflatpak verifies
-that the metadata it uses matches the deployed commit. Never uninstall,
-rebase or restart an app as part of this check.
+operation is an update and its old and new metadata agree on identity and
+sandbox access. Compare all keys in `Context`, `Session Bus Policy`,
+`System Bus Policy`, `Accessibility Bus Policy`, `USB Devices`, `X-DConf`
+and groups starting with `Policy `. This covers the access Bazaar reads in
+[`bz-app-permissions.vala`](https://gitlab.gnome.org/World/bazaar/-/blob/c81d63404be8834bbab2f4c7a7687f47a19f6e8f/src/bz-app-permissions.vala)
+without its UI-specific filters, along with Flatpak's other access groups.
+An absent or unreadable side of the comparison is not approval. `Extra Data`
+checksums, sizes and URLs describe the payload and are not compared as access
+settings; libflatpak still handles fetching and verification as usual.
+
+Do not use a preflight against one commit followed by a CLI update to
+whatever happens to be latest. The transaction resolves the commits and
+libflatpak verifies that the metadata it uses matches the deployed commit.
+Never uninstall, rebase or restart an app as part of this check.
 
 ## Consequences
 
-Metadata changes that do not grant additional access (for example a runtime
-branch change or a permission removal) also need manual review. A new related
-extension has no installed metadata to compare and is held too. A desktop
+A change to access metadata can hold an update even if it withdraws access;
+this is an equality check, not an attempt to calculate effective grants
+under every override. A new related extension has no installed metadata to
+compare and is held too. A desktop
 notification points to Bazaar; the journal names the held refs. The updater
 remembers the last notified set of refs and resolved commits per user, so
 successive checks do not repeat the same notice. A held ref
@@ -75,4 +89,5 @@ transferring data does not cancel that transfer.
 ## References
 
 - Shapes: [desktop defaults](../design/overview.md#automatic-flatpak-updates), [VM checklist](../design/testing.md#automatic-flatpak-updates-vm-check)
+- Sandbox metadata groups: [Flatpak 1.16.6 access context](https://github.com/flatpak/flatpak/blob/1.16.6/common/flatpak-context.c), [1.18.6 metadata names](https://github.com/flatpak/flatpak/blob/1.18.6/common/flatpak-metadata-private.h)
 - Library behavior checked in Flatpak 1.16.6: [`ready-pre-auth`](https://github.com/flatpak/flatpak/blob/1.16.6/common/flatpak-transaction.c), [metadata verification](https://github.com/flatpak/flatpak/blob/1.16.6/common/flatpak-dir.c), [Polkit defaults](https://github.com/flatpak/flatpak/blob/1.16.6/system-helper/org.freedesktop.Flatpak.policy.in)

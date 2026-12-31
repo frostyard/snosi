@@ -1,7 +1,6 @@
 [Unit]
 Description=Check for automatic Flatpak updates in the desktop session
 PartOf=graphical-session.target
-ConditionUser=!@system
 
 [Timer]
 OnActiveSec=15min

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow Flatpak sandbox access",
+  "correction": "Comparing whole Flatpak metadata holds payload-only updates. Compare identity and access-bearing fields of the resolved operations; Extra Data describes the payload and remains under libflatpak's normal verification.",
+  "evidence": "Builder review of 51b720cb; the local remote fixture in test/snow-flatpak-update-test.py deploys the new payload but holds a second app that also adds network access.",
+  "promoted_to": "docs/adr/0071-review-flatpak-permission-changes.md"
+}

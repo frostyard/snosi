@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Exercise the shipped updater with a real, local Flatpak remote and GI."""
+import hashlib
+import http.server
 import importlib.machinery
 import importlib.util
 import os
@@ -8,7 +10,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
+from threading import Thread
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,11 +42,37 @@ class UpdateTest(unittest.TestCase):
         service = (units / "snow-flatpak-update.service").read_text()
         self.assertIn("ExecStart=/usr/libexec/snow-flatpak-update\n", service)
         for unit in (timer, service):
-            lines = unit.split("[Unit]\n", 1)[1].split("\n[", 1)[0].splitlines()
-            self.assertIn("ConditionUser=!@system", lines)
+            self.assertNotIn("ConditionUser=", unit)
         products = {p.parent.name for p in (ROOT / "mkosi.profiles").glob("*/mkosi.conf")
                     if "Include=%D/shared/composition/snow/mkosi.conf" in p.read_text()}
         self.assertEqual(products, {"snow", "snowfield"})
+
+    def test_logind_display_session(self):
+        # The same high UID is eligible as a desktop user and ineligible
+        # as a dynamic GDM greeter. A missing or unreadable class stays off.
+        uid = 60615
+        session = f"User={uid}\nType=wayland\n"
+        for responses, allowed in [
+            (["c17\n", session + "Class=user\n"], True),
+            (["c17\n", session + "Class=greeter\n"], False),
+            (["c17\n", session], False),
+            (["c17\n", "User=1000\nType=wayland\nClass=user\n"], False),
+            (["c17\n", f"User={uid}\nType=tty\nClass=user\n"], False),
+            (["\n"], False),
+            ([subprocess.CalledProcessError(1, "loginctl")], False),
+            (["c17\n", subprocess.TimeoutExpired("loginctl", 5)], False),
+        ]:
+            with self.subTest(responses=responses), \
+                 patch.object(worker.os, "getuid", return_value=uid), \
+                 patch.object(worker.subprocess, "check_output", side_effect=responses) as logind, \
+                 patch.object(worker, "bazaar_opted_out", return_value=True) as settings:
+                self.assertEqual(worker.main(), 0)
+                self.assertEqual(settings.called, allowed)
+                self.assertEqual(logind.call_args_list[0].args[0],
+                                 ["/usr/bin/loginctl", "--no-pager", "show-user",
+                                  "--property=Display", "--value", "--", str(uid)])
+                if len(responses) == 2:
+                    self.assertEqual(logind.call_args_list[1].args[0][-2:], ["--", "c17"])
 
     def test_metered_property(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,22 +101,47 @@ class UpdateTest(unittest.TestCase):
                 self.assertEqual(worker.bazaar_opted_out(home), expected)
                 self.assertEqual(path.read_text(), text)
             with patch.object(worker.Path, "home", return_value=home), \
+                 patch.object(worker, "desktop_session", return_value=True), \
                  patch.object(worker, "metered") as probe:
                 self.assertEqual(worker.main(), 0)
                 probe.assert_not_called()
 
-    def test_missing_metadata_and_new_refs_are_not_approved(self):
+    def test_access_metadata_and_failure_to_compare(self):
+        def metadata(extra):
+            data = "[Application]\nname=org.example.Guarded\n" + extra
+            keyfile = worker.GLib.KeyFile.new()
+            keyfile.load_from_data(data, len(data), worker.GLib.KeyFileFlags.NONE)
+            return keyfile
+
         class Operation:
+            def get_ref(self):
+                return "app/org.example.Guarded/x86_64/test"
+
             def get_operation_type(self):
                 return worker.Flatpak.TransactionOperationType.UPDATE
 
             def get_old_metadata(self):
-                return None
+                return metadata("")
 
             def get_metadata(self):
-                return worker.GLib.KeyFile.new()
+                return metadata(addition)
 
-        self.assertFalse(worker.approved(Operation()))
+        for addition in ("[Context]\nfilesystems=home;\n",
+                         "[Context]\nfeatures=devel;\n",
+                         "[Context]\npersistent=.data;\n",
+                         "[Session Bus Policy]\norg.example.Session=talk\n",
+                         "[System Bus Policy]\norg.example.System=talk\n",
+                         "[Accessibility Bus Policy]\norg.example.Accessibility=talk\n",
+                         "[USB Devices]\nenumerable-devices=all;\n",
+                         "[Policy subsystem]\nkey=yes;\n",
+                         "[X-DConf]\npaths=/io/example/;\n"):
+            with self.subTest(addition=addition):
+                self.assertFalse(worker.approved(Operation()))
+        addition = "[Extra Data]\nsize=42\n"
+        self.assertTrue(worker.approved(Operation()))
+        for missing in (None, worker.GLib.KeyFile.new()):
+            with patch.object(Operation, "get_old_metadata", return_value=missing):
+                self.assertFalse(worker.approved(Operation()))
         with patch.object(Operation, "get_operation_type",
                           return_value=worker.Flatpak.TransactionOperationType.INSTALL):
             self.assertFalse(worker.approved(Operation()))
@@ -113,10 +168,20 @@ class UpdateTest(unittest.TestCase):
                 "XDG_RUNTIME_DIR", "FLATPAK_USER_DIR", "FLATPAK_SYSTEM_DIR", "FLATPAK_CONFIG_DIR")}
             for value in variables.values():
                 Path(value).mkdir(mode=0o700)
-            with patch.dict(os.environ, variables):
-                self.exercise_remote(root)
+            payloads = root / "payloads"
+            payloads.mkdir()
+            handler = partial(http.server.SimpleHTTPRequestHandler, directory=payloads)
+            with patch.dict(os.environ, variables), \
+                 http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    self.exercise_remote(root, payloads, server.server_port)
+                finally:
+                    server.shutdown()
+                    thread.join()
 
-    def exercise_remote(self, root):
+    def exercise_remote(self, root, payloads, port):
         repo, runtime = root / "remote", root / "runtime"
         platform = "org.example.SnowUpdates.Platform"
         arch = flatpak("--default-arch")
@@ -135,9 +200,15 @@ class UpdateTest(unittest.TestCase):
                 f"sdk={platform}/{arch}/test\ncommand=probe\n{additional}")
             flatpak("build-export", repo, build, "test")
 
+        def extra_data(filename, content):
+            (payloads / filename).write_bytes(content)
+            return (f"\n[Extra Data]\nname=payload\nsize={len(content)}\n"
+                    f"uri=http://127.0.0.1:{port}/{filename}\n"
+                    f"checksum={hashlib.sha256(content).hexdigest()}\n")
+
         ordinary, guarded = "org.example.Ordinary", "org.example.Guarded"
-        publish(ordinary, "old")
-        publish(guarded, "old")
+        publish(ordinary, "same", extra_data("old", b"old"))
+        publish(guarded, "same", extra_data("old", b"old"))
         # Prepare a disposable system installation without root/system-helper:
         # populate its path as a user installation, then let libflatpak open
         # that same repo through its system installation API.
@@ -155,10 +226,11 @@ class UpdateTest(unittest.TestCase):
             return flatpak("info", "--user", "--show-commit", app)
 
         ordinary_initial, guarded_initial = commit(ordinary), commit(guarded)
-        publish(ordinary, "new")
-        publish(guarded, "new", "\n[Context]\nshared=network;\n")
+        publish(ordinary, "same", extra_data("new", b"new data"))
+        publish(guarded, "same", extra_data("new", b"new data") + "\n[Context]\nshared=network;\n")
 
-        with patch.object(worker, "metered", return_value=True), \
+        with patch.object(worker, "desktop_session", return_value=True), \
+             patch.object(worker, "metered", return_value=True), \
              patch.object(worker.Flatpak.Installation, "new_system") as system_installation, \
              patch.object(worker.Flatpak.Installation, "new_user") as user_installation:
             self.assertEqual(worker.main(), 0)
@@ -177,6 +249,8 @@ class UpdateTest(unittest.TestCase):
             held = set()
             self.assertTrue(worker.update(worker.Flatpak.Installation.new_user(), "user", held))
             self.assertNotEqual(commit(ordinary), ordinary_initial)
+            deployment = Path(flatpak("info", "--user", "--show-location", ordinary))
+            self.assertEqual((deployment / "files/extra/payload").read_bytes(), b"new data")
             self.assertEqual(commit(guarded), guarded_initial)
             guarded_ref = f"app/{guarded}/{arch}/test"
             pending_commit = flatpak("remote-info", "--user", "--show-commit", "fixture", guarded)
