@@ -54,6 +54,7 @@ EXPECTED = {
         "org.gnome.Weather.desktop",
         "org.gnome.FileRoller.desktop",
         "org.gnome.Connections.desktop",
+        "fr.romainvigier.MetadataCleaner.desktop",
     ],
     "System": [
         "org.gnome.DiskUtility.desktop",
@@ -66,6 +67,7 @@ EXPECTED = {
         "page.tesk.Refine.desktop",
         "com.github.tchx84.Flatseal.desktop",
         "bbrew.desktop",
+        "org.freedesktop.MalcontentControl.desktop",
     ],
     "Containers": [
         "com.ranfdev.DistroShelf.desktop",
@@ -77,6 +79,7 @@ EXPECTED = {
     ],
     "Developer": [
         "com.microsoft.VSCode.desktop",
+        "com.visualstudio.code.desktop",
         "chatgpt.desktop",
         "com.anthropic.Claude.desktop",
         "GitDesktop.desktop",
@@ -101,7 +104,7 @@ EXPECTED = {
 
 NAMES = {
     "Office": "Office",
-    "PhotosMusicVideo": "Photos, Music & Video",
+    "PhotosMusicVideo": "Media",
     "Utilities": "Utilities",
     "System": "System",
     "Containers": "Containers",
