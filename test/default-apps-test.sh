@@ -14,6 +14,8 @@ type2=application/vnd.appimage
 download=org.frostyard.Snow.AppDownload.desktop
 download_exec=/usr/libexec/snow-open-app-download
 deb=application/vnd.debian.binary-package
+windows_notice='This file is made for Windows, so Snow did not run it.'
+windows_marker='WINDOWS-PAYLOAD-MARKER'
 
 fail() { echo "default-apps-test: $*" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$1"; }
@@ -287,7 +289,12 @@ expect_help_for() {
     done
     [[ -s $work/dialog ]] || fail "GIO did not show the dialog for $file"
     grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail "no store button for $file"
+    grep -Fq -- 'This window does not install or run the file.' "$work/dialog" ||
+        fail "help lost its original text for $file"
     if grep -Fq -- "$file" "$work/dialog"; then fail 'dialog received the download path'; fi
+    if grep -Fq -- "$windows_notice" "$work/dialog"; then
+        fail "AppImage help wrongly claims the file is for Windows: $file"
+    fi
 }
 expect_help_for "$work/type 1.AppImage" "$type1"
 expect_help_for "$work/type 2.AppImage" "$type2"
@@ -401,7 +408,7 @@ expect_offered() {
 }
 
 expect_download_action() {
-    local file=$1 mime=$2 id=$3 log=$4 chosen=${5:-} i
+    local file=$1 mime=$2 id=$3 log=$4 chosen=${5:-} windows=${6:-no} i
     run_gio info -a standard::content-type "$file" | grep -Fx "  standard::content-type: $mime" >/dev/null ||
         fail "unexpected MIME type for $file"
     expect_mime "$mime" "$id"
@@ -414,7 +421,16 @@ expect_download_action() {
     [[ -s $work/$log ]] || fail "GIO did not produce $log for $file"
     if [[ $log == dialog ]]; then
         grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail 'download help has no store button'
+        grep -Fq -- 'This window does not install or run the file.' "$work/dialog" ||
+            fail 'download help lost its original text'
         if grep -Fq -- "$file" "$work/dialog"; then fail 'dialog received the download path'; fi
+        if grep -Fq -- "$windows_marker" "$work/dialog"; then fail 'dialog received the file contents'; fi
+        if [[ $windows == yes ]]; then
+            grep -Fq -- "$windows_notice" "$work/dialog" ||
+                fail "Windows help did not explain why Snow did not run $file"
+        elif grep -Fq -- "$windows_notice" "$work/dialog"; then
+            fail "help wrongly says Snow did not run a Windows file for $file"
+        fi
         [[ ! -e $work/opened && ! -e $work/store ]] || fail 'help launched a handler or the store'
     else
         [[ $(head -n 1 "$work/opened") == "$chosen" ]] || fail "wrong handler received $file"
@@ -545,7 +561,7 @@ mkdir -p "$samples" "$work/data/applications"
 printf 'MZ' > "$samples/mz"
 { printf 'MZ'; head -c 62 /dev/zero; } > "$samples/dos"
 { cat "$samples/dos"; printf 'NE'; head -c 256 /dev/zero; } > "$samples/ne"
-{ cat "$samples/dos"; printf 'PE\0\0'; head -c 256 /dev/zero; } > "$samples/pe"
+{ cat "$samples/dos"; printf 'PE\0\0'; head -c 256 /dev/zero; printf '%s' "$windows_marker"; } > "$samples/pe"
 for format in mz dos ne pe; do
     for ext in exe scr com; do cp "$samples/$format" "$samples/$format.$ext"; done
 done
@@ -642,7 +658,7 @@ EOF
         while read -r name mime; do
             case $mime in
                 "$bat"|"$url") expect_download_action "$samples/$name" "$mime" "$download" opened text-editor ;;
-                *) expect_download_action "$samples/$name" "$mime" "$download" dialog ;;
+                *) expect_download_action "$samples/$name" "$mime" "$download" dialog "" yes ;;
             esac
             if [[ -n $wine_dir ]]; then expect_offered "$mime" "$wine"; fi
             case $mime in
@@ -726,6 +742,8 @@ EOF
     update-desktop-database "$apps"
     update-desktop-database "$editor_dir"
     expect_no_mime text/plain
+    # These text files reach help only because no text app is available; the
+    # window must not say Snow did not run them as Windows programs.
     expect_download_action "$samples/sample.bat" "$bat" "$download" dialog
     expect_download_action "$samples/sample.url" "$url" "$download" dialog
     pass "$suite Windows defaults: text editor fallback, help, saved choices, Bottles handoff, unchanged MSI"
