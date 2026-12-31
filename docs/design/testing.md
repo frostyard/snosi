@@ -29,9 +29,11 @@ verifies that a higher-priority folder list wins. It does not start GNOME.
 `test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
 `flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
 NetworkManager decision, and uses a disposable local remote to verify that
-libflatpak deploys an unchanged-metadata update while holding an app that
-requests network access, and that losing access to the remote leaves both apps
-installed and the ordinary update can be retried. It does not start a
+libflatpak deploys an unchanged-metadata update for a per-user app with a
+system-wide runtime, while holding an app that requests network access.
+Losing access to the remote leaves both apps installed and the ordinary
+update can be retried. The test checks the greeter exclusions in both units
+and that the same held set is not notified twice. It does not start a
 graphical user manager or exercise Polkit. See the [VM checklist](#automatic-flatpak-updates-vm-check).
 
 `make verify` runs
@@ -675,9 +677,11 @@ Forky VM. Record image and Flatpak/Bazaar versions; use a test remote and
 record the deployed commits before and after each check. The local fixture
 is not evidence for these checks:
 
-1. Install older test apps into the default system and per-user installations
-   and publish an update without changing metadata. Log into GNOME as a
-   regular desktop user, leave Bazaar closed, and let `snow-flatpak-update.timer`
+1. Install older test apps into the default system and per-user installations,
+   including a per-user app whose runtime is only installed system-wide.
+   Publish an update without changing metadata. At the GDM greeter, verify
+   neither update unit starts. Log into GNOME as a regular desktop user,
+   leave Bazaar closed, and let `snow-flatpak-update.timer`
    fire. Both scopes should update without a password prompt. Keep an app
    open through the update and verify that it remains usable; a new launch
    should use the new deployment. Check both a clean install and a bootc

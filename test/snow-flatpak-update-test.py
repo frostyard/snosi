@@ -35,8 +35,11 @@ class UpdateTest(unittest.TestCase):
         self.assertIn("PartOf=graphical-session.target\n", timer)
         self.assertIn("OnActiveSec=15min\n", timer)
         self.assertIn("OnUnitInactiveSec=6h\n", timer)
-        self.assertIn("ExecStart=/usr/libexec/snow-flatpak-update\n",
-                      (units / "snow-flatpak-update.service").read_text())
+        service = (units / "snow-flatpak-update.service").read_text()
+        self.assertIn("ExecStart=/usr/libexec/snow-flatpak-update\n", service)
+        for unit in (timer, service):
+            lines = unit.split("[Unit]\n", 1)[1].split("\n[", 1)[0].splitlines()
+            self.assertIn("ConditionUser=!@system", lines)
         products = {p.parent.name for p in (ROOT / "mkosi.profiles").glob("*/mkosi.conf")
                     if "Include=%D/shared/composition/snow/mkosi.conf" in p.read_text()}
         self.assertEqual(products, {"snow", "snowfield"})
@@ -88,6 +91,20 @@ class UpdateTest(unittest.TestCase):
                           return_value=worker.Flatpak.TransactionOperationType.INSTALL):
             self.assertFalse(worker.approved(Operation()))
 
+    def test_notice_only_for_new_held_set(self):
+        ref = "app/org.example.Guarded/x86_64/test"
+        old = {("user", ref, ref, "old")}
+        new = {("user", ref, ref, "new")}
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(worker.subprocess, "run") as send:
+            state_home = Path(tmp)
+            worker.notify_held(old, state_home)
+            worker.notify_held(set(), state_home)
+            worker.notify_held(old, state_home)
+            send.assert_called_once()
+            worker.notify_held(new, state_home)
+            self.assertEqual(send.call_count, 2)
+
     def test_update_and_hold_back(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -121,9 +138,18 @@ class UpdateTest(unittest.TestCase):
         ordinary, guarded = "org.example.Ordinary", "org.example.Guarded"
         publish(ordinary, "old")
         publish(guarded, "old")
+        # Prepare a disposable system installation without root/system-helper:
+        # populate its path as a user installation, then let libflatpak open
+        # that same repo through its system installation API.
+        with patch.dict(os.environ, FLATPAK_USER_DIR=os.environ["FLATPAK_SYSTEM_DIR"]):
+            flatpak("remote-add", "--user", "--no-gpg-verify", "fixture", repo.as_uri())
+            flatpak("install", "--user", "--noninteractive", "fixture", platform)
+        self.assertTrue(flatpak("info", "--system", "--show-commit", platform))
+
         # Only this disposable, locally generated fixture remote is unsigned.
         flatpak("remote-add", "--user", "--no-gpg-verify", "fixture", repo.as_uri())
-        flatpak("install", "--user", "--noninteractive", "fixture", platform, ordinary, guarded)
+        flatpak("install", "--user", "--noninteractive", "fixture", ordinary, guarded)
+        self.assertNotIn(platform, flatpak("list", "--user", "--runtime", "--columns=application"))
 
         def commit(app):
             return flatpak("info", "--user", "--show-commit", app)
@@ -152,7 +178,9 @@ class UpdateTest(unittest.TestCase):
             self.assertTrue(worker.update(worker.Flatpak.Installation.new_user(), "user", held))
             self.assertNotEqual(commit(ordinary), ordinary_initial)
             self.assertEqual(commit(guarded), guarded_initial)
-            self.assertEqual(held, {("user", f"app/{guarded}/{arch}/test")})
+            guarded_ref = f"app/{guarded}/{arch}/test"
+            pending_commit = flatpak("remote-info", "--user", "--show-commit", "fixture", guarded)
+            self.assertEqual(held, {("user", guarded_ref, guarded_ref, pending_commit)})
         # Neither the metered guard nor the metadata guard is in the manual path.
         flatpak("update", "--user", "--noninteractive", guarded)
         self.assertNotEqual(commit(guarded), guarded_initial)

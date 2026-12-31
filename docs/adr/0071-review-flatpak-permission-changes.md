@@ -15,13 +15,17 @@ network.
 
 Start `snow-flatpak-update.timer` from a vendor Wants link in the graphical
 user manager. This does not depend on first-run state, a systemd preset
-replay or Bazaar being installed or started. A user mask wins. Before the
+replay or Bazaar being installed or started. Both units use
+`ConditionUser=!@system` to exclude the greeter and other system accounts.
+A user mask wins. Before the
 first transaction, also check Bazaar's explicit `auto-update=false` user
 value in its Flatpak GLib settings keyfile. Do not copy or rewrite settings.
 The unset key is not a recorded opt-out.
 
 Use the host's libflatpak with interaction disabled, as the signed-in user.
-Do not add a Polkit grant: the existing Flatpak policy authorizes ordinary
+Use its default dependency sources, like the Flatpak CLI, so a per-user app
+can reuse a system-wide runtime. Do not add a Polkit grant: the existing
+Flatpak policy authorizes ordinary
 updates for an active session. Refusals and failures can retry at the next
 check. Check `/usr/libexec/snosi-network-is-metered` before fetching updates
 and again before proceeding with each resolved transaction. It returns 0
@@ -39,8 +43,11 @@ rebase or restart an app as part of this check.
 ## Consequences
 
 Metadata changes that do not grant additional access (for example a runtime
-branch change or a permission removal) also need manual review. A desktop
-notification points to Bazaar; the journal names the held refs. A held ref
+branch change or a permission removal) also need manual review. A new related
+extension has no installed metadata to compare and is held too. A desktop
+notification points to Bazaar; the journal names the held refs. The updater
+remembers the last notified set of refs and resolved commits per user, so
+successive checks do not repeat the same notice. A held ref
 does not stop checks for other installed refs. The timer only covers a logged-in
 graphical session and does not change the behavior of another app's updater
 a user explicitly enabled. A connection change after a transaction starts

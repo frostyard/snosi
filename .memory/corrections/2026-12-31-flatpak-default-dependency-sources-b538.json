@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow Flatpak automatic updates",
+  "correction": "A bare libflatpak transaction is not equivalent to the Flatpak CLI's update transaction. Add the default dependency sources so a per-user app can update against its already installed system-wide runtime without queuing a duplicate runtime install.",
+  "evidence": "Builder review of 3e139cb7; test/snow-flatpak-update-test.py reproduced the held update with the split installation and passed after adding the default dependency sources.",
+  "promoted_to": "docs/adr/0071-review-flatpak-permission-changes.md"
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: LGPL-2.1-or-later
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -59,7 +60,7 @@ def update(installation, label, held):
                 return False
             for operation in transaction.get_operations():
                 if not approved(operation):
-                    held.add((label, refname))
+                    held.add((label, refname, operation.get_ref(), operation.get_commit() or ""))
                     deferred = True
                     return False
             return True
@@ -67,6 +68,8 @@ def update(installation, label, held):
         try:
             transaction = Flatpak.Transaction.new_for_installation(installation)
             transaction.set_no_interaction(True)
+            # Like `flatpak update --user`, reuse system-wide runtimes.
+            transaction.add_default_dependency_sources()
             transaction.connect("ready-pre-auth", review)
             transaction.add_update(refname, None, None)
             transaction.run()
@@ -75,6 +78,32 @@ def update(installation, label, held):
                 print(f"{label}: {refname}: {error.message}", file=sys.stderr)
                 failed = True
     return not failed
+
+
+def notify_held(held, state_home):
+    if not held:
+        return
+    for label, ref in sorted({(item[0], item[1]) for item in held}):
+        print(f"{label}: {ref}: automatic update held for manual review")
+    marker = state_home / "snow-flatpak-update/last-notified.json"
+    # Compare resolved commits, not just app IDs: a different update to
+    # the same app may need a new notification. Keep the last notice when
+    # an offline check cannot see any pending updates.
+    current = json.dumps(sorted(held)) + "\n"
+    try:
+        if marker.read_text() == current:
+            return
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError) as error:
+        print(f"Could not read the last Flatpak update notice: {error}", file=sys.stderr)
+    try:
+        subprocess.run(["/usr/bin/notify-send", "Flatpak updates need review",
+                        "Open Bazaar to review and install these updates."], check=True, timeout=10)
+        marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        GLib.file_set_contents(str(marker), current.encode())
+    except (OSError, GLib.Error, subprocess.SubprocessError) as error:
+        print(f"Could not send or record the Flatpak update notice: {error}", file=sys.stderr)
 
 
 def main():
@@ -92,14 +121,7 @@ def main():
         except GLib.Error as error:
             print(f"{label}: {error.message}", file=sys.stderr)
             ok = False
-    if held:
-        for label, ref in sorted(held):
-            print(f"{label}: {ref}: automatic update held for manual review")
-        try:
-            subprocess.run(["/usr/bin/notify-send", "Flatpak updates need review",
-                            "Open Bazaar to review and install these updates."], check=True, timeout=10)
-        except (OSError, subprocess.SubprocessError) as error:
-            print(f"Could not notify about held Flatpak updates: {error}", file=sys.stderr)
+    notify_held(held, Path(GLib.get_user_state_dir()))
     return 0 if ok else 1
 
 

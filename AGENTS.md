@@ -334,8 +334,11 @@ command line (ADR-0033).
 ## Updates and publication
 
 Snow and Snowfield start `snow-flatpak-update.timer` from a vendor Wants
-link at graphical login, on fresh and upgraded images. Keep the service
-unprivileged and noninteractive, do not restore the retired `bazaar.service`,
+link at graphical login, on fresh and upgraded images. The timer and service
+both exclude system accounts, including GDM, with `ConditionUser=!@system`.
+Include libflatpak's default dependency sources so per-user apps can reuse
+system-wide runtimes without installing a copy. Keep the service unprivileged
+and noninteractive, do not restore the retired `bazaar.service`,
 and never write Bazaar's `auto-update` key. A user's timer mask and explicit
 Bazaar off setting win. Before resolving automatic Flatpak updates, use
 `/usr/libexec/snosi-network-is-metered`: only NetworkManager's yes (1) or
