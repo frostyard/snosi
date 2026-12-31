@@ -153,9 +153,8 @@ transfer_pull() {
 }
 
 transfer_stop() {
-    # Only the managed caller's TERM is a stop request. A child signalled
-    # without that request, a different fatal signal, or an interrupted
-    # import still leaves a marker. syncfs is writeback, not a store check.
+    # Only the managed caller's TERM is a stop request.
+    # syncfs is writeback, not a store check.
     if [[ $transfer_in_pull == true ]] && (( $1 <= 125 || $1 == 143 )); then
         # A second TERM (e.g. while systemd reaps the Varlink cgroup) must
         # not interrupt writeback. The unit can still escalate to KILL.

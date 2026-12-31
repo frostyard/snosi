@@ -44,9 +44,7 @@ anything used to boot an ordinary composefs deployment.
 
 Stopping a pull normally avoids discarding completed layers solely because
 of the restart. Writeback persists what Podman wrote; it does not prove that
-terminating Podman in every phase leaves logically consistent storage. A
-termination during import or one that bypasses the stager's TERM trap does
-not get this clean-stop handling.
+terminating Podman in every phase leaves logically consistent storage.
 
 A failed import or a failure to capture the required package list leaves
 the marker in place. The next pull drops the cache and downloads the entire
