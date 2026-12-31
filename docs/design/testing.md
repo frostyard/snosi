@@ -27,6 +27,9 @@ Snow's defaults in a temporary directory, checks the folder layout and
 verifies that a higher-priority folder list wins. It does not start GNOME.
 
 The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
+`test/snow-brew-completion.test.mjs` uses Bash with a stand-in for the
+Debian completion loader to check the startup guards, lazy compatibility
+fallback, and user precedence. It does not open a graphical terminal.
 
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,

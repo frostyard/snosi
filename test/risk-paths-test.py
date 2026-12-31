@@ -328,6 +328,12 @@ required_coverage = {
     "mkosi.profiles/firn-installer/mkosi.conf": "destructive-disk-operations",
     "shared/firn-installer/catalog.json": "installer",
 }
+# Follow the completion hook back to its build-time installer and image wiring.
+required_coverage.update(dict.fromkeys((
+    "shared/composition/snow/mkosi.conf",
+    "shared/snow/scripts/postinstall/brew-completion.chroot",
+    "shared/snow/tree/etc/bash_completion.d/snow-brew.sh",
+), "authentication"))
 for path, boundary in required_coverage.items():
     covering = covering_boundaries(entries, path)
     if boundary not in covering:
