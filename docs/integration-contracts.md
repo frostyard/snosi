@@ -126,7 +126,7 @@ marker. The preflight unmounts leftover private mounts and resets a marked
 store before another pull. A failed reset stops before pull or stage. The
 only default-store operation is best-effort retirement of the exact legacy
 OS tag; the default store is not repaired or pruned.
-See [ADR-0077](adr/0077-isolate-the-os-download-store.md).
+See [ADR-0079](adr/0079-isolate-the-os-download-store.md).
 
 The sole shipped stager writes key/value files under `/run/snosi/`:
 

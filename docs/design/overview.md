@@ -413,6 +413,19 @@ than File Roller if one is installed, even if it is not set as the default.
 If no eligible handler is found or its launch fails, it shows help without
 passing the download to the window. File Roller stays in Open With, saved
 defaults still win, and ordinary archive associations and APT are unchanged.
+
+For recognized Windows programs
+([ADR-0077](../adr/0077-offer-download-help-for-windows-programs.md)), Snow
+sets the `application/x-msdownload` default and lets PE, DOS and NE inherit
+it, including recognized `.dll`, `.sys` and `.efi` files. They show help
+unless the opener hands off to Bottles, which asks before running a program.
+Batch files and shortcuts also use the opener; MSI does not. If Bottles
+cannot handle a `.bat` or `.url`, the opener asks GIO for the `text/plain`
+default (normally Text Editor) before showing help. It does not hand those
+files to Wine. Wine and File Roller remain in Open With where they claim the
+type. Explicit defaults for the file's type still win. All handoffs through
+this opener keep the caller's startup metadata using GIO, so a running app
+that supports startup notification can use it to request focus.
 See the [VM checks](testing.md#snow-app-downloads).
 
 ### Overview search providers
@@ -555,7 +568,7 @@ on metered connections without gating manual updates
 ([ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md)).
 The stager and stream switch share a private overlay download store and run
 lock. An uncleanly interrupted transfer resets the download cache before
-another pull, not the bootc deployment repository or workload store ([ADR-0077](../adr/0077-isolate-the-os-download-store.md)).
+another pull, not the bootc deployment repository or workload store ([ADR-0079](../adr/0079-isolate-the-os-download-store.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its

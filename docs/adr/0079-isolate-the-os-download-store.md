@@ -1,4 +1,4 @@
-# 0077 — Isolate the OS download store
+# 0079 — Isolate the OS download store
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

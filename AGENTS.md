@@ -373,7 +373,7 @@ route this timer, the two Homebrew timers and `updex-update.timer`
 through `snosi-update-unmetered@.service` (ADR-0075). The gate defers
 only for NetworkManager's metered yes and guess-yes. Manual commands and
 Varlink calls do not use the gate. The stager and `snosi-stream` share the
-private overlay transfer profile in `/usr/lib/snosi/containers/` (ADR-0077).
+private overlay transfer profile in `/usr/lib/snosi/containers/` (ADR-0079).
 The cache preflight and reset run under the stage lock. Never prune or repair
 default Podman storage here; migration is limited to the exact legacy OS tag.
 The stager leaves a queued rollback alone and records `rollback-queued`

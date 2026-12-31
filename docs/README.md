@@ -79,7 +79,7 @@ states intent; the categories below hold the record.
 - [adr/0066-build-only-what-a-change-needs-in-ci.md](adr/0066-build-only-what-a-change-needs-in-ci.md) — **Accepted:** amends ADR-0050: sysexts build at zstd level 3 and only new ones get level 19, a pull request builds each suite once and only for a sysext input, pull request jobs skip the disk cleanup, and an outdated forky job ends before the build or the packaging; ADR-0076 replaces the Forky early-exit checks
 - [adr/0067-use-the-installed-keyboard-at-disk-unlock.md](adr/0067-use-the-installed-keyboard-at-disk-unlock.md) — **Accepted:** a read-only EFI partition hint selects a built-in keyboard for the signed UKI's password prompts
 - [adr/0075-defer-scheduled-updates-on-metered-connections.md](adr/0075-defer-scheduled-updates-on-metered-connections.md) — **Accepted:** Snow and Snowfield defer scheduled OS, Homebrew and feature downloads on metered connections without gating manual updates
-- [adr/0077-isolate-the-os-download-store.md](adr/0077-isolate-the-os-download-store.md) — **Accepted:** stager and stream switching share a recoverable private transfer cache
+- [adr/0079-isolate-the-os-download-store.md](adr/0079-isolate-the-os-download-store.md) — **Accepted:** stager and stream switching share a recoverable private transfer cache
 - [adr/0070-render-files-video-and-pdf-thumbnails.md](adr/0070-render-files-video-and-pdf-thumbnails.md) — **Accepted:** use Debian headless video and PDF renderers with bounded Files workers, preserving image thumbnails and the remote-folder policy without adding another visible viewer
 - [adr/0072-flush-bootc-deployment-writes.md](adr/0072-flush-bootc-deployment-writes.md) — **Accepted:** flush bootc deployment writes after shutdown finalization
 - [adr/0053-stop-distributing-the-notesd-sysext.md](adr/0053-stop-distributing-the-notesd-sysext.md) — **Accepted:** finishes ADR-0044 by removing the notesd sysext from builds and the base catalog, without touching installed state
@@ -97,6 +97,7 @@ states intent; the categories below hold the record.
 - [adr/0073-review-flatpak-permission-changes.md](adr/0073-review-flatpak-permission-changes.md) — **Proposed:** update Flatpaks automatically only when sandbox access is unchanged
 - [adr/0074-offer-download-help-for-debian-packages.md](adr/0074-offer-download-help-for-debian-packages.md) — **Proposed:** offer Snow app help for Debian packages without removing installed handlers
 - [adr/0076-advance-forky-without-waiting-for-main.md](adr/0076-advance-forky-without-waiting-for-main.md) — **Proposed:** coalesce waiting Forky builds and advance `:forky` using published source ancestry, not main-tip equality
+- [adr/0077-offer-download-help-for-windows-programs.md](adr/0077-offer-download-help-for-windows-programs.md) — **Proposed:** offer Snow app help instead of running or extracting Windows programs by default
 
 ### Design
 

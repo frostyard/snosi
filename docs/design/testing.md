@@ -765,7 +765,19 @@ is not evidence for these checks:
 directories, real GIO MIME lookup and launch, and stub desktop commands. It
 models the relevant default lines from Trixie and Forky's
 `gnome-session-common`. It checks help, handoff to installed package viewers,
-and saved-choice precedence, but does not exercise Files in a live session.
+and saved-choice precedence. For Windows downloads
+([ADR-0077](../adr/0077-offer-download-help-for-windows-programs.md)) it opens
+inert PE, NE, DOS and generic MZ samples with `.exe`, `.scr`, `.com` and no
+suffix, plus `.dll`, `.sys`, `.efi`, `.bat`, `.url`, `.lnk` and `.msi`. It
+exercises Wine's claims in system and user locations, checks the Bottles
+handoff, and verifies that `.bat` and `.url` open in Text Editor or a saved
+`text/plain` default when Bottles does not claim them. Without a text handler
+those files show help. The fixture compares MSI and ordinary file defaults
+before and after the override. A synthetic Files launch context checks both
+`Open` platform-data fields on a warm D-Bus editor for `.bat` and `.url`,
+and both environment variables on a stub Bottles `Exec`. A cold D-Bus
+package viewer also checks the startup-ID fallback. These checks do not
+exercise Files, the real apps, or compositor focus in a live session.
 
 Run the following on **each** of Trixie and Forky Snow, with the core Flatpaks
 present. Log in after deploying the image so the user environment generator
@@ -782,3 +794,20 @@ has run. Use a disposable user and an inert Debian package.
    from **Open With**, then set File Roller as the default and open it again.
    Both opens go straight to File Roller. Clear the saved choice and verify
    that the viewer gets the file again.
+
+Then use inert Windows samples on each suite:
+
+1. With no saved default and no Wine or Bottles, double-click recognized
+   `.exe`, `.scr`, `.com`, `.dll`, `.sys`, `.efi` and extensionless Windows
+   executable samples and an inert `.lnk`. Expect Snow's help. Double-click
+   `.bat` and `.url`; expect Text Editor. Leave it running, put Files in
+   front, and open each again. Verify that Text Editor comes forward with
+   the file, as on stock Snow. Change the default for `text/plain` and
+   verify both open in the newly selected app.
+2. Repeat with Wine installed in each supported scope. The same files still
+   show help or open in the text app as above; none goes to Wine. Check that
+   Wine and File Roller remain in **Open With** where they claim the type.
+3. With Bottles installed and set up, open samples of the types it claims.
+   Check that it asks for a bottle; do not choose one. Verify that MSI
+   still opens as before, and that saving a default for a file's own type
+   bypasses Snow's opener.
