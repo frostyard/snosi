@@ -251,23 +251,34 @@ expect_help_for "$work/type 1.AppImage" "$type1"
 expect_help_for "$work/type 2.AppImage" "$type2"
 pass 'GIO opens help for both AppImage variants without other handlers'
 
-# Use File Roller's real Flathub export (trimmed to the relevant MIME type),
-# with the stub executable in place of the host's Flatpak. It claims the ISO
-# parent via its alias, not the exact type-1 AppImage MIME type.
+# Model the disk-image defaults in Debian gnome-session-common's
+# /usr/share/applications/gnome-mimeapps.list and the mounter entry from
+# gnome-disk-utility. GIO reaches the ISO parent for type 1 and the raw
+# disk-image ancestor (via SquashFS) for type 2.
+cat > "$apps/gnome-mimeapps.list" <<'EOF'
+[Default Applications]
+application/x-cd-image=gnome-disk-image-mounter.desktop
+application/x-raw-disk-image=gnome-disk-image-mounter.desktop;gnome-disk-image-writer.desktop
+EOF
+mounter=gnome-disk-image-mounter
+make_desktop "$mounter" nautilus 'application/x-cd-image;application/x-raw-disk-image;'
+update-desktop-database "$apps"
+
+# Also include File Roller's Flathub export with its ISO association.
 roller=org.gnome.FileRoller.desktop
 sed "s|^Exec=/usr/bin/flatpak |Exec=$bin/flatpak |" \
     "$root/test/fixtures/snow-appimage/$roller" > "$system_exports/applications/$roller"
 update-desktop-database "$system_exports/applications"
 [[ ! -e $config/mimeapps.list ]] || fail 'stock fixture unexpectedly has a user choice'
 data_dirs=$existing_dirs
-expect_mime "$type1" "$roller"
-expect_mime application/x-cd-image "$roller"
-expect_no_mime "$type2"
+expect_mime "$type1" "$mounter.desktop"
+expect_mime "$type2" "$mounter.desktop"
+expect_mime application/x-cd-image "$mounter.desktop"
 data_dirs=$fallback_dirs
 expect_help_for "$work/type 1.AppImage" "$type1"
 expect_help_for "$work/type 2.AppImage" "$type2"
-expect_mime application/x-cd-image "$roller"
-pass 'GIO stock fixture: exact AppImage help outranks File Roller; ISO handling is unchanged'
+expect_mime application/x-cd-image "$mounter.desktop"
+pass 'GIO stock fixture: AppImages switch from Disk Image Mounter to help; ISOs still use the mounter'
 
 # Gear Lever's Flathub desktop entry claims the exact type-2 MIME type.
 gear=it.mijorus.gearlever
@@ -277,13 +288,14 @@ for exports in "$system_exports" "$user_exports"; do
     data_dirs=$existing_dirs
     expect_mime "$type2" "$gear.desktop"
     data_dirs=$fallback_dirs
+    expect_mime "$type1" "$help_id.desktop"
     expect_mime "$type2" "$gear.desktop"
     if [[ $exports == "$system_exports" ]]; then
         rm -f "$exports/applications/$gear.desktop"
         update-desktop-database "$exports/applications"
     fi
 done
-pass 'GIO preserves Gear Lever without a saved default for either Flatpak install scope'
+pass 'GIO keeps type 1 on help and type 2 on Gear Lever in both Flatpak install scopes'
 
 # A native tool with an exact type-1 association also outranks help.
 make_desktop example.AppImageHandler nautilus "$type1;"
