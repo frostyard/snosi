@@ -1,9 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Stage a bootc update: pull the followed image via podman, then stage it
-# with `bootc switch --transport containers-storage`. The staged deployment
-# applies at the next natural reboot (bootc-finalize-staged.service), which
-# mirrors nbc's download-only semantics — no forced reboot.
+# Stage bootc updates without forcing a reboot.
 #
 # podman does the transfer because bootc's registry-transport composefs pull
 # currently fails on snosi images (known upstream bug; see the findings log
@@ -19,12 +16,15 @@ set -euo pipefail
 # it (ADR-0025).
 readonly BOOTC_POLICY=/usr/lib/snosi/containers/bootc-policy.json
 
-# Check-result state: written for every check (not only when staging) so that
+# Check-result state: written for completed checks, not only when staging, so
 # "current", "update staged", and "checker broken" are distinguishable
 # without reading the journal. Consumed by the motd hook
 # (/etc/update-motd.d/86-bootc-update-staged) and snosi-update-status.
 # Lives in /run: stale results do not survive a reboot.
 RUN_DIR=${SNOSI_RUN_DIR:-/run/snosi}
+# shellcheck source=mkosi.images/base/mkosi.extra/usr/lib/snosi/bootc-transfer.sh
+source "${BASH_SOURCE[0]%/*}/../lib/snosi/bootc-transfer.sh"
+transfer_paths
 CHECK="$RUN_DIR/update-check"
 check_status=null
 downloaded=false
@@ -50,6 +50,10 @@ print_result() { # token message
 # Only explicit completion paths may report success. In particular, Bash can
 # enter the EXIT trap with status zero when killed during an external command.
 complete_run() { # token message
+    if ! transfer_complete; then
+        transfer_failed=true
+        exit 1
+    fi
     run_result=$1
     run_message=$2
     exit 0
@@ -59,13 +63,12 @@ complete_run() { # token message
 # a locked digest and then unlocks it with `bootc upgrade --from-downloaded`,
 # which unlocks WHATEVER is staged at that moment. A second run could stage a
 # different locked deployment in between, so two runs must never overlap. The
-# lock is held by this process on the fd below and released when it exits.
-# It serializes stager runs only: an operator who runs `bootc switch` or
-# `bootc upgrade` by hand at the same moment is a trusted root action.
-(umask 022; mkdir -p -- "$RUN_DIR")
-exec {lock_fd}>"$RUN_DIR/update-stage.lock"
+# lock is held on the fd below and inherited by the transfer children. It
+# serializes managed runs (including snosi-stream), not unwrapped bootc.
+(umask 022; mkdir -p -- "$RUN_DIR" "$transfer_lock_dir")
+exec {lock_fd}>"$transfer_lock_dir/update-stage.lock"
 if ! flock -n "$lock_fd"; then
-    print_result busy "Another bootc-update-stage run holds $RUN_DIR/update-stage.lock; not running concurrently."
+    print_result busy "Another bootc-update-stage run holds $transfer_lock_dir/update-stage.lock; not running concurrently."
     # Write no check result: the run that holds the lock writes it.
     exit 0
 fi
@@ -93,12 +96,12 @@ capture_pulled_packages() { # image
     mkdir -- "$extract" || return 1
     # --pull=never: the image is already in local storage from the verified
     # pull; never let this step pull again under the relaxed system policy.
-    cid="$(podman create --quiet --pull=never "$image")" || return 1
-    if ! podman cp "$cid:/usr/share/frostyard/." "$extract" 2>/dev/null; then
-        podman rm -f "$cid" >/dev/null 2>&1 || true
+    cid="$(transfer_podman create --quiet --pull=never --network=none "$image")" || return 1
+    if ! transfer_podman cp "$cid:/usr/share/frostyard/." "$extract" 2>/dev/null; then
+        transfer_podman rm -f "$cid" >/dev/null 2>&1 || true
         return 1
     fi
-    podman rm -f "$cid" >/dev/null 2>&1 || true
+    transfer_podman rm -f "$cid" >/dev/null 2>&1 || true
 
     shopt -s nullglob
     local matches=("$extract"/*.packages.txt)
@@ -251,6 +254,7 @@ refresh_stage_status() {
 pkg_capture_dir=""
 pkg_notes=()
 interrupted=false
+transfer_failed=false
 finish() {
     local rc=$? error_class latest_status
     if (( rc != 0 )) && [[ $interrupted == false ]]; then
@@ -270,7 +274,7 @@ finish() {
             # the pre-failure observation as if it describes that result.
             check_status=null staged_locked="" rollback_queued=""
         fi
-        if [[ $rollback_queued == true ]] && record_queued_rollback; then
+        if [[ $transfer_failed == false && $rollback_queued == true ]] && record_queued_rollback; then
             print_result going-back "$rollback_message"
             exit 0
         fi
@@ -279,10 +283,15 @@ finish() {
         print_result "$run_result" "$run_message"
     fi
 }
+stop_on_term() {
+    interrupted=true
+    transfer_stop "$1"
+    exit 143
+}
 trap finish EXIT
 trap 'interrupted=true; exit 129' HUP
 trap 'interrupted=true; exit 130' INT
-trap 'interrupted=true; exit 143' TERM
+trap 'stop_on_term "$?"' TERM
 
 status=$(capture_status cap)
 
@@ -327,16 +336,39 @@ unlock_staged() { # digest
     fi
 }
 
-# Prune BEFORE pulling, not only after a successful switch: a previous run's
-# cached image (or a tag that :latest moved away from) otherwise sits in
-# /var/lib/containers and the pull needs image-size headroom on top of it —
-# observed as ENOSPC on a 20G soak VM. The transfer cache is fully
-# re-pullable; only the current tag's image is worth keeping between runs.
-podman image prune -f >/dev/null || true
+# Validate the private transfer store before any pull or pruning. Failure
+# here is an update failure even if an independent rollback races the check.
+if ! transfer_prepare; then
+    transfer_failed=true
+    exit 1
+fi
+if remote_digest=$(transfer_remote_digest "$image" 2>/dev/null) && [[ $remote_digest == "$booted" ]]; then
+    transfer_retire_legacy_tag "$image"
+    refresh_stage_status
+    remote_version=$running_version
+    write_check current
+    complete_run nothing-new "Already running $image ($booted); nothing to stage."
+fi
+if ! transfer_reset_if_interrupted; then
+    transfer_failed=true
+    exit 1
+fi
+transfer_retire_legacy_tag "$image"
+transfer_podman image prune -f >/dev/null || true
+if ! transfer_begin; then
+    transfer_failed=true
+    exit 1
+fi
 
 # A failed pull does not invalidate a real deployment staged earlier. Reassert
 # it when bootc reports one; otherwise remove a stale runtime semaphore.
-if ! pulled_id=$(cap podman pull --quiet --signature-policy "$BOOTC_POLICY" "$image"); then
+if cap transfer_pull "$BOOTC_POLICY" "$image"; then
+    pulled_id=$(<"$transfer_run/pull-id")
+else
+    if ! transfer_pull_failed "$?"; then
+        transfer_failed=true
+        exit 1
+    fi
     refresh_stage_status || true # If status is unavailable, use the last known stage.
     if [[ -n "$staged" ]]; then
         write_staged_semaphore "$staged"
@@ -354,7 +386,7 @@ if [[ ! $pulled_id =~ ^[[:xdigit:]]{64}$ ]]; then
     echo "ERROR: podman pull printed no valid image ID: '${pulled_id:-none}'" >&2
     exit 1
 fi
-pulled=$(cap podman image inspect --format '{{.Digest}}' "$pulled_id")
+pulled=$(cap transfer_podman image inspect --format '{{.Digest}}' "$pulled_id")
 if [[ ! $pulled =~ ^sha256:[[:xdigit:]]{64}$ ]]; then
     echo "ERROR: pulled image has no valid registry manifest digest: '${pulled:-none}'" >&2
     exit 1
@@ -363,7 +395,7 @@ fi
 # The version label CI stamps on published images; matches IMAGE_VERSION in
 # os-release, and is the only cross-transport identity (digests differ
 # between registry, ISO, and podman-loaded copies of the same build).
-remote_version=$(podman image inspect \
+remote_version=$(transfer_podman image inspect \
     --format '{{index .Config.Labels "org.opencontainers.image.version"}}' \
     "$pulled_id" 2>/dev/null) || remote_version=""
 [[ ! $remote_version =~ [[:cntrl:]] ]] || remote_version=""
@@ -429,10 +461,9 @@ if [[ "$pulled" == "$staged" ]]; then
 fi
 
 # Refuse early when the local tag no longer points at the image the strict
-# policy accepted above. This check is cheap but NOT atomic: bootc resolves the
-# mutable local tag again itself, so another root process can retag between
-# this check and the staging command.
-tag_id=$(podman image inspect --format '{{.Id}}' "$image" 2>/dev/null) || tag_id=""
+# policy accepted above. Bootc resolves the private-store tag again when
+# staging.
+tag_id=$(transfer_podman image inspect --format '{{.Id}}' "$image" 2>/dev/null) || tag_id=""
 if [[ "$tag_id" != "$pulled_id" ]]; then
     echo "ERROR: local tag no longer points at the verified image: local tag is '${tag_id:-none}', verified image is $pulled_id" >&2
     exit 1
@@ -441,8 +472,7 @@ fi
 # Stage LOCKED (download-only), check the staged digest, and unlock only then.
 # That closes the race: a deployment staged from a tag that moved stays locked,
 # bootc-finalize-staged never finalizes it, and it never boots. A wrong
-# deployment can therefore be staged but not applied, and the next run
-# replaces it.
+# deployment can therefore be staged but not applied.
 # The stager lock does not serialize a manual `bootc rollback`. Read again
 # after package capture and the tag check, as close to the mutation as possible.
 refresh_stage_status
@@ -453,11 +483,10 @@ if [[ "$transport" == "containers-storage" ]]; then
     # identical spec is a SILENT no-op (bootc <= 1.16.3 composefs switch
     # returns before staging when new_spec == host.spec), which left every
     # install unable to take a second update while this script reported
-    # success (root-caused 2026-07-06 on minisnow). `bootc upgrade` pulls the
-    # spec's image and stages it properly.
-    cap bootc upgrade --quiet --download-only
+    # success (root-caused 2026-07-06 on minisnow).
+    cap transfer_exec bootc upgrade --quiet --download-only
 else
-    cap bootc switch --quiet --download-only --transport containers-storage "$image"
+    cap transfer_exec bootc switch --quiet --download-only --transport containers-storage "$image"
 fi
 
 # Verify bootc staged the image the strict policy accepted AND that it left the
@@ -484,7 +513,7 @@ fi
 
 # Publish the staged-package sidecar bound to the staged digest, from the
 # temp captured before staging (ADR-0014), THEN write the semaphore, THEN
-# prune. Never prune before the sidecar is published.
+# run the post-stage prune.
 publish_pkg_sidecar "$pulled"
 
 write_staged_semaphore "$pulled"
@@ -492,6 +521,6 @@ write_check staged
 
 # The image content is copied into the composefs repository at switch time;
 # prune dangling transfer images to keep podman storage bounded.
-podman image prune -f >/dev/null || true
+transfer_podman image prune -f >/dev/null || true
 
 complete_unlock

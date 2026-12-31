@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow batch and Internet shortcut defaults",
+  "correction": "An exact Snow default for .bat and .url stops automatic Wine launches but also masks the inherited text/plain default. After checking for an eligible Windows handler, look up the text/plain default separately, and model Debian's Text Editor default and a saved editor in the GIO fixture.",
+  "evidence": "test/default-apps-test.sh checks Debian's defaults with and without Wine, text editor handoff, a saved text editor, and help when no text app is available.",
+  "promoted_to": "docs/adr/0077-offer-download-help-for-windows-programs.md"
+}

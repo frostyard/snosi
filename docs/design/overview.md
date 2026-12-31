@@ -413,6 +413,23 @@ than File Roller if one is installed, even if it is not set as the default.
 If no eligible handler is found or its launch fails, it shows help without
 passing the download to the window. File Roller stays in Open With, saved
 defaults still win, and ordinary archive associations and APT are unchanged.
+
+For recognized Windows programs
+([ADR-0077](../adr/0077-offer-download-help-for-windows-programs.md)), Snow
+sets the `application/x-msdownload` default and lets PE, DOS and NE inherit
+it, including recognized `.dll`, `.sys` and `.efi` files. They show help
+unless the opener hands off to Bottles, which asks before running a program.
+Batch files and shortcuts also use the opener; MSI does not. If Bottles
+cannot handle a `.bat` or `.url`, the opener asks GIO for the `text/plain`
+default (normally Text Editor) before showing help. It does not hand those
+files to Wine. Wine and File Roller remain in Open With where they claim the
+type. Explicit defaults for the file's type still win. All handoffs through
+this opener keep the caller's startup metadata using GIO, so a running app
+that supports startup notification can use it to request focus. When the
+window opens for a Windows program or shortcut, it also says that the file is
+made for Windows, so Snow did not run it. The opener passes that fact without
+forwarding the file; help for Debian packages, AppImages and `.bat`/`.url`
+files that find no text app keeps the original text.
 See the [VM checks](testing.md#snow-app-downloads).
 
 ### Overview search providers
@@ -438,10 +455,22 @@ first runs about 15–30 minutes after sign-in, then tries again roughly every
 6 hours. It checks your per-user installation and the default system-wide
 installation without asking for a password. A per-user app can keep using
 its system-wide runtime. The updater leaves sandbox access changes and
-updates it cannot verify for manual review in Bazaar. If an update needs a
-new runtime installed, install the update manually. A change to downloaded
-app data alone does not need approval. The review notice does not repeat
-while the held updates are unchanged. Already running apps are not restarted. NetworkManager's
+updates it cannot verify for manual review in Bazaar. An app can move to a
+new runtime automatically when the update does not change sandbox access.
+The updater can install the new runtime and the app or runtime extensions
+it needs. Flatpak may remove an unpinned runtime made unused by the update
+if it is end-of-life or eligible for automatic cleanup. If removal fails,
+the update stays installed and the old runtime can be cleaned up later.
+Runtimes that Flatpak pins when you install them directly are kept. If
+your account is not an administrator (in the `sudo` group), a system-wide
+app that needs a new runtime or extension is left for review in Bazaar
+without downloading the update. This includes moves where only an
+extension is missing. Per-user apps and system moves with all dependencies
+already installed are not subject to this limit. If system policy still
+denies a runtime install, the updater points you to Bazaar instead of
+prompting for authorization. A change to downloaded app data alone does not
+need approval. The review notice does not repeat while the held updates
+are unchanged. Already running apps are not restarted. NetworkManager's
 metered status pauses the background check, not manual updates in Bazaar
 or Snow Manager. A missing, unknown or failed network status query does not
 pause it.
@@ -449,9 +478,18 @@ pause it.
 The app store does not show a switch for Snow's background updates. If you
 previously enabled Bazaar's own **Automatic** updates, its updater stays
 enabled and its choice remains visible until you select **Manual**. Snow
-respects a saved **Manual** choice; it does not change Bazaar's settings.
+respects a saved **Manual** choice. The background updater does not change
+Bazaar's settings.
 
-To stop future Snow checks for your account, run:
+Snow Manager 0.22.0 has no switch for these checks. On an image with
+Snow's timer, **Update apps automatically** under **Updates → Flatpak**
+requires a newer Snow Manager that includes
+[ChairLift #504](https://github.com/frostyard/chairlift/pull/504). With that
+version, use the switch to pause or resume your account's checks without
+signing out. After you confirm turning it on, Snow Manager clears any saved
+Bazaar **Manual** choice without enabling Bazaar's own updater.
+
+If you do not have the switch, stop future Snow checks from a terminal:
 
 ```sh
 systemctl --user mask --now snow-flatpak-update.timer
@@ -465,10 +503,15 @@ leaves Bazaar's own updater off; it does not select **Automatic**:
 flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
 ```
 
-If you also masked the timer, run
-`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
-Other signed-in accounts have their own settings and can still update shared
-apps.
+If you masked the timer, remove the mask and start it in your current session:
+
+```sh
+systemctl --user unmask snow-flatpak-update.timer
+systemctl --user start snow-flatpak-update.timer
+```
+
+Manual checks and updates still work. Other signed-in accounts have their own
+settings and can still update shared apps.
 See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
 transaction and network checks.
 
@@ -543,8 +586,8 @@ behavior or of the original FD failure's precise cause.
 
 ## Updates and sysexts
 
-The base's `bootc-update-stage.timer` pulls the followed OCI image using
-Podman under the strict update policy in
+The base's `bootc-update-stage.timer` uses Podman for needed pulls under
+the strict update policy in
 `/usr/lib/snosi/containers/bootc-policy.json`, stages a checked digest without
 rebooting, and records `/run/snosi/update-check` and
 `/run/snosi/update-staged`. The motd and desktop notifier consume these
@@ -553,6 +596,9 @@ uses `update-check` as history and reads live bootc state for the next boot.
 On Snow and Snowfield, the OS, Homebrew and feature (sysext) timers defer
 on metered connections without gating manual updates
 ([ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md)).
+The stager and stream switch share a private overlay download store and run
+lock. If a transfer marker remains, the next pull resets the download
+cache, not the bootc deployment repository or workload store ([ADR-0079](../adr/0079-isolate-the-os-download-store.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its

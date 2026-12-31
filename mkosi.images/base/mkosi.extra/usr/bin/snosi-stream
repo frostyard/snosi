@@ -7,7 +7,7 @@
 # It is the supported replacement for the hand-typed chain in installing.md
 # (ADR-0042) and does what bootc-update-stage does after its own pull, so the
 # safe path is the only path a user types:
-#   * the transfer is a podman pull under the strict update policy in
+#   * the transfer is a Podman pull under the strict update policy in
 #     immutable /usr, never a registry transport `bootc switch`: that pull
 #     fails on snosi images, and a registry switch reads the system container
 #     policy, which root overrides can replace (ADR-0025);
@@ -31,8 +31,7 @@ readonly BOOTC_POLICY=/usr/lib/snosi/containers/bootc-policy.json
 readonly REGISTRY=ghcr.io/frostyard
 readonly PRODUCTS="snow snowfield floe sundog"
 
-# The stager's run directory and lock (bootc-update-stage). SNOSI_RUN_DIR is
-# the same isolation hook the stager honors.
+# Runtime status directory; transfer_paths selects the shared stage lock.
 RUN_DIR=${SNOSI_RUN_DIR:-/run/snosi}
 OS_RELEASE=/usr/lib/os-release
 # How long to wait for a running bootc-update-stage run: 30 minutes at most,
@@ -277,17 +276,21 @@ if rollback_queued; then
     refuse_queued_rollback
 fi
 
+# shellcheck source=mkosi.images/base/mkosi.extra/usr/lib/snosi/bootc-transfer.sh
+source "${BASH_SOURCE[0]%/*}/../lib/snosi/bootc-transfer.sh"
+transfer_paths
+
 # Serialize with bootc-update-stage: the staged deployment is shared state and
 # its unlock step opens WHATEVER is staged at that moment, so the 2 must never
 # stage at the same time (ADR-0042). The lock is held on the fd below and
 # released when this process exits. A running stager is waited for, not
 # skipped: this is a user command that must do its work.
-mkdir -p "$RUN_DIR"
-exec {lock_fd}>"$RUN_DIR/update-stage.lock"
+mkdir -p "$RUN_DIR" "$transfer_lock_dir"
+exec {lock_fd}>"$transfer_lock_dir/update-stage.lock"
 if ! flock -n "$lock_fd"; then
-    echo "bootc-update-stage holds $RUN_DIR/update-stage.lock; waiting up to ${LOCK_WAIT}s for it to finish."
+    echo "bootc-update-stage holds $transfer_lock_dir/update-stage.lock; waiting up to ${LOCK_WAIT}s for it to finish."
     if ! flock -w "$LOCK_WAIT" "$lock_fd"; then
-        echo "snosi-stream: gave up waiting for $RUN_DIR/update-stage.lock after ${LOCK_WAIT}s; nothing was pulled or staged" >&2
+        echo "snosi-stream: gave up waiting for $transfer_lock_dir/update-stage.lock after ${LOCK_WAIT}s; nothing was pulled or staged" >&2
         exit 1
     fi
 fi
@@ -303,24 +306,28 @@ if rollback_queued; then
     refuse_queued_rollback
 fi
 
-# Prune BEFORE pulling: a previous run's cached image would otherwise need its
-# size again on top of the new one (the stager's ENOSPC observation). The
-# transfer cache is fully re-pullable.
-podman image prune -f >/dev/null || true
+trap 'transfer_stop "$?"; exit 143' TERM
+transfer_prepare
+transfer_reset_if_interrupted
+transfer_retire_legacy_tag "$target"
+transfer_podman image prune -f >/dev/null || true
+transfer_begin
 
 # The pull carries the strict policy: the verified image is the only thing that
 # can be staged, and a failed pull stops everything (ADR-0025, ADR-0042).
-if ! pulled_id=$(podman pull --quiet --signature-policy "$BOOTC_POLICY" "$target"); then
+if transfer_pull "$BOOTC_POLICY" "$target"; then
+    pulled_id=$(<"$transfer_run/pull-id")
+else
+    transfer_pull_failed "$?"
     echo "snosi-stream: the pull of $target under $BOOTC_POLICY failed; nothing was pulled or staged" >&2
     exit 1
 fi
-# The pull prints the image ID that policy actually accepted. Every later
-# inspection and the staging below address that ID, never the mutable tag.
+# The pull prints the image ID that policy actually accepted.
 if [[ ! $pulled_id =~ ^[[:xdigit:]]{64}$ ]]; then
     echo "snosi-stream: podman pull printed no valid image ID: '${pulled_id:-none}'" >&2
     exit 1
 fi
-if ! pulled=$(podman image inspect --format '{{.Digest}}' "$pulled_id"); then
+if ! pulled=$(transfer_podman image inspect --format '{{.Digest}}' "$pulled_id"); then
     echo "snosi-stream: could not inspect the pulled image $pulled_id" >&2
     exit 1
 fi
@@ -347,7 +354,7 @@ else
     # Refuse when the local tag no longer names the image the strict policy
     # accepted. The check is cheap but NOT atomic: bootc resolves the mutable
     # local tag again itself, which is why the stage below is locked first.
-    tag_id=$(podman image inspect --format '{{.Id}}' "$target" 2>/dev/null) || tag_id=""
+    tag_id=$(transfer_podman image inspect --format '{{.Id}}' "$target" 2>/dev/null) || tag_id=""
     if [[ $tag_id != "$pulled_id" ]]; then
         echo "snosi-stream: the local tag no longer points at the verified image: local tag is '${tag_id:-none}', verified image is $pulled_id" >&2
         exit 1
@@ -358,7 +365,7 @@ else
     # boots, so a wrong deployment can be staged but not applied.
     echo "Staging $target ($pulled), locked until verified."
     switch_rc=0
-    bootc switch --quiet --download-only --transport containers-storage "$target" || switch_rc=$?
+    transfer_exec bootc switch --quiet --download-only --transport containers-storage "$target" || switch_rc=$?
     if [[ $switch_rc -ne 0 ]]; then
         report_failed_switch "$switch_rc"
     fi
@@ -397,8 +404,10 @@ else
 
     # The image content is copied into the composefs repository at switch time;
     # prune the dangling transfer images to keep podman storage bounded.
-    podman image prune -f >/dev/null || true
+    transfer_podman image prune -f >/dev/null || true
 fi
+
+transfer_complete
 
 # Only a successful switch or rollback reaches here, so a failed run never
 # reboots (ADR-0042).

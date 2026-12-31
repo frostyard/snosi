@@ -152,12 +152,13 @@ check "the motd hook reads update-check keys by name" \
     grep -qF "outcome=\$(sed -n 's/^outcome=//p' \"\$CHECK\")" \
     "$ROOT_DIR/mkosi.images/base/mkosi.extra/etc/update-motd.d/86-bootc-update-staged"
 
-# The motd hook on fixtures: a copy with /run/snosi redirected into a scratch
-# directory, never the real /run.
+# The motd hook on fixtures, isolated from the host's records and OS name.
 MOTD_SRC="$ROOT_DIR/mkosi.images/base/mkosi.extra/etc/update-motd.d/86-bootc-update-staged"
 MOTD_DIR="$WORK_DIR/motd"
 mkdir -p "$MOTD_DIR"
-sed "s#/run/snosi/#$MOTD_DIR/#g" "$MOTD_SRC" >"$MOTD_DIR/hook"
+sed -e "s#/run/snosi/#$MOTD_DIR/#g" \
+    -e "s#/run/snosi-update-unmetered/#$MOTD_DIR/#g" \
+    -e "s#/usr/lib/os-release#$MOTD_DIR/os-release#g" "$MOTD_SRC" >"$MOTD_DIR/hook"
 motd_run() { # staged(0|1) check-body(or empty)
     rm -f "$MOTD_DIR/update-staged" "$MOTD_DIR/update-check"
     if [[ $1 == 1 ]]; then printf 'digest=sha256:0123456789abcdef0123\n' >"$MOTD_DIR/update-staged"; fi
@@ -176,7 +177,7 @@ STUB
 chmod +x "$status_bin/bootc"
 
 FAILED='outcome=failed\nchecked_at=2026-01-02T03:04:05Z\nerror_class=network\n'
-recorded_stage='An earlier OS update check staged an update (0123456789ab)'
+recorded_stage='At an earlier OS update check, an update was ready (0123456789ab).'
 status_advice='Run `sudo snosi-update-status` to see what will boot'
 out=$(motd_run 1 "$FAILED")
 check "motd: staged plus failed shows both once" \
@@ -185,7 +186,7 @@ check "motd: staged plus failed shows both once" \
     -a "$(motd_count "$out" 'journalctl -u bootc-update-stage.service')" = 1
 out=$(motd_run 0 "$FAILED")
 check "motd: failed alone shows only the failure" \
-    test "$(motd_count "$out" 'FAILED (2026-01-02T03:04:05Z)')" = 1 -a "$(motd_count "$out" 'staged')" = 0
+    test "$(motd_count "$out" 'FAILED (2026-01-02T03:04:05Z)')" = 1 -a "$(motd_count "$out" 'an update was ready')" = 0
 out=$(motd_run 1 'outcome=failed\nerror_class=x\n')
 check "motd: staged plus failed without checked_at falls back to unknown" \
     test "$(motd_count "$out" 'FAILED (unknown)')" = 1 -a "$(motd_count "$out" "$recorded_stage")" = 1
@@ -196,8 +197,17 @@ check "motd: a recorded stage alone does not promise the next boot" \
     -a "$(motd_count "$out" 'will apply')" = 0
 out=$(motd_run 0 "")
 check "motd: no state prints nothing" test -z "$out"
-out=$(motd_run 0 'outcome=current\nchecked_at=T\nrunning_version=v1\n')
-check "motd: current alone is unchanged" test "$(motd_count "$out" 'snosi v1 is up to date (checked T)')" = 1
+CURRENT='outcome=current\nchecked_at=T\nrunning_version=v1\n'
+for product in 'Snow Linux' 'Floe Linux'; do
+    printf 'NAME="%s"\nPRETTY_NAME="%s Release"\n' "$product" "$product" >"$MOTD_DIR/os-release"
+    out=$(motd_run 0 "$CURRENT")
+    check "motd: current uses the OS name for $product" \
+        grep -qxF "$product v1 is up to date (checked T)." <<<"$out"
+done
+rm "$MOTD_DIR/os-release"
+out=$(NAME='Inherited Name' motd_run 0 "$CURRENT")
+check "motd: missing os-release uses a generic name, not the environment" \
+    grep -qxF 'The system v1 is up to date (checked T).' <<<"$out"
 
 # The MOTD stays cheap and reports only history, which may be stale after a
 # manual rollback or cancellation. It must not advise either next boot.
@@ -210,10 +220,10 @@ check "motd: earlier staged check cannot promise an update on reboot" \
     -a "$(motd_count "$out" "$status_advice")" = 1 \
     -a "$(motd_count "$out" 'will apply')" = 0
 out=$(PATH="$status_bin:$PATH" BOOTC_CALLS="$calls" BOOTC_STATUS="$queued" motd_run 0 'outcome=held-rollback\n')
-check "motd: a held check does not give rollback cancellation advice" \
-    test "$(motd_count "$out" 'matches the rollback deployment')" = 1 \
+check "motd: a held check says why the update was skipped, without rollback cancellation advice" \
+    test "$(motd_count "$out" 'The last OS update check skipped an update that matches the OS image kept for rollback.')" = 1 \
     -a "$(motd_count "$out" "$status_advice")" = 1 \
-    -a "$(motd_count "$out" 'bootc rollback')" = 0
+    -a "$(motd_count "$out" 'bootc rollback\|staged')" = 0
 out=$(PATH="$status_bin:$PATH" BOOTC_CALLS="$calls" BOOTC_STATUS="$not_queued" motd_run 0 'outcome=rollback-queued\n')
 check "motd: a since-canceled rollback is only reported as history" \
     test "$(motd_count "$out" 'At the last update check, a rollback was queued')" = 1 \

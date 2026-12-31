@@ -417,10 +417,11 @@ are masked. The most recent build-root compatibility recheck is in `AGENTS.md`.
 The base's `bootc-update-stage.timer` starts the stager (through a
 [timer-only gate](#metered-connections) on Snow and Snowfield).
 `mkosi.images/base/mkosi.extra/usr/libexec/bootc-update-stage` uses
-Podman to pull under the strict update policy in
+Podman for needed pulls under the strict update policy in
 `/usr/lib/snosi/containers/bootc-policy.json` (ADR-0025; the system
-`/etc/containers/policy.json` accepts workload images), prunes stale
-transfer images before pulling, stages locked (`--download-only`), checks that
+`/etc/containers/policy.json` accepts workload images). It prunes dangling
+images in the private download store before a pull, stages locked
+(`--download-only`), checks that
 the staged digest equals the pulled manifest digest, and only then unlocks the
 deployment with `bootc upgrade --from-downloaded`, which performs no new fetch.
 A deployment staged from a tag that moved stays locked, so it never applies. No

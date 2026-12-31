@@ -64,7 +64,25 @@ HTTP server to verify that a per-user app with a system-wide runtime updates
 when only extra-data checksums, sizes and URLs change. A second app with the
 same payload changes and a new network permission is held. Losing access to
 the remote leaves both apps installed and the ordinary update can be retried.
-The test also exercises logind responses for high-UID users and greeters,
+Runtime-move cases install a platform with KDE-like context and bus policy,
+its own extension, and a runtime-versioned extension of the app. They
+verify app permissions still gate updates, USB declarations on a new
+platform are held, and reordering bare context flags alone is not a
+permission change. They check cleanup of a newly unused end-of-life
+runtime, retention of a pinned one, and an update that succeeds despite a
+filesystem refusal to remove its old runtime. They check that the old app
+and runtime remain after a failed payload download or an OSTree space
+reservation failure, and that a retry deploys the new commit. The non-root fixture
+opens the system installation to test permission holds but uses a writable
+view of its path for deployments. The non-admin system cases hold a move
+before any operation starts when either the platform or an app extension
+is missing. In each case the same account can retry successfully after
+the missing dependency is installed.
+A fixture injects the system helper's access-denied error for a new
+runtime and checks the Bazaar notice; a disk
+space error still fails without a notice. The end-of-life runtime case
+queues a runtime update behind the app that prunes it. The test also
+exercises logind responses for high-UID users and greeters,
 unknown sessions, and notice deduplication. It does not start a graphical
 session or exercise Polkit. See the [VM checklist](#automatic-flatpak-updates-vm-check).
 
@@ -228,8 +246,8 @@ deployment staged it names `bootc-update-stage.service` as the repair; with an
 unlocked deployment staged it reports that a deployment is staged that is not
 download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
-command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
-every pull, no `--policy` and no `POLICY:-`.
+command's source: one `readonly BOOTC_POLICY=` line, no `--policy` and no
+`POLICY:-`.
 `test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
 fixture trees and checks the vendor drop-in directives and profile wiring
 for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
@@ -317,6 +335,12 @@ following the links and directory used by GDM's `generate-config` script.
 first-boot tmpfiles rule to verify that a new home receives its own snowflake
 and that populated homes keep their avatar state. Pass `--desktop-base-deb`
 for each suite to use Debian's packaged skeleton instead of the fixture.
+`test/modemmanager-preset-test.sh` uses real `systemctl --root` preset-all
+fixtures to prove Snow and Snowfield enable ModemManager and recreate the
+D-Bus alias, while base, Floe and Sundog keep it disabled and a host mask wins.
+It also checks the Snow composition and package list, plus the manifest entries
+that first boot and preset reconciliation consume; live modem and VM evidence
+stay in the separate VM suites.
 `test/xfs-healer-preset-test.sh` keeps the root instance of forky's
 `xfs_healer@.service` disabled
 ([#1326](https://github.com/frostyard/snosi/issues/1326)): its
@@ -774,6 +798,26 @@ is not evidence for these checks:
    each account stays opted out across sign-outs and another deployment,
    with manual updates still available. Run opt-out tests without another
    desktop account concurrently updating the shared installation.
+6. On a build with the runtime-move change, reproduce a real Flathub
+   runtime move. Record the image and Flatpak versions, scope, app refs and
+   old and new commits and runtime refs. Start with the old app deployment
+   and with the destination runtime absent. Confirm the app's sandbox
+   permissions are unchanged. Leave Bazaar closed and let Snow's timer
+   run in an unmetered graphical user session, with no manual update or
+   preinstallation of the new runtime. Verify the app commit and new
+   runtime (and required extensions) deploy in the same scope without a
+   prompt and the app launches against that runtime. Check a per-user
+   install and a default system install, recording what happens to the
+   old runtime and any Polkit refusal; a user-view fixture does not test the
+   system helper. For system installs, record the desktop account's role
+   and whether existing policy authorizes the runtime install and cleanup.
+   For an account outside the `sudo` group, check a system app move with a
+   missing runtime and one where the runtime is present but an app
+   extension is missing. Each leaves the old app deployed, sends the
+   review notice, and starts no payload downloads, including on a second
+   check. Remote metadata requests are expected. Install the missing
+   dependencies as an administrator, then verify the same non-admin
+   account can update the app automatically.
 
 ## Snow app downloads
 
@@ -782,16 +826,31 @@ is not evidence for these checks:
 directories, real GIO MIME lookup and launch, and stub desktop commands. It
 models the relevant default lines from Trixie and Forky's
 `gnome-session-common`. It checks help, handoff to installed package viewers,
-and saved-choice precedence, but does not exercise Files in a live session.
+and saved-choice precedence. For Windows downloads
+([ADR-0077](../adr/0077-offer-download-help-for-windows-programs.md)) it opens
+inert PE, NE, DOS and generic MZ samples with `.exe`, `.scr`, `.com` and no
+suffix, plus `.dll`, `.sys`, `.efi`, `.bat`, `.url`, `.lnk` and `.msi`. It
+exercises Wine's claims in system and user locations, checks the Bottles
+handoff, and verifies that `.bat` and `.url` open in Text Editor or a saved
+`text/plain` default when Bottles does not claim them. Without a text handler
+those files show help. It checks that the Windows program and shortcut help
+says the file is made for Windows and Snow did not run it, while `.deb`,
+AppImage and `.bat`/`.url` fallback help keeps the original text, and that no
+file path or content enters the window. The fixture compares MSI and ordinary
+file defaults before and after the override. A synthetic Files launch context
+checks both `Open` platform-data fields on a warm D-Bus editor for `.bat` and `.url`,
+and both environment variables on a stub Bottles `Exec`. A cold D-Bus
+package viewer also checks the startup-ID fallback. These checks do not
+exercise Files, the real apps, or compositor focus in a live session.
 
 Run the following on **each** of Trixie and Forky Snow, with the core Flatpaks
 present. Log in after deploying the image so the user environment generator
 has run. Use a disposable user and an inert Debian package.
 
 1. With no saved default and no package viewer, double-click the `.deb` in
-   Files. It shows **How to get apps on Snow** instead of opening File Roller.
-   Close dismisses the window; Open App Store opens Bazaar without the file.
-   File Roller is still offered in **Open With**.
+   Files. It shows **How to get apps on Snow** instead of opening File Roller,
+   with no sentence about Windows. Close dismisses the window; Open App Store
+   opens Bazaar without the file. File Roller is still offered in **Open With**.
 2. Install a package viewer that registers the Debian package MIME type but
    do not set it as the default. Double-click the same `.deb`. The viewer
    gets the file without showing Snow's help. Do not install the package.
@@ -799,3 +858,22 @@ has run. Use a disposable user and an inert Debian package.
    from **Open With**, then set File Roller as the default and open it again.
    Both opens go straight to File Roller. Clear the saved choice and verify
    that the viewer gets the file again.
+
+Then use inert Windows samples on each suite:
+
+1. With no saved default and no Wine or Bottles, double-click recognized
+   `.exe`, `.scr`, `.com`, `.dll`, `.sys`, `.efi` and extensionless Windows
+   executable samples and an inert `.lnk`. Expect Snow's help saying the file
+   is made for Windows, so Snow did not run it. Double-click `.bat` and
+   `.url`; expect Text Editor. Leave it running, put Files in front, and open
+   each again. Verify that Text Editor comes forward with the file, as on
+   stock Snow. Change the default for `text/plain` and verify both open in the
+   newly selected app. If no text app is installed, `.bat` and `.url` show
+   help without the Windows sentence.
+2. Repeat with Wine installed in each supported scope. The same files still
+   show help or open in the text app as above; none goes to Wine. Check that
+   Wine and File Roller remain in **Open With** where they claim the type.
+3. With Bottles installed and set up, open samples of the types it claims.
+   Check that it asks for a bottle; do not choose one. Verify that MSI
+   still opens as before, and that saving a default for a file's own type
+   bypasses Snow's opener.

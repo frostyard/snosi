@@ -59,6 +59,7 @@ check-profile-dependencies-local-mkosi-test.sh	ci	validate.yml
 coder-sysext-test.sh	ci	validate.yml
 copilot-automation-secret-test.py	ci	validate.yml
 core-flatpaks-test.sh	ci	validate.yml
+console-issue-test.py	ci	validate.yml
 coredump-guard-test.sh	ci	validate.yml
 cosign-format-test.py	ci	validate.yml
 debian-kernel-test.py	ci	validate.yml
@@ -110,6 +111,7 @@ podman-socket-policy-test.py	ci	validate.yml
 policy-as-code-test.py	ci	validate.yml
 preset-reconcile-test.sh	ci	validate.yml
 preset-vendor-pin-test.sh	ci	validate.yml
+modemmanager-preset-test.sh	ci	validate.yml
 publication-guards.bats	ci	validate.yml
 required-by-guard-test.sh	ci	validate.yml
 retired-pilothouse-wiring-test.sh	ci	validate.yml

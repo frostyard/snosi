@@ -9,9 +9,12 @@
 [Unit]
 Description=System Image Update Service (Varlink)
 Documentation=https://github.com/frostyard/snosi/blob/main/docs/specs/system-image-varlink.md
+RequiresMountsFor=/var/lib
 ConditionKernelCommandLine=composefs
 CollectMode=inactive-or-failed
 
 [Service]
 # "-": any user can send a bad request, and that must not leave a failed unit.
 ExecStart=-/usr/bin/updex system-image-server
+KillMode=control-group
+TimeoutStopSec=90s

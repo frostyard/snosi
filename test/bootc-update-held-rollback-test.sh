@@ -49,8 +49,13 @@ esac
 EOF
 chmod +x "$work/bin/bootc" "$work/bin/podman"
 
+# shellcheck source=test/lib/bootc-transfer.sh
+source "$repo/test/lib/bootc-transfer.sh"
+bootc_transfer_fixture "$work/run"
+
 rc=0
 PATH="$work/bin:$PATH" TMPDIR="$work/tmp" SNOSI_RUN_DIR="$work/run" \
+    SNOSI_TRANSFER_TEST_ROOT="$work/run/transfer-fixture" \
     SNOSI_STAGED_PACKAGES_LIB="$base/lib/snosi/staged-packages.sh" \
     "$base/libexec/bootc-update-stage" >"$work/log" 2>&1 || rc=$?
 if [[ $rc -ne 0 || ! -f $work/pulled || -e $work/unexpected || -e $work/run/update-staged ]] ||

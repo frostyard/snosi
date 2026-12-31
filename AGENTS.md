@@ -341,15 +341,25 @@ as `Class=user` and `Type=wayland` or `x11`. Skip greeters and unknown sessions;
 a UID range cannot tell a dynamic greeter from a domain user.
 Include libflatpak's default dependency sources so per-user apps can reuse
 system-wide runtimes without installing a copy. Keep the service unprivileged
-and noninteractive, do not restore the retired `bazaar.service`,
-and never write Bazaar's `auto-update` key. A user's timer mask and explicit
+and noninteractive. Do not add a Polkit grant or restore the retired
+`bazaar.service`, and never write Bazaar's `auto-update` key. A user's timer mask and explicit
 Bazaar off setting win. Before resolving automatic Flatpak updates, use
 the base-owned `/usr/libexec/snosi-network-is-metered`, shared with the
 system timers: only NetworkManager's yes (1) or
 guess-yes (3) defer the check, not a missing or failed query. Manual updates
 and core-app seeding do not use this gate. Review changes to sandbox access,
 not extra-data payload metadata, in libflatpak's resolved transaction. Hold
-updates if the access metadata cannot be compared. The local fixture in
+updates if the access metadata cannot be compared. A runtime move may
+install the new platform and related extensions of the platform or the
+moving app. Flatpak resets platform context and bus permissions before
+applying the app's permissions, but not USB queries. New platforms with
+USB declarations are held. Before downloading content for any new system
+runtime or extension, require membership in the `sudo` group, as used by
+Debian's Flatpak policy; otherwise leave the move for review in Bazaar.
+This does not gate per-user transactions or those that need no new system
+runtime or extension. Treat newly unused runtime cleanup as best-effort
+while keeping libflatpak's pin protection; do not request removals,
+rebases or an already-unused sweep. The local fixture in
 `test/snow-flatpak-update-test.py` is not VM evidence (snosi ADR-0073).
 
 Cosign signs and verifies images in the legacy key-signature format: every
@@ -365,17 +375,21 @@ the ISO checksum and all four workflow pins move together. Publish workflow
 wiring (which digest reaches a step, whether a step runs) is not tested offline:
 the first publish shows it.
 
-On installed bootc systems, `bootc-update-stage.timer` pulls through Podman
-under the strict update policy in `/usr`
+On installed bootc systems, `bootc-update-stage.timer` checks for updates.
+When it pulls, it uses Podman and the strict update policy in `/usr`
 (`/usr/lib/snosi/containers/bootc-policy.json`), which root dotfiles and `/etc`
 drift cannot weaken, and stages without forcing a reboot. Snow and Snowfield
 route this timer, the two Homebrew timers and `updex-update.timer`
 through `snosi-update-unmetered@.service` (ADR-0075). The gate defers
 only for NetworkManager's metered yes and guess-yes. Manual commands and
-Varlink calls do not use the gate. The stager leaves a queued rollback alone
-and records `rollback-queued` instead of staging or unlocking an update. It
-checks the staged digest and writes `/run/snosi/update-check` and
-`/run/snosi/update-staged`. The motd and desktop notifier consume these
+Varlink calls do not use the gate. The stager and `snosi-stream` share the
+private overlay transfer profile in `/usr/lib/snosi/containers/` (ADR-0079).
+The cache preflight and reset run under the stage lock. Never prune or repair
+default Podman storage here; migration is limited to the exact legacy OS tag.
+The stager leaves a queued rollback alone and records `rollback-queued`
+instead of staging or unlocking an update. It checks the staged digest
+and writes `/run/snosi/update-check` and `/run/snosi/update-staged`.
+The motd and desktop notifier consume these
 records; `snosi-update-status` reads the check result and live bootc state.
 The stager atomically replaces `update-check` with the observed rollback and
 staged versions, stage lock and rollback queue flags. The last output line on

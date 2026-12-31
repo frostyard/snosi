@@ -5,6 +5,8 @@
 set -euo pipefail
 
 PROJECT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=test/lib/bootc-transfer.sh
+source "$PROJECT_ROOT/test/lib/bootc-transfer.sh"
 POLICY="$PROJECT_ROOT/shared/bootc-secure/tree/etc/containers/policy.json"
 # The strict signature policy the stager enforces, in immutable /usr (ADR-0025).
 UPDATE_POLICY="$PROJECT_ROOT/shared/bootc-secure/tree/usr/lib/snosi/containers/bootc-policy.json"
@@ -283,13 +285,13 @@ else
 fi
 
 mapfile -t updater_pull_lines < <(
-    grep -E '(^|[^[:alnum:]_])podman pull' "$UPDATER" |
+    grep -E '(^|[^[:alnum:]_])transfer_pull ' "$UPDATER" |
         grep -vE '^[[:space:]]*#' | grep -vE '^[[:space:]]*echo '
 )
 if (( ${#updater_pull_lines[@]} > 0 )); then
     strict_pulls=0
     for updater_line in "${updater_pull_lines[@]}"; do
-        [[ $updater_line == *'--signature-policy "$BOOTC_POLICY"'* ]] && strict_pulls=$((strict_pulls + 1))
+        [[ $updater_line == *'transfer_pull "$BOOTC_POLICY"'* ]] && strict_pulls=$((strict_pulls + 1))
     done
     if (( strict_pulls == ${#updater_pull_lines[@]} )); then
         pass "every updater pull names the strict update policy"
@@ -316,6 +318,17 @@ else
     fail "updater unit sets no environment for the stager"
 fi
 
+for unit in "$UPDATER_UNIT" "${UPDATER_UNIT%/*}/snosi-system-image@.service"; do
+    if grep -Fqx 'KillMode=control-group' "$unit" &&
+            grep -Fqx 'TimeoutStopSec=90s' "$unit" &&
+            grep -Fqx 'RequiresMountsFor=/var/lib' "$unit" &&
+            ! grep -q '^ExecStop=' "$unit"; then
+        pass "${unit##*/} delivers TERM to the transfer and keeps /var mounted during writeback"
+    else
+        fail "${unit##*/} does not preserve the transfer's shutdown contract"
+    fi
+done
+
 # The run lock must come first: it has to be held before the EXIT trap and
 # before the first `bootc status`, or two runs can still interleave.
 lock_line=$(grep -n 'flock -n "\$lock_fd"' "$UPDATER" | head -1 | cut -d: -f1 || true)
@@ -323,7 +336,7 @@ trap_line=$(grep -n '^trap ' "$UPDATER" | head -1 | cut -d: -f1 || true)
 first_status_line=$(grep -n 'bootc status --format json' "$UPDATER" | head -1 | cut -d: -f1 || true)
 if [[ -n $lock_line && -n $trap_line && -n $first_status_line ]] && \
         (( lock_line < trap_line && lock_line < first_status_line )) && \
-        grep -Fq 'exec {lock_fd}>"$RUN_DIR/update-stage.lock"' "$UPDATER"; then
+        grep -Fq 'exec {lock_fd}>"$transfer_lock_dir/update-stage.lock"' "$UPDATER"; then
     pass "updater takes its run lock before the trap and the first bootc status"
 else
     fail "updater takes its run lock before the trap and the first bootc status (lock=${lock_line:-none} trap=${trap_line:-none} status=${first_status_line:-none})"
@@ -352,7 +365,8 @@ EOF
     fi
     printf 'stale=yes\n' >"$work/run/update-staged"
     set +e
-    PATH="$work/bin:$PATH" BOOTC_STATUS="$status" SNOSI_RUN_DIR="$work/run" "$UPDATER" >/dev/null 2>&1
+    bootc_transfer_fixture "$work/run"
+    PATH="$work/bin:$PATH" BOOTC_STATUS="$status" SNOSI_RUN_DIR="$work/run" SNOSI_TRANSFER_TEST_ROOT="$work/run/transfer-fixture" "$UPDATER" >/dev/null 2>&1
     rc=$?
     set -e
     if [[ $rc -eq 0 ]] || ! grep -Fqx 'outcome=failed' "$work/run/update-check"; then
@@ -396,8 +410,9 @@ STUB
     chmod +x "$work/bin/bootc" "$work/bin/podman"
     status=$(jq -nc '{spec:{image:{image:"ghcr.io/frostyard/floe:latest",transport:"containers-storage"}},status:{booted:{image:{imageDigest:"sha256:booted"}},staged:{},rollback:{image:{}}}}')
     set +e
+    bootc_transfer_fixture "$work/run"
     PATH="$work/bin:$PATH" BOOTC_STATUS="$status" FAIL_STEP="$step" FAIL_TEXT="$text" \
-        SNOSI_RUN_DIR="$work/run" "$UPDATER" >"$work/output" 2>&1
+        SNOSI_RUN_DIR="$work/run" SNOSI_TRANSFER_TEST_ROOT="$work/run/transfer-fixture" "$UPDATER" >"$work/output" 2>&1
     rc=$?
     set -e
     keys=$(sed 's/=.*//' "$work/run/update-check" 2>/dev/null | tr '\n' ' ')
@@ -475,6 +490,7 @@ status)
 upgrade|switch)
     case " $* " in
     *' --download-only '*)
+        [[ ${CONTAINERS_STORAGE_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" ]] || exit 99
         printf '%s\n' "$1" >"$FIXTURE_STATE/operation"
         exit "${BOOTC_STAGE_RC:-0}"
         ;;
@@ -492,6 +508,23 @@ EOF
     cat >"$dir/bin/podman" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$FIXTURE_STATE/podman-calls"
+if [[ $1 == --remote=false ]]; then
+    shift
+    printf '%s\n' "$*" >>"$FIXTURE_STATE/legacy-calls"
+    [[ ! -v CONTAINERS_STORAGE_CONF ]] || exit 99
+    case "$*" in
+        'info --format {{.Store.GraphRoot}}') echo "$SNOSI_TRANSFER_TEST_ROOT/legacy" ;;
+        'image exists ghcr.io/frostyard/snow:latest') : ;;
+        'image rm --no-prune ghcr.io/frostyard/snow:latest') exit "${LEGACY_RM_RC:-0}" ;;
+        'image untag ghcr.io/frostyard/snow:latest ghcr.io/frostyard/snow:latest') : ;;
+        *) exit 99 ;;
+    esac
+    exit
+fi
+[[ ${CONTAINERS_STORAGE_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" &&
+   ${CONTAINERS_CONF_OVERRIDE:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer.conf" &&
+   ${CONTAINERS_CONF:-} == "${EXPECTED_CONTAINERS_CONF:-}" &&
+   ! -v CONTAINER_HOST && ! -v STORAGE_DRIVER ]] || exit 99
 case "$1" in
 image)
     case "$2" in
@@ -525,8 +558,31 @@ image)
     esac
     ;;
 pull)
+    if [[ -v EXPECT_CACHE_SENTINEL ]]; then
+        flock -n "$SNOSI_RUN_DIR/update-stage.lock" true && exit 99
+        [[ -f $SNOSI_TRANSFER_TEST_ROOT/state/download-in-progress &&
+           -f $FIXTURE_STATE/marker-synced ]] || exit 99
+        if [[ $EXPECT_CACHE_SENTINEL == yes ]]; then
+            [[ -f $SNOSI_TRANSFER_TEST_ROOT/state/storage/sentinel ]] || exit 99
+        else
+            [[ ! -e $SNOSI_TRANSFER_TEST_ROOT/state/storage/sentinel &&
+               ! -e $SNOSI_TRANSFER_TEST_ROOT/runtime/storage/sentinel ]] || exit 99
+        fi
+        mkdir -p "$SNOSI_TRANSFER_TEST_ROOT/state/storage"
+        touch "$SNOSI_TRANSFER_TEST_ROOT/state/storage/downloaded"
+    fi
     if [[ ${TERM_AT:-} == pull ]]; then
         kill -TERM "$STAGER_PID"
+    fi
+    if [[ ${TERM_AT:-} == clean-stop ]]; then
+        kill -TERM "$STAGER_PID"
+        sleep 0.1
+        touch "$FIXTURE_STATE/pull-ended"
+        kill -TERM "$$"
+        exit 143
+    elif [[ ${TERM_AT:-} == crash ]]; then
+        kill -KILL "$STAGER_PID"
+        exit 137
     fi
     if [[ ${QUEUE_ROLLBACK_ON:-} == pull || ${QUEUE_ROLLBACK_ON:-} == pull-failed ]]; then
         touch "$FIXTURE_STATE/rollback-queued"
@@ -535,6 +591,7 @@ pull)
         echo 'network is unreachable' >&2
         exit 1
     fi
+    [[ ${PULL_RC:-0} == 0 ]] || exit "$PULL_RC"
     printf '%s\n' "$PULLED_CONFIG_ID"
     ;;
 # ADR-0014 packages.txt capture: bootc-update-stage runs `podman create`,
@@ -583,13 +640,14 @@ run_stager() { # work before locked unlocked [env...]
     local work=$1 before=$2 locked=$3 unlocked=$4
     shift 4
     set +e
+    bootc_transfer_fixture "$work/run"
     PATH="$work/bin:$PATH" env "$@" \
         BOOTC_STATUS_BEFORE="$before" BOOTC_STATUS_LOCKED="$locked" \
         BOOTC_STATUS_UNLOCKED="$unlocked" FIXTURE_STATE="$work/state" \
         PULLED_MANIFEST="$manifest" PULLED_CONFIG_ID="$config_id" \
         PACKAGE_FIXTURES="$PROJECT_ROOT/test/fixtures/pkg-diff" \
         SNOSI_STAGED_PACKAGES_LIB="$PROJECT_ROOT/mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh" \
-        SNOSI_RUN_DIR="$work/run" \
+        SNOSI_RUN_DIR="$work/run" SNOSI_TRANSFER_TEST_ROOT="$work/run/transfer-fixture" \
         bash -c 'export STAGER_PID=$$; exec "$@"' bash "$UPDATER" >"$work/output" 2>&1
     CASE_RC=$?
     set -e
@@ -1304,7 +1362,8 @@ run_stager_hostile_env_fixture() {
     run_stager "$work" "$before" "$locked" "$unlocked" \
         HOME="$work/home" CONTAINERS_POLICY="$permissive" \
         SIGNATURE_POLICY="$permissive" BOOTC_POLICY="$permissive" \
-        CONTAINERS_CONF="$permissive"
+        CONTAINERS_CONF="$permissive" EXPECTED_CONTAINERS_CONF="$permissive" CONTAINERS_STORAGE_CONF="$permissive" \
+        CONTAINER_HOST=unix:///tmp/unwanted.sock STORAGE_DRIVER=vfs
     rc=$CASE_RC
 
     if [[ $rc -eq 0 ]] && grep -Fqx 'outcome=staged' "$work/run/update-check"; then
@@ -1320,6 +1379,190 @@ run_stager_hostile_env_fixture() {
     fi
 }
 run_stager_hostile_env_fixture
+
+run_transfer_fixture() {
+    local kind=$1 work before locked unlocked fixture graph marker
+    local expected=yes pull_rc=0 import_rc=0 stop="" remote_manifest="" booted=$old
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    fixture=$work/run/transfer-fixture
+    graph=$fixture/state/storage
+    marker=$fixture/state/download-in-progress
+    mkdir -p "$graph" "$fixture/runtime/storage" "$fixture/legacy"
+    chmod 700 "$fixture/state" "$fixture/runtime"
+    touch "$graph/sentinel" "$fixture/runtime/storage/sentinel" "$fixture/legacy/unrelated-image"
+    cat >"$work/bin/sync" <<'STUB'
+#!/bin/bash
+marker=$SNOSI_TRANSFER_TEST_ROOT/state/download-in-progress
+if [[ $1 == -f ]]; then
+    [[ -f $marker && $3 == "${marker%/*}" ]] || exit 99
+    if [[ ${TERM_AT:-} == clean-stop ]]; then
+        [[ -f $FIXTURE_STATE/pull-ended ]] || exit 99
+        kill -TERM "$STAGER_PID"
+    fi
+    touch "$FIXTURE_STATE/store-synced"
+elif [[ $2 == "$marker" ]]; then
+    [[ -f $marker ]] || exit 99
+    touch "$FIXTURE_STATE/marker-synced"
+else
+    [[ ! -e $marker && -e $FIXTURE_STATE/store-synced ]] || exit 99
+fi
+STUB
+    chmod +x "$work/bin/sync"
+    case $kind in
+        interrupted|mount|reset-fails) touch "$marker"; expected=no ;;
+        unsafe) ln -s "$fixture/legacy/unrelated-image" "$marker" ;;
+        pull-error) pull_rc=125 ;;
+        pull-signal) pull_rc=143 ;;
+        import-error) import_rc=1 ;;
+        clean-stop|crash) stop=$kind ;;
+        current|current-dirty)
+            remote_manifest='{"schemaVersion":2,"image":"booted fixture"}'
+            booted=$(printf '%s' "$remote_manifest" | sha256sum)
+            booted=sha256:${booted%% *}
+            if [[ $kind == current-dirty ]]; then
+                touch "$marker"
+            fi
+            ;;
+    esac
+    case $kind in
+        reset-fails)
+            cat >"$work/bin/rm" <<'STUB'
+#!/bin/bash
+[[ $1 != -rf || $2 != --one-file-system ]] || exit 1
+exec /usr/bin/rm "$@"
+STUB
+            chmod +x "$work/bin/rm"
+            ;;
+        mount)
+            # Parent appears first, child uses mountinfo's space escape.
+            printf '1 0 0:1 / %s - none none rw\n' "$graph/merged" "$graph/merged/child\040dir" "$fixture/legacy" >"$fixture/mountinfo"
+            cat >"$work/bin/umount" <<'STUB'
+#!/bin/bash
+[[ $1 == --no-canonicalize && $2 == -- ]] || exit 99
+flock -n "$SNOSI_RUN_DIR/update-stage.lock" true && exit 99
+printf '%s\n' "$3" >>"$FIXTURE_STATE/unmounted"
+encoded=${3// /\\040}
+table=$SNOSI_TRANSFER_TEST_ROOT/mountinfo
+TARGET="$encoded" awk '$5 != ENVIRON["TARGET"]' "$table" >"$table.new" && mv "$table.new" "$table"
+STUB
+            chmod +x "$work/bin/umount"
+            ;;
+    esac
+    before=$(staged_status "$booted" '' containers-storage false)
+    locked=$(staged_status "$old" "$manifest" containers-storage true)
+    unlocked=$(staged_status "$old" "$manifest" containers-storage false)
+    run_stager "$work" "$before" "$locked" "$unlocked" EXPECT_CACHE_SENTINEL="$expected" \
+        LEGACY_RM_RC=2 PULL_RC="$pull_rc" BOOTC_STAGE_RC="$import_rc" TERM_AT="$stop" \
+        REMOTE_MANIFEST="$remote_manifest"
+    case $kind in
+        healthy|interrupted|mount)
+            if [[ $CASE_RC == 0 && -f $graph/downloaded && -f $fixture/legacy/unrelated-image &&
+                  ! -e $marker && -f $work/state/store-synced ]] &&
+               diff -u <(printf '%s\n' 'info --format {{.Store.GraphRoot}}' \
+                   'image exists ghcr.io/frostyard/snow:latest' 'image rm --no-prune ghcr.io/frostyard/snow:latest' \
+                   'image untag ghcr.io/frostyard/snow:latest ghcr.io/frostyard/snow:latest') "$work/state/legacy-calls"; then
+                pass "$kind cache: downloads and stages under the lock; legacy deletion/untag is limited to the exact OS tag"
+            else
+                fail "$kind cache: did not recover/update safely ($(cat "$work/output"))"
+            fi
+            if [[ $kind == mount ]]; then
+                if diff -u <(printf '%s\n' "$graph/merged/child dir" "$graph/merged") "$work/state/unmounted"; then
+                    pass 'unmounts only private leftover mounts, deepest first'
+                else
+                    fail 'leftover mount cleanup touched the wrong mounts or used the wrong order'
+                fi
+            fi
+            ;;
+        reset-fails|unsafe)
+            if [[ $CASE_RC != 0 && ! -s $work/state/podman-calls && ! -e $work/state/legacy-calls &&
+                  ! -e $work/state/operation && -f $graph/sentinel && -f $marker ]] &&
+                  grep -Fq 'stopping before download or staging' "$work/output" &&
+                  grep -Fxq 'outcome=failed' "$work/run/update-check"; then
+                pass "$kind cache: failure is reported and no download or staging was attempted"
+            else
+                fail "$kind cache: preflight did not fail safely ($(cat "$work/output"))"
+            fi
+            ;;
+        pull-error)
+            if [[ $CASE_RC != 0 && -f $graph/sentinel && ! -e $marker &&
+                  -f $work/state/store-synced && ! -e $work/state/operation ]]; then
+                pass 'normal pull failure syncs and retains cache, without staging'
+            else
+                fail "normal pull failure did not preserve the cache ($(cat "$work/output"))"
+            fi
+            ;;
+        clean-stop)
+            if [[ $CASE_RC == 143 && -f $graph/sentinel && ! -e $marker &&
+                  -f $work/state/store-synced && ! -e $work/state/operation ]]; then
+                pass 'managed TERM flushes after foreground pull ends, keeps layers and does not stage'
+            else
+                fail "managed TERM did not keep the cache safely ($(cat "$work/output"))"
+            fi
+            ;;
+        current|current-dirty)
+            if [[ $CASE_RC == 0 && -f $graph/sentinel && ! -e $work/state/marker-synced &&
+                  ! -e $work/state/store-synced && ! -e $work/state/operation ]] &&
+                    grep -Fxq 'outcome=current' "$work/run/update-check" &&
+                    ! grep -q '^pull ' "$work/state/podman-calls" &&
+                    { [[ $kind == current && ! -e $marker ]] || [[ $kind == current-dirty && -f $marker ]]; }; then
+                pass "$kind: already-current check does not pull, reset, set or clear the marker"
+            else
+                fail "$kind did not leave the marker and cache alone ($(cat "$work/output"))"
+            fi
+            ;;
+        pull-signal|import-error|crash)
+            if [[ $CASE_RC != 0 && -f $marker && ! -e $work/state/store-synced ]]; then
+                pass "$kind leaves a marker for the next run to discard the cache"
+            else
+                fail "$kind did not leave the marker ($(cat "$work/output"))"
+            fi
+            ;;
+    esac
+}
+for scenario in healthy interrupted mount reset-fails unsafe pull-error pull-signal import-error clean-stop crash current current-dirty; do
+    run_transfer_fixture "$scenario"
+done
+
+check_transfer_image_guard() {
+    local work base file profile
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    base=$PROJECT_ROOT/mkosi.images/base/mkosi.extra/usr
+    mkdir -p "$work/usr/bin" "$work/usr/libexec" "$work/usr/lib/snosi/containers"
+    cp "$base/bin/snosi-stream" "$work/usr/bin/"
+    cp "$base/libexec/bootc-update-stage" "$work/usr/libexec/"
+    cp "$base/lib/snosi/bootc-transfer.sh" "$work/usr/lib/snosi/"
+    cp "$base/lib/snosi/containers/bootc-transfer"*.conf "$UPDATE_POLICY" "$work/usr/lib/snosi/containers/"
+    for file in podman bootc jq skopeo; do
+        touch "$work/usr/bin/$file"
+        chmod +x "$work/usr/bin/$file"
+    done
+    local guard=shared/outformat/image/finalize/bootc-transfer.finalize
+    if BUILDROOT="$work" "$PROJECT_ROOT/$guard"; then
+        pass 'image guard accepts installed transfer files'
+    else
+        fail 'image guard rejected a complete fixture'
+    fi
+    rm "$work/usr/lib/snosi/containers/bootc-transfer-storage.conf"
+    if BUILDROOT="$work" "$PROJECT_ROOT/$guard" >"$work/error" 2>&1 ||
+            ! grep -Fq 'missing regular file /usr/lib/snosi/containers/bootc-transfer-storage.conf' "$work/error"; then
+        fail 'image guard must reject a missing storage profile'
+    else
+        pass 'image guard rejects a missing storage profile'
+    fi
+    local shared=shared/outformat/image/mkosi.conf
+    for profile in "${SECURE_IMAGES[@]}"; do
+        if grep -Fqx "Include=%D/$shared" "$PROJECT_ROOT/mkosi.profiles/$profile/mkosi.conf" &&
+                grep -Fqx "FinalizeScripts=%D/$guard" "$PROJECT_ROOT/$shared"; then
+            pass "$profile uses the suite-neutral transfer image guard"
+        else
+            fail "$profile is missing the transfer image guard"
+        fi
+    done
+}
+check_transfer_image_guard
 
 # A local tag that moves between the verified pull and the staging command
 # must not reach bootc at all: the cheap check refuses before any stage.
