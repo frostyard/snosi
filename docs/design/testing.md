@@ -302,6 +302,12 @@ following the links and directory used by GDM's `generate-config` script.
 first-boot tmpfiles rule to verify that a new home receives its own snowflake
 and that populated homes keep their avatar state. Pass `--desktop-base-deb`
 for each suite to use Debian's packaged skeleton instead of the fixture.
+`test/modemmanager-preset-test.sh` uses real `systemctl --root` preset-all
+fixtures to prove Snow and Snowfield enable ModemManager and recreate the
+D-Bus alias, while base, Floe and Sundog keep it disabled and a host mask wins.
+It also checks the Snow composition and package list, plus the manifest entries
+that first boot and preset reconciliation consume; live modem and VM evidence
+stay in the separate VM suites.
 `test/xfs-healer-preset-test.sh` keeps the root instance of forky's
 `xfs_healer@.service` disabled
 ([#1326](https://github.com/frostyard/snosi/issues/1326)): its
