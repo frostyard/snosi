@@ -151,9 +151,10 @@ Image builds have four phases, in order:
    A factory-enabled extension in `/usr/share/gnome-shell/extensions` must
    ship `extension.js` and `metadata.json` with the matching UUID and Shell
    major. The guard names each mismatch and stops the build without changing
-   settings or metadata. The sole exception for a missing sysext-supplied
-   extension is named in the guard. This checks compatibility declarations,
-   not whether an extension works in a running GNOME session.
+   settings or metadata. The guard allows one extension to be absent from
+   the image: `intuneme extension install` installs it per user under
+   `~/.local/share/gnome-shell/extensions/`. This checks compatibility
+   declarations, not whether an extension works in a running GNOME session.
    `shared/security/no-private-keys.finalize` then fails the build if any
    build-time private key remains ([ADR-0019](../adr/0019-no-build-time-private-keys-in-images.md));
    sysexts run it on `/usr` and `/opt` through

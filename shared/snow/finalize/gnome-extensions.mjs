@@ -7,7 +7,7 @@ import System from 'system';
 // A scratch root can be passed by the non-root fixture test.
 const root = ARGV[0] ?? '';
 const extensions = `${root}/usr/share/gnome-shell/extensions`;
-// The intuneme CLI ships in Snow, but its GNOME extension arrives via sysext.
+// `intuneme extension install` installs the extension per user, not in the image.
 const optional = 'intuneme@frostyard.org';
 
 function shellVersion() {
@@ -16,7 +16,7 @@ function shellVersion() {
         '-f=${db:Status-Status} ${Version}', 'gnome-shell',
     ], Gio.SubprocessFlags.STDOUT_PIPE);
     const [, output] = query.communicate_utf8(null, null);
-    const match = /^installed ((?:\d+:)?(\d+)\.\S+)$/.exec(output);
+    const match = /^installed ((?:\d+:)?(\d+)[.~]\S+)$/.exec(output);
     if (!query.get_successful() || !match)
         throw new Error('cannot determine the installed gnome-shell package version');
     return {version: match[1], major: match[2]};
@@ -38,7 +38,7 @@ function checkExtension(uuid, major) {
         throw new Error('invalid extension UUID in the factory default');
     const dir = `${extensions}/${uuid}`;
     if (uuid === optional && !GLib.file_test(dir, GLib.FileTest.EXISTS)) {
-        print(`gnome-extensions: ${uuid} is supplied by a sysext`);
+        print(`gnome-extensions: ${uuid} is installed per user by the intuneme CLI`);
         return;
     }
     if (!GLib.file_test(`${dir}/extension.js`, GLib.FileTest.IS_REGULAR))

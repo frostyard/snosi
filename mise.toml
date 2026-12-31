@@ -1,7 +1,7 @@
-# Tool pins for the make gate (frostyard/core ADR-0043). Every tool that
-# `make verify` needs beyond the runner baseline (make, python3, git) is listed
-# here; mise.lock carries the checksums. `mise install` provisions the same
-# versions locally and in CI. Image builds pin mkosi separately
+# Tool pins for the make gate (frostyard/core ADR-0043). mise.lock carries
+# the checksums; `mise install` provisions the same versions locally and in CI.
+# The gate also uses system tools, including gjs and glib-compile-schemas
+# for the Snow extension fixtures. Image builds pin mkosi separately
 # (ADR-0011, .github/workflows/build.yml).
 [settings]
 lockfile = true

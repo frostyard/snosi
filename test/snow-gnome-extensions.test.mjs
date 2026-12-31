@@ -78,9 +78,15 @@ for (const [name, suite] of Object.entries(suites)) {
         assert.equal(status, 0, stdout + stderr);
         for (const uuid of [logomenu, appindicator, hotedge, bazaar, welcome])
             assert.ok(stdout.includes(`${uuid} supports GNOME Shell ${suite.major}`), stdout);
-        assert.match(stdout, /is supplied by a sysext/);
+        assert.match(stdout, /intuneme@frostyard\.org is installed per user by the intuneme CLI/);
     });
 }
+
+test('Snow extension guard accepts a Debian GNOME Shell prerelease without a minor', t => {
+    const {status, stdout, stderr} = run(fixture(t, {...suites.trixie, version: '48~rc-2'}));
+    assert.equal(status, 0, stdout + stderr);
+    assert.ok(stdout.includes('installed gnome-shell 48~rc-2 (major 48)'), stdout);
+});
 
 test('Snow extension guard names an extension missing the Shell major', t => {
     const root = fixture(t, suites.forky);
