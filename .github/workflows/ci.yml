@@ -33,6 +33,11 @@ jobs:
           # check-corrections.mjs --base reads the base commit's copy.
           fetch-depth: 0
 
+      - name: Install Snow GNOME fixture packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends dconf-cli gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+
       # mise.toml and mise.lock are the only source of the Node pin: this
       # installs the locked, checksum-verified Node, as `mise install` does
       # on a developer host.
@@ -41,11 +46,6 @@ jobs:
         with:
           install: true
           cache: true
-
-      - name: Install Snow extension fixture tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes gjs libglib2.0-bin
 
       - name: make ci
         run: make ci BASE="$BASE"

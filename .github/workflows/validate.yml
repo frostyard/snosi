@@ -62,6 +62,11 @@ jobs:
           install: true
           cache: true
 
+      - name: Install Snow GNOME fixture packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends dconf-cli gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+
       - name: Show shellcheck version
         run: shellcheck --version
 
@@ -168,9 +173,6 @@ jobs:
         # image build.
         run: ./test/first-login-trigger-test.sh
 
-      - name: Install GLib and GJS fixture tools
-        run: sudo apt-get update && sudo apt-get install --yes gjs libglib2.0-bin
-
       - name: Validate Snow GNOME extension compatibility
         run: node --test test/snow-gnome-extensions.test.mjs
 
@@ -192,6 +194,9 @@ jobs:
 
       - name: Validate the Snow installer account avatar
         run: python3 ./test/snow-avatar-test.py
+
+      - name: Validate Snow app folders
+        run: python3 ./test/snow-app-folders-test.py
 
       - name: Validate the Snow GTK theme
         # Static guard (ADR-0034 and ADR-0048): the vendored copy of core's
