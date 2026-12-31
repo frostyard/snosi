@@ -256,6 +256,18 @@ accounts receive no GTK 4 user stylesheet. Existing accounts may still
 import `/usr/share/themes/Snow/libadwaita/gtk.css`; the file is kept with no
 rules so the import succeeds and the app follows the selected style. Flatpak
 apps still receive the colour-scheme and accent settings through the portal.
+
+The portal also reports the GTK 3 theme name, but a Flatpak cannot load
+Snow's host stylesheets. Snow and Snowfield build two stock Adwaita aliases
+for the `org.gtk.Gtk3theme` extension point, named `Snow` and `Snow-light`,
+in `/usr/share/snow/flatpak-gtk-themes`. The low-priority installation in
+`/etc/flatpak/installations.d/snow-gtk-themes.conf` is read by Flatpak for both
+user and system apps. It does not replace a theme chosen by a user or an
+administrator. The aliases provide both variants, so LibreOffice's own
+colour-scheme handling can select the right toolbar and icons. Neither alias
+is in the host GTK search path, and neither imports host CSS
+([ADR-0067](../adr/0067-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
+
 The `zz0-01-snowlinux-desktop.gschema.override` defaults are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and
 the font `Inter Variable 11` from `fonts-inter-variable`.

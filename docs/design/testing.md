@@ -304,6 +304,23 @@ wallpaper paint checks also run on bad fixtures. The test needs no GTK. The
 stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
 Broadway, and the wallpapers were loaded through GdkPixbuf, when they were
 written; CI does not repeat any of that.
+`test/snow-flatpak-gtk-themes-test.sh` builds the image's Flatpak GTK 3
+aliases offline in a scratch directory with real Flatpak. It checks the
+Snow/Snowfield hook, discovery from the extra system installation, the
+light and dark resource imports, and that there is no update remote
+([ADR-0067](../adr/0067-provide-stock-gtk-3-fallbacks-in-flatpak.md)). It does
+not run a GTK app. For visual acceptance on both Trixie and Forky, boot the
+candidate as a fresh user and upgrade an existing installation with
+LibreOffice already installed. In each, restart Flathub LibreOffice in Dark
+and Light and capture the Writer toolbar in each style. Check both system
+and user app installations, a second GTK 3 Flatpak (GIMP with its system
+theme selected), native GTK 3 (for example `remote-viewer` from the Incus
+sysext), and native GTK 4 without libadwaita (ChairLift). Check that a user or administrator GTK
+theme override still takes precedence, and that launching the apps does not
+write `gtk-theme`, `color-scheme`, or any Flatpak override. If testing an
+upgrade, also check an ordinary Flatpak update and that the extra
+installation is removed from discovery on bootc rollback.
+
 `test/grd-no-tpm-access-test.sh` keeps the gnome-remote-desktop daemons off the
 TPM: in any tracked `gnome-remote-desktop*.service.d/` drop-in or
 `gnome-remote-desktop*.service` unit, and in any tracked `sysusers.d/*.conf`,
