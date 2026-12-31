@@ -1,10 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# True for NM_METERED_YES and NM_METERED_GUESS_YES only. An unknown
-# state, absent NetworkManager or failed query is not a reason to defer.
-value=$(busctl --system --timeout=2s get-property org.freedesktop.NetworkManager \
-    /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null) || exit 1
-case "$value" in
-    'u 1'|'u 3') exit 0 ;;
+# NM_METERED_YES (1) or NM_METERED_GUESS_YES (3). Unknown, absent
+# NetworkManager, and errors are not evidence of a metered connection.
+# Use a method call: unlike get-property, call applies --timeout.
+metered=$(busctl --system --timeout=2s --auto-start=no call \
+    org.freedesktop.NetworkManager /org/freedesktop/NetworkManager \
+    org.freedesktop.DBus.Properties Get ss \
+    org.freedesktop.NetworkManager Metered 2>/dev/null) || exit 1
+case "$metered" in
+    'v u 1'|'v u 3') exit 0 ;;
     *) exit 1 ;;
 esac

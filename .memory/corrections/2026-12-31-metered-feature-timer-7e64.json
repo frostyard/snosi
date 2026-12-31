@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow and Snowfield scheduled downloads",
+  "correction": "The scheduled OS and Homebrew updates are only part of the automatic download set. The packaged updex-update.timer stages feature updates separately and also needs the timer-only metering dispatcher.",
+  "evidence": "Review of b0abc1d2; test/metered-updates-test.py covers the Snow updex timer drop-in and metered and unmetered dispatcher runs.",
+  "promoted_to": "docs/design/sysexts.md#automatic-sysext-updates-updex-update-timer"
+}

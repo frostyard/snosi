@@ -510,6 +510,9 @@ rebooting, and records `/run/snosi/update-check` and
 `/run/snosi/update-staged`. The motd and desktop notifier consume these
 records, which can lag manual deployment changes. `snosi-update-status`
 uses `update-check` as history and reads live bootc state for the next boot.
+On Snow and Snowfield, the OS, Homebrew and feature (sysext) timers defer
+on metered connections without gating manual updates
+([ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its
