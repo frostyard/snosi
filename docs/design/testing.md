@@ -252,6 +252,10 @@ one, wins. To check Debian's actual startup layout, pass `--gdm-root` with
 an extracted `gdm3` package for each suite and run with `dconf-cli` available.
 This mode uses `dconf compile` against the package's keyfiles and locks,
 following the links and directory used by GDM's `generate-config` script.
+`test/snow-avatar-test.py` applies Snow's skeleton overlay, then uses Firn's
+first-boot tmpfiles rule to verify that a new home receives its own snowflake
+and that populated homes keep their avatar state. Pass `--desktop-base-deb`
+for each suite to use Debian's packaged skeleton instead of the fixture.
 `test/xfs-healer-preset-test.sh` keeps the root instance of forky's
 `xfs_healer@.service` disabled
 ([#1326](https://github.com/frostyard/snosi/issues/1326)): its
