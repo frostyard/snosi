@@ -119,7 +119,7 @@ private store. If a marker remains, it also resets the store before pulling
 again. A failed reset stops the attempt before pull or stage. The default Podman store is
 not checked, repaired, or pruned by these callers. They only try to retire
 the exact legacy OS tag before downloading into the private store.
-See [ADR-0071](adr/0071-isolate-the-os-download-store.md).
+See [ADR-0074](adr/0074-isolate-the-os-download-store.md).
 
 The sole shipped stager writes key/value files under `/run/snosi/`:
 

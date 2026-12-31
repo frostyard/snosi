@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "make verify",
+  "correction": "The mise tools and Python alone are not enough to run the make gate. The Snow app-folder fixture compiles real GNOME schemas and dconf keyfiles, so document the host packages and schema version alongside the gate.",
+  "evidence": "Blocking review of af69981a; test/snow-app-folders-test.py:140-168 checks the commands and system schemas and compiles them in a temporary directory.",
+  "promoted_to": "docs/design/testing.md"
+}

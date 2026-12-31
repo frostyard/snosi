@@ -15,7 +15,20 @@ B4 of core's repository baseline, ADR-0071). It needs no root and no
 credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `verified_download()`, so the gate needs the network and x86_64 Linux;
 `mise install` provides the Node and ShellCheck releases that
-`mise.toml` and `mise.lock` pin. `make verify` runs
+`mise.toml` and `mise.lock` pin. The gate also needs `python3`.
+
+`test/snow-app-folders-test.py` uses `dconf compile` from `dconf-cli` and
+`glib-compile-schemas` and `gsettings` from `libglib2.0-bin`. It reads the
+GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
+supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
+47 or later: strict compilation of Snow's schema override needs the
+`org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
+Snow's defaults in a temporary directory, checks the folder layout and
+verifies that a higher-priority folder list wins. It does not start GNOME.
+
+The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
+
+`make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
 and the two hash-pinned copies of core scripts), `scripts/shellcheck.sh`
@@ -28,8 +41,8 @@ and `node --test test/*.test.mjs`. It runs the policy tests
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
 `forky-publish-workflow-test.py`, and `retirement-plan-test.py`. The fixture
 suite includes `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh`,
-`snow-boot-menu-name-test.sh`, `preset-vendor-pin-test.sh`, and
-`snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
+`bootc-finalize-durable-guard-test.sh`, `snow-boot-menu-name-test.sh`,
+`preset-vendor-pin-test.sh`, and `snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
 download-and-verify and USB-write blocks in `docs/installing.md` with
 simulated downloads, signature results, and disk writes. The gate also runs `cosign-format-test.py`
 and `docs-bootc-switch-test.py`. The latter requires every documented
@@ -78,15 +91,17 @@ suites below.
 
 ## Test registry and static gates
 
-`test/registry.tsv` records whether each test runs in CI (`ci`), is invoked
-by another test (`nested`), is a helper, or remains `unwired`.
-`test/test-registry-test.sh` verifies tracked entries against the workflow
-references and runs in `validate.yml`, so a dropped wiring step fails CI.
-New tests should be registered alongside their workflow or parent; `unwired`
-describes a known coverage gap, not a passing test. Three tests remain
-`unwired`: `bootc-migration-test.sh` and `bootc-update-test.sh`, which need
-image references, and `dps-luks-cleanup-test.sh`, which needs root. The
-shared `scripts/shellcheck.sh` discovers scripts by extension and shebang.
+`test/registry.tsv` records direct workflow references (`ci`), tests invoked
+by another test (`nested`), helpers, and known CI gaps (`unwired`).
+`test/test-registry-test.sh` runs in `validate.yml` and checks direct
+references; it does not follow calls through Make targets. The
+`debian-leftovers-test.py` fixture runs in both `make verify` (and thus
+`make ci`) and `validate.yml`, which names the test directly. It runs the
+Snow finalizer against a scratch tree, not a live GNOME session.
+Three tests remain `unwired`: `bootc-migration-test.sh` and
+`bootc-update-test.sh`, which need image references, and
+`dps-luks-cleanup-test.sh`, which needs root. The shared
+`scripts/shellcheck.sh` discovers scripts by extension and shebang.
 Runtime `/etc` deletion, `RequiredBy=`, `Upholds=`, publication, sysext and profile
 dependency guards have fixture suites.
 `test/preset-vendor-pin-test.sh` runs in `validate.yml`
@@ -175,6 +190,10 @@ download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
 command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
 every pull, no `--policy` and no `POLICY:-`.
+`test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
+fixture trees and checks the vendor drop-in directives and profile wiring
+for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
+It does not prove disk durability or systemd shutdown ordering.
 `test/ghostty-terminfo-test.sh` checks that base compiles the shipped
 `xterm-ghostty` terminfo (Debian ships only `ghostty`) into `/usr/share/terminfo`.
 `test/firn-catalog-test.sh` checks the
@@ -270,21 +289,37 @@ does (base, then each `shared/*/tree` with presets, file over file), runs
 and stub units, and checks that `xfs_healer_start.service` stays enabled. Two
 control runs make it fail on purpose: no snosi presets, and a product tree file
 that replaces a base file with the line.
-`test/system-monitor-launcher-test.sh` keeps the Logomenu System Monitor
-item on a shipped program: `shared/packages/snow/mkosi.conf` must install
-`gnome-system-monitor` (no `RemovePackages=` may name it),
-`/usr/libexec/missioncenter-helper` must exec `/usr/bin/gnome-system-monitor`
-and call no Flatpak, and outside `docs/`, `.memory/`, `test/` and `*.md` no
-tracked file may name the removed `io.missioncenter.MissionCenter` Flatpak.
+`test/snow-gnome-extensions.test.mjs` runs Snow's build guard from the
+make gate and `validate.yml`, with compiled factory defaults and extension
+metadata fixtures for Trixie and Forky. It also checks that the guard names a
+missing extension or Shell major. The fixtures need no image build and do not
+resolve current APT candidates.
+`test/snow-extension-build.test.mjs` verifies that the Logo Menu build
+installs a freshly compiled local schema from the archive XML.
+`test/igloo-terminal.test.mjs` checks Forky's compiled Igloo default,
+unchanged menu code, and Ptyxis compatibility alias. Neither test runs a
+GNOME session. In a desktop smoke test on both suites, open **All Apps** from
+the snowflake to reach GNOME's app grid and check **Terminal** opens the suite's
+default terminal.
+`test/system-monitor-launcher-test.sh` keeps GNOME System Monitor installed
+and its legacy helper working even though it is no longer a Logo Menu entry:
+`shared/packages/snow/mkosi.conf` must install `gnome-system-monitor` (no
+`RemovePackages=` may name it), `/usr/libexec/missioncenter-helper` must exec
+`/usr/bin/gnome-system-monitor` and call no Flatpak, and outside `docs/`,
+`.memory/`, `test/` and `*.md` no tracked file may name the removed
+`io.missioncenter.MissionCenter` Flatpak.
 `test/snow-gtk-theme-test.py` guards the Snow GTK theme
 ([ADR-0034](../adr/0034-snow-gtk-theme.md),
-[ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). It checks the
+[ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md),
+[ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)). It checks the
 sha256 pin of `test/fixtures/frostyard-design/colors.css`, the byte copy of
-core's design tokens. Every hex or `rgb()` colour in the theme's stylesheets
-must be one of those tokens; only the alpha may differ. The legacy libadwaita import target
-must exist without applying any CSS, and `/etc/skel` must not ship a GTK 4
-user stylesheet. The gschema override must name `Snow` and the dark scheme,
-and its font must have its package in the Snow package list.
+core's design tokens. Every hex or `rgb()` colour in the checked stylesheets
+must be one of those tokens; only the alpha may differ. Trixie must keep the
+inert import target and ship no GTK 4 user stylesheet in skel. Forky must
+seed only the one-line import and keep every override inside the
+normal-contrast dark query, with no accent definitions. The gschema override
+must name `Snow` and the dark scheme, and its font must have its package in
+the Snow package list.
 On trixie, `Snow-light` must import GTK's light stylesheet and Snow's GTK 3 one.
 The test runs the `snow-gtk-style` program from start to stop signal against a
 stand-in for GSettings and dconf's service: the theme at the start, after each
@@ -300,10 +335,12 @@ must be the current output of
 `artwork/wallpaper/generate_snow_wallpaper.py --check`, paint only tokens
 (a named colour such as `white` fails), and be the pair that `snow.xml`,
 `picture-uri` and `picture-uri-dark` name. The palette, cascade and
-wallpaper paint checks also run on bad fixtures. The test needs no GTK. The
-stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
-Broadway, and the wallpapers were loaded through GdkPixbuf, when they were
-written; CI does not repeat any of that.
+wallpaper paint checks also run on bad fixtures. The test needs no GTK and
+checks the Forky media query's structure, not GTK's parser or rendering. The
+original stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
+Broadway, and the wallpapers were loaded through GdkPixbuf; CI does not repeat
+that. For visual evidence of the Forky palette, exercise the native apps in
+light, dark and high contrast and switch styles while windows are open.
 
 `test/snow-flatpak-gtk-themes-test.sh` uses real tmpfiles and disposable
 Flatpak installations. It checks that an existing architecture directory
@@ -510,6 +547,41 @@ signed production lifecycle run. `test/lib/vm.sh` provides shared bootc
 disk/VM helpers; `test/lib/secure-vm.sh` supports the secure feasibility
 fixtures. Optional bcvk is only a local insecure-firmware mechanics aid,
 not Secure Boot proof.
+
+## Snow Files video and PDF thumbnail validation
+
+`test/snow-files-thumbnails.test.mjs` runs the repository-level contract: the
+small Debian packages are selected, no native document viewer is selected, the
+MIME provider is bound to the bounded workers, successful decodes publish a
+file, failed decodes publish nothing, and oversized files never start either
+decoder. The image post-install hook repeats the payload check during a real
+build.
+
+The static check is not a rendered-preview result. Before labelling a build,
+run Snow (not only Snowfield) on both Trixie and Forky with networking
+available for the normal desktop session and then repeat the local-folder
+checks with an updated account and a newly created account. Clear
+`~/.cache/thumbnails` for the new account. For the updated account, browse the
+samples before updating, retain the existing cache across the update, and check
+that the newly installed providers render the same files without a manual
+cache reset. Open Files and place a valid MP4, MOV, WebM and PDF in the same
+local folder as a PNG and JPEG. All six files
+must show content previews rather than generic or application icons. Space
+must still open the existing Sushi preview.
+
+Add a zero-length or otherwise broken file of each handled type plus sparse
+inputs just above the documented 1 GiB video and 128 MiB PDF limits. Each must
+stay a plain icon while Files navigation, refresh, selection and opening the
+valid files remain responsive; no decoder may run for the oversized samples.
+Check the account's Files `show-image-thumbnails` choice before and after the
+run and leave its remote-folder behavior unchanged. The application overview
+must show the existing Flatpak viewer/player set only: no native `Document
+Viewer`, `Papers`, or FFmpeg player entry. Record both a grid view showing the
+valid previews and a responsive Files view with the broken and oversized
+icons, one picture from each suite and account type if the sessions differ.
+
+Keep the pictures with the VM results and apply the proven label only after
+all checks pass on both suites and both account types.
 
 ## Sundog desktop package validation
 

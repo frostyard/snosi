@@ -67,6 +67,20 @@ in each fresh session, then exercise Orca with the screen-reader switch.
 Snow and Snowfield mount a separate writable tmpfs at `/media` for Trixie
 UDisks, so Files sees each drive once; Forky UDisks uses `/run/media` instead.
 
+## Snow Files thumbnails
+
+Snow and Snowfield use Debian's `ffmpegthumbnailer` for video and `poppler-utils`
+for PDF rendering. Image-owned thumbnailer commands reject oversized or broken
+inputs, render asynchronously through Files and leave no partial output. The
+PDF path is a headless Poppler command, not Evince or Papers, so the image does
+not add another visible Document Viewer. No Nautilus setting is changed:
+Files retains its own remote-location policy, and existing image thumbnails are
+left to their existing providers. See
+[ADR-0070](../adr/0070-render-files-video-and-pdf-thumbnails.md) for the package
+sizes, limits and rejected alternatives, and the
+[testing design](testing.md#snow-files-video-and-pdf-thumbnail-validation) for
+the VM handoff.
+
 Sundog explicitly selects Plasma's executable helpers, settings and editors,
 System Monitor, Hunspell English spelling, Dolphin preview plugins, wallet
 management, GTK appearance/Preview integration, Thunderbolt controls, Info
@@ -148,13 +162,29 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 [`snosi-kargs`](../snosi-kargs.md) signs a global ESP addon measured into PCR
 12, outside signed-PCR-11 LUKS unlock policy.
 
+## Snow menu
+
+On Snow and Snowfield, the snowflake's main menu offers **All Apps** (GNOME's
+app grid), **Snow Manager**, **Settings**, **App Store**, **Files**,
+**Terminal**, **Help** and **About**. Snow disables the hot corner and Logo
+Menu hides the Activities button by default, so keep **All Apps** in the menu.
+Launchers depend on the target app or command being available. With the default
+App Store setting, the menu opens an installed Bazaar, including a per-user
+copy, without installing it. Help opens the Snow documentation when a browser
+handles HTTPS links.
+
+Bold Brew, DistroShelf, Extension Manager and System Monitor no longer appear
+in the menu; their app distribution is unchanged. The update does not edit
+saved menu settings. The removed items' keys remain in the schema but no
+longer affect the menu.
+
 ## Snow terminal
 
 Snow and Snowfield use the native Igloo package on Forky and keep Ptyxis
 on Trixie ([ADR-0056](../adr/0056-use-igloo-on-forky-snow.md)). On Forky,
-**Terminal** in app search and the dock, Logomenu's Terminal and Bold Brew
-items, the Bold Brew launcher and the factory Ctrl+Alt+T shortcut lead
-to native Igloo. Files offers the packaged Igloo action for the current
+**Terminal** in app search and the dock, the default Logo Menu **Terminal**
+command, the Bold Brew desktop launcher and the factory Ctrl+Alt+T shortcut
+lead to native Igloo. Files offers the packaged Igloo action for the current
 folder or a single selected folder if it has a local filesystem path. This
 includes mounted network folders exposed through GVfs FUSE; the action
 is absent for locations without a local path.
@@ -240,6 +270,7 @@ frostyard/core's design system
 | GTK 4 theme, trixie, dark style | `Snow/gtk-4.0/gtk.css` | GTK 4 apps without libadwaita (GTK's dark built-in theme) |
 | GTK 4 theme, trixie, light style | `Snow-light/gtk-4.0/gtk.css` | the same apps (GTK's light built-in theme) |
 | GTK 4 theme, forky | `Snow/gtk-4.0/gtk.css` | the same apps (GTK's built-in theme, which follows the style) |
+| Libadwaita colours, forky | `Snow/libadwaita/gtk.css` | Native apps with the user import, in normal-contrast dark style |
 
 Trixie's GTK 4.18 reads only `gtk-theme` for these apps, so the user service
 `snow-gtk-style.service` sets it to `Snow-light` while `color-scheme` is not
@@ -250,12 +281,17 @@ stops. It reads through the session's dconf profile and writes only to
 administrator wins, and nothing persists
 ([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)).
 
-Libadwaita ignores `gtk-theme` and uses its own light and dark palettes
-([ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). New
-accounts receive no GTK 4 user stylesheet. Existing accounts may still
-import `/usr/share/themes/Snow/libadwaita/gtk.css`; the file is kept with no
-rules so the import succeeds and the app follows the selected style. Flatpak
-apps still receive the colour-scheme and accent settings through the portal.
+Libadwaita ignores `gtk-theme`. On trixie it uses stock colours in both
+styles; the import target is comment-only and skel ships no user stylesheet
+([ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). Forky
+seeds `/etc/skel/.config/gtk-4.0/gtk.css` with one line importing
+`/usr/share/themes/Snow/libadwaita/gtk.css`. Its version of the target restores
+Snow's blue in dark style at normal contrast; light style and high contrast
+stay stock, and the user's accent applies in every style
+([ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)). Existing
+homes are unchanged: an old import still works on both suites, and an
+account without it keeps stock colours. Flatpak apps still receive the
+colour-scheme and accent settings through the portal.
 
 The portal also reports the GTK 3 theme name, but a Flatpak cannot load
 Snow's host stylesheets. Snow and Snowfield ship stock Adwaita aliases for
@@ -287,11 +323,13 @@ by hand.
 core's tokens. `test/snow-gtk-theme-test.py` rejects:
 
 - a theme colour or wallpaper paint that is not a token;
-- a missing or active legacy libadwaita import target;
+- a missing or active import target on trixie, or a palette rule outside
+  normal-contrast dark style or a pinned accent on forky;
 - on trixie, a `Snow-light` theme or style service that is missing, does not
   follow the style, or could write to a user's own settings; on forky, a GTK 4
   theme that does not follow the style, or any part of that service;
-- a GTK 4 user stylesheet in `/etc/skel`;
+- a GTK 4 stylesheet in shared or trixie skel, or anything other than the
+  one-line import in forky's skel stylesheet;
 - a font setting whose package is missing;
 - a wallpaper SVG that differs from the generator's output, or that
   `snow.xml` and the gschema defaults do not name.
@@ -310,11 +348,30 @@ that path, so this file does not replace a package conffile.
 - `.flatpakref`, `.flatpak`, and `appstream:` use
   `io.github.kolunmi.Bazaar.desktop`. Bazaar and the archive app File Roller
   are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
+- FLAC (`audio/flac` and its `audio/x-flac` alias) uses
+  `org.gnome.Decibels.desktop` when Audio Player is installed; otherwise GIO
+  keeps the existing handler. Audio Player is also a core Snow app in
+  [`flatpaks/snow.json`](../../flatpaks/snow.json). The explicit names matter
+  because Firefox declares `audio/flac`, while Audio Player declares the
+  `audio/x-flac` alias rather than that canonical type.
 - ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
 
 Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
+
+Separately, Snow and Snowfield offer AppImage help
+([ADR-0071](../adr/0071-offer-appimage-help-on-snow.md)). The
+`80-snow-app-install-help` user environment generator appends
+`/usr/share/snow/app-install-help` to `XDG_DATA_DIRS`. Its
+`applications/mimeapps.list` adds associations for both exact AppImage MIME
+variants and sets no defaults. GIO checks exact associations before parent
+types, so both AppImage variants open help instead of Debian's Disk Image
+Mounter. Regular ISOs still open in Disk Image Mounter. Earlier exact
+associations and saved choices still win: Gear Lever claims only type 2,
+so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
+these cases in an isolated GIO fixture. The window does not run the file and
+only opens Bazaar on request.
 
 ## First login
 
@@ -375,7 +432,7 @@ records, which can lag manual deployment changes. `snosi-update-status`
 uses `update-check` as history and reads live bootc state for the next boot.
 The stager and stream switch share a private overlay download store and run
 lock. An unfinished transfer resets the download cache, not the
-bootc deployment repository or workload store ([ADR-0071](../adr/0071-isolate-the-os-download-store.md)).
+bootc deployment repository or workload store ([ADR-0074](../adr/0074-isolate-the-os-download-store.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its
