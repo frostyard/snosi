@@ -123,6 +123,7 @@ snosi-health-timer-guard-test.sh	ci	validate.yml
 snosi-kargs-test.sh	ci	validate.yml
 snosi-deployments-test.sh	nested	bootc-container-policy-test.sh
 snosi-stream-test.sh	ci	validate.yml
+snow-app-folders-test.py	ci	validate.yml
 snow-avatar-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
 snow-gtk-theme-test.py	ci	validate.yml
