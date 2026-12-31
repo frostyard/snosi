@@ -89,15 +89,17 @@ suites below.
 
 ## Test registry and static gates
 
-`test/registry.tsv` records whether each test runs in CI (`ci`), is invoked
-by another test (`nested`), is a helper, or remains `unwired`.
-`test/test-registry-test.sh` verifies tracked entries against the workflow
-references and runs in `validate.yml`, so a dropped wiring step fails CI.
-New tests should be registered alongside their workflow or parent; `unwired`
-describes a known coverage gap, not a passing test. Three tests remain
-`unwired`: `bootc-migration-test.sh` and `bootc-update-test.sh`, which need
-image references, and `dps-luks-cleanup-test.sh`, which needs root. The
-shared `scripts/shellcheck.sh` discovers scripts by extension and shebang.
+`test/registry.tsv` records direct workflow references (`ci`), tests invoked
+by another test (`nested`), helpers, and known CI gaps (`unwired`).
+`test/test-registry-test.sh` runs in `validate.yml` and checks direct
+references; it does not follow calls through Make targets. The
+`debian-leftovers-test.py` fixture runs in both `make verify` (and thus
+`make ci`) and `validate.yml`, which names the test directly. It runs the
+Snow finalizer against a scratch tree, not a live GNOME session.
+Three tests remain `unwired`: `bootc-migration-test.sh` and
+`bootc-update-test.sh`, which need image references, and
+`dps-luks-cleanup-test.sh`, which needs root. The shared
+`scripts/shellcheck.sh` discovers scripts by extension and shebang.
 Runtime `/etc` deletion, `RequiredBy=`, `Upholds=`, publication, sysext and profile
 dependency guards have fixture suites.
 `test/preset-vendor-pin-test.sh` runs in `validate.yml`

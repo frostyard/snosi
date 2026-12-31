@@ -1,5 +1,5 @@
 #!/bin/bash
-# Hide Debian desktop leftovers while preserving package data and user choices.
+# Remove Debian chooser XML and hide launchers without deleting images or changing user settings.
 set -euo pipefail
 : "${BUILDROOT:?BUILDROOT must name the assembled image}"
 

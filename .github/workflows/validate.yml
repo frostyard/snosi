@@ -179,6 +179,9 @@ jobs:
         # missing suggested apps and the no-collision shared MIME path.
         run: ./test/default-apps-test.sh
 
+      - name: Validate Snow Debian wallpaper and launcher cleanup
+        run: python3 ./test/debian-leftovers-test.py
+
       - name: Validate the system monitor launcher
         # Static guard: Snow's package list installs gnome-system-monitor,
         # /usr/libexec/missioncenter-helper (the old Logomenu System Monitor
