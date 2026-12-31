@@ -1,7 +1,7 @@
 # Tool pins for the make gate (frostyard/core ADR-0043). mise.lock carries
 # the checksums; `mise install` provisions the same versions locally and in CI.
 # See docs/design/testing.md#make-gate for system package prerequisites,
-# including gjs and glib-compile-schemas for the Snow extension fixtures.
+# including gjs, glib-compile-schemas and gettext for the Snow extension fixtures.
 # Image builds pin mkosi separately (ADR-0011, .github/workflows/build.yml).
 [settings]
 lockfile = true

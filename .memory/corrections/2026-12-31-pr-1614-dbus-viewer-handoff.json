@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "shared/snow/tree/usr/libexec/snow-open-app-download",
+  "correction": "Exiting immediately after app.launch() left a cold D-Bus-activatable Debian package viewer without the file. Keep the GLib main loop running until launch_uris_finish reports the result, and show help if the handoff fails.",
+  "evidence": "frostyard/snosi#1614, fix 41234581; test/default-apps-test.sh on 2026-12-31 verified the original package URI reached a cold viewer and help opened when activation failed.",
+  "promoted_to": ""
+}

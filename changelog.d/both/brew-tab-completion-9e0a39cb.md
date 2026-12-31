@@ -1,2 +1,2 @@
 ### Added
-- Bash can now Tab-complete Homebrew command options in new terminals.
+- In new Bash terminals, press Tab to complete options for Homebrew commands that provide Bash completions.

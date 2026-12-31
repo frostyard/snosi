@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Non-chroot FinalizeScript for all finished bootc images (ADR-0072).
+set -euo pipefail
+
+: "${BUILDROOT:?bootc-finalize-durable.finalize: BUILDROOT must be set}"
+path=usr/lib/systemd/system/bootc-finalize-staged.service.d/10-durable.conf
+file="$BUILDROOT/$path"
+if [[ ! -f $file || -L $file || ! -r $file || ! -s $file ]]; then
+    echo "bootc-finalize-durable.finalize: /$path must be a readable, non-empty regular file (not a symlink)" >&2
+    exit 1
+fi
+echo "bootc-finalize-durable.finalize: /$path ships"

@@ -1,6 +1,7 @@
 # Optional shell setup
 
-Snow and Snowfield install these files without activating them.
+Snow and Snowfield install these optional snippets without activating them.
+[Bash completion for Homebrew](../design/overview.md#homebrew-completion) is separate.
 
 ## Loader and links
 
@@ -50,6 +51,6 @@ the person's Starship config. No font is selected automatically.
 
 Remove a link to turn off one tool or remove the marked line to stop loading
 all of them. In either case reopen the shell. Ordinary shell scripts, root
-shells, and shells without the image loader see no new startup behaviour.
+shells, and shells without the image loader do not load these snippets.
 
 See [ADR-0064](../adr/0064-opt-in-to-shell-setup-with-links.md).

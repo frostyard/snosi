@@ -1,0 +1,9 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Do not use any file supplied by a desktop entry.
+if zenity --question --title='How to get apps on Snow' \
+    --text=$'Use the App Store (Bazaar) to find and install apps.\n\nUse Snow Manager to turn on optional system features.\n\nThis window does not install or run the file.' \
+    --no-markup --width=400 --ok-label='Open App Store' --cancel-label='Close' --default-cancel; then
+    flatpak run io.github.kolunmi.Bazaar ||
+        zenity --error --text='Could not open Bazaar, the App Store.'
+fi
