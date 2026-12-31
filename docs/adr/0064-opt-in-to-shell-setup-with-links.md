@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
+- **Amended by:** [ADR-0073](0073-offer-opt-in-terminal-icons.md) adds an opt-in icon variant; the marked line and default fallback are unchanged.
 
 ## Context
 

@@ -81,6 +81,11 @@ candidate for `frostyard-chairlift`; `first-login.finalize` rejects a package
 older than 0.19.0, the first release that recognizes both Thunderbird IDs.
 The first-login trigger test checks the shipped list and package floor, not
 ChairLift's installed-app detection.
+Snow and Snowfield load optional shell snippets only through the user's
+marked startup line. Keep the unprivileged interactive guards and exact
+link checks. Optional prompt and ls icons require the matching base snippet
+and a verified Nerd Font; the probe must not write font caches or settings.
+See the [shell setup contract](docs/specs/shell-setup.md).
 On Forky only, Snow and Snowfield ship native Igloo
 (`frostyard-igloo-terminal`) and explicitly select `python3-nautilus` to
 load its Files provider. Keep the Ptyxis desktop ID and command alias

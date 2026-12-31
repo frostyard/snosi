@@ -232,8 +232,10 @@ disk, not supported concurrent use of two independent Igloo instances.
 The Snow image tree carries the inert Bash, Zsh and Fish loader and snippets
 defined in the [shell setup contract](../specs/shell-setup.md) and
 [ADR-0064](../adr/0064-opt-in-to-shell-setup-with-links.md). Snow and Snowfield
-share them; their normal startup files don't source them. No ordinary login,
-script, image update or app install turns them on.
+share them; they require one marked line in the user's shell startup file
+and exact per-tool links. An image update does not add the line. When the
+line is present, extra links can add Nerd Font icons to Snow's own Starship
+fallback and eza alias ([ADR-0073](../adr/0073-offer-opt-in-terminal-icons.md)).
 
 ## Linux machines with nsl
 
