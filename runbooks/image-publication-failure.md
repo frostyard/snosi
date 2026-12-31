@@ -42,6 +42,12 @@ still needs the same checks as a failed one.
 
 ### A. Before promotion
 
+`Download Syft` runs before `Generate SBOM` and before any image push, on
+both trixie and forky. The job tries the same pinned version up to 3 times,
+waiting 10 seconds before each retry. If the last attempt fails, this leg
+stops without pushing an image; check the download logs rather than bypassing
+the SBOM step.
+
 1. `Push immutable version tag`: the helper makes at most 3 push attempts in
    total. Before each one it checks for the tag, and it stops if the tag exists
    or the check fails for any reason other than `manifest unknown`. The tag can
