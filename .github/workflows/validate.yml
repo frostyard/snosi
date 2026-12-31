@@ -198,10 +198,12 @@ jobs:
         run: python3 ./test/snow-app-folders-test.py
 
       - name: Validate the Snow GTK theme
-        # Static guard (ADR-0034 and ADR-0048): the vendored copy of core's
-        # design tokens matches its pin; every colour the Snow theme writes
-        # is one of those tokens; the legacy libadwaita import target stays
-        # comment-only and Snow's skel ships no GTK 4 user stylesheet.
+        # Static guard: the vendored design tokens match their pin and the
+        # Snow theme writes only those colours (ADR-0034). On trixie the
+        # libadwaita import target stays comment-only and skel ships no GTK 4
+        # user stylesheet (ADR-0048). Forky seeds the one-line skel import;
+        # its target sets colours only in normal-contrast dark style and
+        # leaves the accent to libadwaita (ADR-0068).
         # The gschema defaults name the shipped theme, an installed font and
         # the day/night wallpaper, whose SVGs equal the generator's output
         # and paint only tokens.
