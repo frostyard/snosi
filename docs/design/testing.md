@@ -15,7 +15,18 @@ B4 of core's repository baseline, ADR-0071). It needs no root and no
 credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `verified_download()`, so the gate needs the network and x86_64 Linux;
 `mise install` provides the Node and ShellCheck releases that
-`mise.toml` and `mise.lock` pin. `make verify` runs
+`mise.toml` and `mise.lock` pin. The gate also needs `python3`.
+
+`test/snow-app-folders-test.py` uses `dconf compile` from `dconf-cli` and
+`glib-compile-schemas` and `gsettings` from `libglib2.0-bin`. It reads the
+GNOME Shell and desktop schema XML from `/usr/share/glib-2.0/schemas`,
+supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
+47 or later: strict compilation of Snow's schema override needs the
+`org.gnome.desktop.interface` schema's `accent-color` key. The test compiles
+Snow's defaults in a temporary directory, checks the folder layout and
+verifies that a higher-priority folder list wins. It does not start GNOME.
+
+`make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
 and the two hash-pinned copies of core scripts), `scripts/shellcheck.sh`

@@ -11,7 +11,8 @@
 #                ShellCheck through scripts/shellcheck.sh, the same script
 #                that validate.yml runs. It does not change the checkout.
 #                test/cosign-format-test.py downloads the pinned Cosign, so it
-#                needs the network and x86_64 Linux.
+#                needs the network and x86_64 Linux. The Snow app-folder
+#                test needs system packages listed in docs/design/testing.md.
 #   make check   the developer gate; the same as verify.
 #   make ci      verify, plus the corrections records check against BASE
 #                when BASE is set (CI passes the pull request base commit).
