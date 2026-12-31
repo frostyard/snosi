@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "shared/outformat/image/tree/etc/issue",
+  "correction": "Change the factory banner's product name without removing the blank line that separates the greeting from the login prompt. Scope the Git whitespace exception to this exact file and assert the rendered spacing.",
+  "evidence": "Review of fa6eedb4; Debian base-files 13.8+deb13u8 and 14.2 both ship a blank line at the end of /etc/issue, and test/console-issue-test.py checks that agetty renders it.",
+  "promoted_to": ""
+}

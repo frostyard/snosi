@@ -633,6 +633,9 @@ jobs:
       - name: Test staged-update notify unit trigger shape
         run: ./test/update-notify-units-test.sh
 
+      - name: Test bootc text console greeting
+        run: python3 ./test/console-issue-test.py
+
       - name: Test gated retirement decision and plan
         run: python3 ./test/retirement-plan-test.py
 

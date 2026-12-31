@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "docs/adr/0073-review-flatpak-permission-changes.md",
+  "correction": "The image configuration and Snow's background updater leave Bazaar's auto-update key alone. Update apps automatically requires a newer Snow Manager; when a user confirms turning it on, Snow Manager clears a saved Bazaar Manual choice with gsettings reset without enabling Bazaar's updater.",
+  "evidence": "Read on 2026-12-31: frostyard/chairlift#504 (open) adds the switch and confirmed reset, absent from the latest release (v0.22.0); bazaar_opted_out in shared/snow/tree/usr/libexec/snow-flatpak-update only reads the key.",
+  "promoted_to": "docs/adr/0073-review-flatpak-permission-changes.md"
+}

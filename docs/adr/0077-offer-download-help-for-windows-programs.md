@@ -29,8 +29,11 @@ look up the saved or system text default with GIO and open the original file
 in that app, normally Text Editor. Do not redispatch on the Windows type or
 hand off through the text default to a Wine loader, Bottles or the opener.
 If no eligible app launches successfully, show **How to get apps on Snow**
-without passing the file to the window. Keep the Debian package handler
-selection unchanged.
+without passing the file to the window. When the window opens for a Windows
+program or shortcut, it also says that the file is made for Windows, so Snow
+did not run it; the opener tells the fixed help window this without forwarding
+the file. Help reached by a `.bat` or `.url` because no text app is available
+keeps the original text. Keep the Debian package handler selection unchanged.
 
 The shared opener sets `StartupNotify=true` on its desktop entry. Files
 launches the entry through `Exec`, not D-Bus, and GIO puts the startup ID in

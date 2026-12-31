@@ -16,6 +16,15 @@ WINE = {"wine.desktop", "org.winehq.Wine.desktop"}
 HELP = "/usr/libexec/snow-app-install-help"
 DOWNLOAD = "org.frostyard.Snow.AppDownload.desktop"
 ROLLER = "org.gnome.FileRoller.desktop"
+HELP_WINDOWS = "SNOW_APP_INSTALL_HELP_WINDOWS"
+
+
+def windows_file(content_type):
+    # Batch files and Internet shortcuts are text. They can reach help only
+    # when no text app is available, so do not label them as programs.
+    if content_type in WINDOWS_TEXT:
+        return False
+    return content_type == "application/x-ms-shortcut" or Gio.content_type_is_a(content_type, WINDOWS)
 
 
 def handlers(content_type, file):
@@ -77,6 +86,7 @@ def launch(app, file):
 
 
 def main():
+    windows = False
     if len(sys.argv) == 2:
         file = Gio.File.new_for_commandline_arg(sys.argv[1])
         try:
@@ -84,7 +94,9 @@ def main():
         except GLib.Error:
             pass
         else:
-            for app in handlers(info.get_content_type(), file):
+            content_type = info.get_content_type()
+            windows = windows_file(content_type)
+            for app in handlers(content_type, file):
                 # Preserve the desktop entry's normal file/URI and Flatpak
                 # forwarding semantics. Never build a shell command from a file.
                 try:
@@ -93,7 +105,12 @@ def main():
                 except GLib.Error as error:
                     print(f"snow-open-app-download: {error}", file=sys.stderr)
 
-    os.execv(HELP, [HELP])
+    env = dict(os.environ)
+    if windows:
+        env[HELP_WINDOWS] = "1"
+    else:
+        env.pop(HELP_WINDOWS, None)
+    os.execve(HELP, [HELP], env)
 
 
 if __name__ == "__main__":

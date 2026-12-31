@@ -59,6 +59,7 @@ check-profile-dependencies-local-mkosi-test.sh	ci	validate.yml
 coder-sysext-test.sh	ci	validate.yml
 copilot-automation-secret-test.py	ci	validate.yml
 core-flatpaks-test.sh	ci	validate.yml
+console-issue-test.py	ci	validate.yml
 coredump-guard-test.sh	ci	validate.yml
 cosign-format-test.py	ci	validate.yml
 debian-kernel-test.py	ci	validate.yml

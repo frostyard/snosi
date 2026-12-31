@@ -46,6 +46,8 @@ verify:
 	./test/bootc-finalize-durable-guard-test.sh
 	./test/package-history-test.sh
 	./test/snow-boot-menu-name-test.sh
+	python3 ./test/console-issue-test.py
+	./test/update-notify-units-test.sh
 	./test/os-release-links-test.sh
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/snow-printer-drivers-test.py

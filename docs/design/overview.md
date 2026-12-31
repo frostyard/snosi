@@ -425,7 +425,11 @@ default (normally Text Editor) before showing help. It does not hand those
 files to Wine. Wine and File Roller remain in Open With where they claim the
 type. Explicit defaults for the file's type still win. All handoffs through
 this opener keep the caller's startup metadata using GIO, so a running app
-that supports startup notification can use it to request focus.
+that supports startup notification can use it to request focus. When the
+window opens for a Windows program or shortcut, it also says that the file is
+made for Windows, so Snow did not run it. The opener passes that fact without
+forwarding the file; help for Debian packages, AppImages and `.bat`/`.url`
+files that find no text app keeps the original text.
 See the [VM checks](testing.md#snow-app-downloads).
 
 ### Overview search providers
@@ -462,9 +466,18 @@ pause it.
 The app store does not show a switch for Snow's background updates. If you
 previously enabled Bazaar's own **Automatic** updates, its updater stays
 enabled and its choice remains visible until you select **Manual**. Snow
-respects a saved **Manual** choice; it does not change Bazaar's settings.
+respects a saved **Manual** choice. The background updater does not change
+Bazaar's settings.
 
-To stop future Snow checks for your account, run:
+Snow Manager 0.22.0 has no switch for these checks. On an image with
+Snow's timer, **Update apps automatically** under **Updates → Flatpak**
+requires a newer Snow Manager that includes
+[ChairLift #504](https://github.com/frostyard/chairlift/pull/504). With that
+version, use the switch to pause or resume your account's checks without
+signing out. After you confirm turning it on, Snow Manager clears any saved
+Bazaar **Manual** choice without enabling Bazaar's own updater.
+
+If you do not have the switch, stop future Snow checks from a terminal:
 
 ```sh
 systemctl --user mask --now snow-flatpak-update.timer
@@ -478,10 +491,15 @@ leaves Bazaar's own updater off; it does not select **Automatic**:
 flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
 ```
 
-If you also masked the timer, run
-`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
-Other signed-in accounts have their own settings and can still update shared
-apps.
+If you masked the timer, remove the mask and start it in your current session:
+
+```sh
+systemctl --user unmask snow-flatpak-update.timer
+systemctl --user start snow-flatpak-update.timer
+```
+
+Manual checks and updates still work. Other signed-in accounts have their own
+settings and can still update shared apps.
 See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
 transaction and network checks.
 

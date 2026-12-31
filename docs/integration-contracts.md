@@ -198,8 +198,10 @@ class of the stderr of the stager's podman and bootc calls, picked by fixed
 patterns; it never holds error text. `snosi-health` reads it for
 `update_stage_failed`; `test/bootc-container-policy-test.sh` pins 1 case for
 each class.
-The notifier acknowledges each staged digest once. Files under `/run` clear
-at reboot. `snosi-update-status --pkg-diff` resolves only an identity-matched
+The notifier uses the digest only to acknowledge each staged update once per
+user. The notice says the system update is ready and applies at the next
+restart, without showing the digest. Files under `/run` clear at reboot.
+`snosi-update-status --pkg-diff` resolves only an identity-matched
 write-once package sidecar through
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh`:
 
