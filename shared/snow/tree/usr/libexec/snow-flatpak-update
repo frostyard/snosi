@@ -64,13 +64,16 @@ def approved(operation):
     if operation.get_operation_type() != Flatpak.TransactionOperationType.UPDATE:
         return False
     try:
-        kind, name, _, _ = operation.get_ref().split("/")
+        kind, _, _, _ = operation.get_ref().split("/")
         identity = {"app": "Application", "runtime": "Runtime"}[kind]
         old = operation.get_old_metadata()
         new = operation.get_metadata()
-        if any(m is None or m.get_string(identity, "name") != name for m in (old, new)):
+        if old is None or new is None:
             return False
-        return access_metadata(old) == access_metadata(new)
+        # A 32-bit extension can declare the same name as its 64-bit variant.
+        old_name = old.get_string(identity, "name")
+        return (bool(old_name) and old_name == new.get_string(identity, "name")
+                and access_metadata(old) == access_metadata(new))
     except (GLib.Error, KeyError, ValueError):
         return False
 

@@ -347,7 +347,8 @@ first runs about 15–30 minutes after sign-in, then tries again roughly every
 6 hours. It checks your per-user installation and the default system-wide
 installation without asking for a password. A per-user app can keep using
 its system-wide runtime. The updater leaves sandbox access changes and
-updates it cannot verify for manual review in Bazaar. A change to downloaded
+updates it cannot verify for manual review in Bazaar. If an update needs a
+new runtime installed, install the update manually. A change to downloaded
 app data alone does not need approval. The review notice does not repeat
 while the held updates are unchanged. Already running apps are not restarted. NetworkManager's
 metered status pauses the background check, not manual updates in Bazaar

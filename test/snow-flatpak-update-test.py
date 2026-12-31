@@ -13,7 +13,7 @@ import unittest
 from functools import partial
 from pathlib import Path
 from threading import Thread
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SNOW = ROOT / "shared/snow/tree/usr/lib"
@@ -145,6 +145,23 @@ class UpdateTest(unittest.TestCase):
         with patch.object(Operation, "get_operation_type",
                           return_value=worker.Flatpak.TransactionOperationType.INSTALL):
             self.assertFalse(worker.approved(Operation()))
+
+    def test_32bit_extension_metadata_name_can_differ_from_ref(self):
+        def metadata(name):
+            data = (f"[Runtime]\nname={name}\n"
+                    "[ExtensionOf]\nref=runtime/org.freedesktop.Platform/x86_64/24.08\n")
+            keyfile = worker.GLib.KeyFile.new()
+            keyfile.load_from_data(data, len(data), worker.GLib.KeyFileFlags.NONE)
+            return keyfile
+
+        operation = Mock()
+        operation.get_ref.return_value = "runtime/org.freedesktop.Platform.GL32.default/x86_64/24.08"
+        operation.get_operation_type.return_value = worker.Flatpak.TransactionOperationType.UPDATE
+        operation.get_old_metadata.return_value = metadata("org.freedesktop.Platform.GL.default")
+        operation.get_metadata.return_value = metadata("org.freedesktop.Platform.GL.default")
+        self.assertTrue(worker.approved(operation))
+        operation.get_metadata.return_value = metadata("org.freedesktop.Platform.GL32.default")
+        self.assertFalse(worker.approved(operation))
 
     def test_notice_only_for_new_held_set(self):
         ref = "app/org.example.Guarded/x86_64/test"
