@@ -1,6 +1,7 @@
 name = "Docker Engine"
 summary = "Build images and run containers with Docker"
 description = "Build container images and run apps in containers. Choose this if your project uses Docker commands or Docker Compose; this is the engine and command-line tools, not Docker Desktop."
+programs = ["Docker Engine", "Docker Compose", "Docker Buildx"]
 
 [links]
 documentation = "https://frostyard.org/docs/sysexts/docker/"

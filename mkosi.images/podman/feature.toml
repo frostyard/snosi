@@ -1,6 +1,7 @@
 name = "Podman + Distrobox"
 summary = "Get separately updated Podman and Distrobox"
 description = "Use Podman to build and run containers, or Distrobox to work in another Linux distribution’s user space. Snow already includes these tools; choose this extension only if you want the separately updated versions."
+programs = ["Podman", "Distrobox", "Buildah"]
 
 [links]
 documentation = "https://frostyard.org/docs/sysexts/podman/"
