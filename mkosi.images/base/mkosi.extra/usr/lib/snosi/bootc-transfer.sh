@@ -27,6 +27,7 @@ transfer_paths() {
     fi
     transfer_marker=$transfer_state/download-in-progress
     transfer_started=false
+    transfer_in_pull=false
 }
 
 # Scope the storage choice to Podman and the local import (including bootc's
@@ -115,6 +116,9 @@ transfer_prepare() {
         transfer_error 'unsafe download marker'
         return 1
     fi
+}
+
+transfer_reset_if_interrupted() {
     if [[ -f $transfer_marker ]]; then
         echo 'Previous OS image transfer was interrupted; discarding the private download store' >&2
         # Keep the marker during the reset too. Another interruption here
@@ -127,14 +131,46 @@ transfer_prepare() {
 }
 
 transfer_begin() {
-    # Persist both the marker and the directory entries before any store
-    # mutation, including the first pull on a just-created cache parent.
+    # Persist the marker and directory entries before pulling, including
+    # the first pull on a just-created cache parent.
     if ! (umask 077; touch -- "$transfer_marker") ||
             ! sync -- "$transfer_marker" "$transfer_state" "${transfer_state%/*}"; then
         transfer_error 'cannot persist download marker'
         return 1
     fi
     transfer_started=true
+}
+
+# Run the pull in the caller's shell, not a command substitution. Bash
+# defers its TERM trap while it waits for this foreground child, so cleanup
+# cannot flush the cache while Podman is still writing it.
+transfer_pull() {
+    local rc=0
+    transfer_in_pull=true
+    transfer_podman pull --quiet --signature-policy "$1" "$2" >"$transfer_run/pull-id" || rc=$?
+    transfer_in_pull=false
+    return "$rc"
+}
+
+transfer_stop() {
+    # Only the managed caller's TERM is a stop request. A child signalled
+    # without that request, a different fatal signal, or an interrupted
+    # import still leaves a marker. syncfs is writeback, not a store check.
+    if [[ $transfer_in_pull == true ]] && (( $1 <= 125 || $1 == 143 )); then
+        # A second TERM (e.g. while systemd reaps the Varlink cgroup) must
+        # not interrupt writeback. The unit can still escalate to KILL.
+        trap '' TERM
+        transfer_complete || true
+    fi
+}
+
+# Read-only fast path for a registry tag that still names a deployed image.
+# This authorizes skipping a pull, never staging or unlocking an image.
+transfer_remote_digest() {
+    local hash
+    [[ $1 =~ ^ghcr\.io/frostyard/(snow|snowfield|floe|sundog):(latest|forky)$ ]] || return 1
+    hash=$(timeout --kill-after=2s 15s skopeo inspect --raw "docker://$1" | sha256sum) || return 1
+    printf 'sha256:%s\n' "${hash%% *}"
 }
 
 transfer_complete() {

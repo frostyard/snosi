@@ -431,8 +431,8 @@ rebooting, and records `/run/snosi/update-check` and
 records, which can lag manual deployment changes. `snosi-update-status`
 uses `update-check` as history and reads live bootc state for the next boot.
 The stager and stream switch share a private overlay download store and run
-lock. An unfinished transfer resets the download cache, not the
-bootc deployment repository or workload store ([ADR-0074](../adr/0074-isolate-the-os-download-store.md)).
+lock. An uncleanly interrupted transfer resets the download cache before
+another pull, not the bootc deployment repository or workload store ([ADR-0074](../adr/0074-isolate-the-os-download-store.md)).
 `--pkg-diff` reads an
 identity-bound local staged-package sidecar; the shared library at
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` retains its

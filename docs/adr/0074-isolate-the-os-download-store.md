@@ -19,13 +19,20 @@ the private storage profile; Podman used for the transfer, inventory capture
 and pruning gets the same profile. Both entry points hold
 `/run/snosi/update-stage.lock` for the whole operation.
 
-Persist a transfer-in-progress marker before touching the private store.
-Only clear it after syncing the store on successful completion or a normal
-pull error. If it survives an interruption or a failed import, unmount any
-leftover mounts inside the private cache, discard it and download again.
-Do not inspect or repair layers in the shared store. Retire only the legacy
-OS tag for the image being fetched, without force or parent-image pruning.
-When an image is in use, try to remove just its tag, not the image.
+Before a layer pull, persist a transfer-in-progress marker. The stager
+first checks the registry manifest without downloading layers; if it
+matches the booted digest, skip the pull and leave the marker alone. This
+comparison cannot authorize staging or unlocking. An inconclusive lookup
+falls back to the marked, signed pull.
+
+Sync the store before clearing the marker on success, on a normal pull
+error or on a managed SIGTERM stop after the foreground pull exits. Before
+reusing the store, unmount any leftover private mounts. If a marker remains
+(for example after a hard cut, a failed import or writeback, or a stop that
+times out), discard the cache before the next pull. Do not inspect or repair
+layers in the shared store. Retire only the legacy OS tag for the image
+being fetched, without force or parent-image pruning. When an image is in
+use, try to remove just its tag, not the image.
 
 ## Consequences
 
@@ -34,6 +41,12 @@ be reclaimed or shares data with another image or container, that space
 stays allocated. The private download store is not the composefs deployment
 repository or bootc's experimental unified store. The reset does not target
 anything used to boot an ordinary composefs deployment.
+
+Stopping a pull normally avoids discarding completed layers solely because
+of the restart. Writeback persists what Podman wrote; it does not prove that
+terminating Podman in every phase leaves logically consistent storage. A
+termination during import or one that bypasses the stager's TERM trap does
+not get this clean-stop handling.
 
 Unwrapped bootc does not get the private store or its preflight. A local
 `containers-storage` spec will no longer find the retired OS tag in the

@@ -285,13 +285,13 @@ else
 fi
 
 mapfile -t updater_pull_lines < <(
-    grep -E '(^|[^[:alnum:]_])transfer_podman pull' "$UPDATER" |
+    grep -E '(^|[^[:alnum:]_])transfer_pull ' "$UPDATER" |
         grep -vE '^[[:space:]]*#' | grep -vE '^[[:space:]]*echo '
 )
 if (( ${#updater_pull_lines[@]} > 0 )); then
     strict_pulls=0
     for updater_line in "${updater_pull_lines[@]}"; do
-        [[ $updater_line == *'--signature-policy "$BOOTC_POLICY"'* ]] && strict_pulls=$((strict_pulls + 1))
+        [[ $updater_line == *'transfer_pull "$BOOTC_POLICY"'* ]] && strict_pulls=$((strict_pulls + 1))
     done
     if (( strict_pulls == ${#updater_pull_lines[@]} )); then
         pass "every updater pull names the strict update policy"
@@ -317,6 +317,17 @@ if [[ -f "$UPDATER_UNIT" ]] && ! grep -q '^Environment' "$UPDATER_UNIT"; then
 else
     fail "updater unit sets no environment for the stager"
 fi
+
+for unit in "$UPDATER_UNIT" "${UPDATER_UNIT%/*}/snosi-system-image@.service"; do
+    if grep -Fqx 'KillMode=control-group' "$unit" &&
+            grep -Fqx 'TimeoutStopSec=90s' "$unit" &&
+            grep -Fqx 'RequiresMountsFor=/var/lib' "$unit" &&
+            ! grep -q '^ExecStop=' "$unit"; then
+        pass "${unit##*/} delivers TERM to the transfer and keeps /var mounted during writeback"
+    else
+        fail "${unit##*/} does not preserve the transfer's shutdown contract"
+    fi
+done
 
 # The run lock must come first: it has to be held before the EXIT trap and
 # before the first `bootc status`, or two runs can still interleave.
@@ -562,6 +573,16 @@ pull)
     fi
     if [[ ${TERM_AT:-} == pull ]]; then
         kill -TERM "$STAGER_PID"
+    fi
+    if [[ ${TERM_AT:-} == clean-stop ]]; then
+        kill -TERM "$STAGER_PID"
+        sleep 0.1
+        touch "$FIXTURE_STATE/pull-ended"
+        kill -TERM "$$"
+        exit 143
+    elif [[ ${TERM_AT:-} == crash ]]; then
+        kill -KILL "$STAGER_PID"
+        exit 137
     fi
     if [[ ${QUEUE_ROLLBACK_ON:-} == pull || ${QUEUE_ROLLBACK_ON:-} == pull-failed ]]; then
         touch "$FIXTURE_STATE/rollback-queued"
@@ -1359,9 +1380,9 @@ run_stager_hostile_env_fixture() {
 }
 run_stager_hostile_env_fixture
 
-run_transfer_fixture() { # healthy|interrupted|mount|reset-fails|unsafe|pull-error|pull-signal|import-error
+run_transfer_fixture() {
     local kind=$1 work before locked unlocked fixture graph marker
-    local expected=yes pull_rc=0 import_rc=0
+    local expected=yes pull_rc=0 import_rc=0 stop="" remote_manifest="" booted=$old
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
@@ -1376,6 +1397,10 @@ run_transfer_fixture() { # healthy|interrupted|mount|reset-fails|unsafe|pull-err
 marker=$SNOSI_TRANSFER_TEST_ROOT/state/download-in-progress
 if [[ $1 == -f ]]; then
     [[ -f $marker && $3 == "${marker%/*}" ]] || exit 99
+    if [[ ${TERM_AT:-} == clean-stop ]]; then
+        [[ -f $FIXTURE_STATE/pull-ended ]] || exit 99
+        kill -TERM "$STAGER_PID"
+    fi
     touch "$FIXTURE_STATE/store-synced"
 elif [[ $2 == "$marker" ]]; then
     [[ -f $marker ]] || exit 99
@@ -1391,6 +1416,15 @@ STUB
         pull-error) pull_rc=125 ;;
         pull-signal) pull_rc=143 ;;
         import-error) import_rc=1 ;;
+        clean-stop|crash) stop=$kind ;;
+        current|current-dirty)
+            remote_manifest='{"schemaVersion":2,"image":"booted fixture"}'
+            booted=$(printf '%s' "$remote_manifest" | sha256sum)
+            booted=sha256:${booted%% *}
+            if [[ $kind == current-dirty ]]; then
+                touch "$marker"
+            fi
+            ;;
     esac
     case $kind in
         reset-fails)
@@ -1416,11 +1450,12 @@ STUB
             chmod +x "$work/bin/umount"
             ;;
     esac
-    before=$(staged_status "$old" '' containers-storage false)
+    before=$(staged_status "$booted" '' containers-storage false)
     locked=$(staged_status "$old" "$manifest" containers-storage true)
     unlocked=$(staged_status "$old" "$manifest" containers-storage false)
     run_stager "$work" "$before" "$locked" "$unlocked" EXPECT_CACHE_SENTINEL="$expected" \
-        LEGACY_RM_RC=2 PULL_RC="$pull_rc" BOOTC_STAGE_RC="$import_rc"
+        LEGACY_RM_RC=2 PULL_RC="$pull_rc" BOOTC_STAGE_RC="$import_rc" TERM_AT="$stop" \
+        REMOTE_MANIFEST="$remote_manifest"
     case $kind in
         healthy|interrupted|mount)
             if [[ $CASE_RC == 0 && -f $graph/downloaded && -f $fixture/legacy/unrelated-image &&
@@ -1458,7 +1493,26 @@ STUB
                 fail "normal pull failure did not preserve the cache ($(cat "$work/output"))"
             fi
             ;;
-        pull-signal|import-error)
+        clean-stop)
+            if [[ $CASE_RC == 143 && -f $graph/sentinel && ! -e $marker &&
+                  -f $work/state/store-synced && ! -e $work/state/operation ]]; then
+                pass 'managed TERM flushes after foreground pull ends, keeps layers and does not stage'
+            else
+                fail "managed TERM did not keep the cache safely ($(cat "$work/output"))"
+            fi
+            ;;
+        current|current-dirty)
+            if [[ $CASE_RC == 0 && -f $graph/sentinel && ! -e $work/state/marker-synced &&
+                  ! -e $work/state/store-synced && ! -e $work/state/operation ]] &&
+                    grep -Fxq 'outcome=current' "$work/run/update-check" &&
+                    ! grep -q '^pull ' "$work/state/podman-calls" &&
+                    { [[ $kind == current && ! -e $marker ]] || [[ $kind == current-dirty && -f $marker ]]; }; then
+                pass "$kind: already-current check does not pull, reset, set or clear the marker"
+            else
+                fail "$kind did not leave the marker and cache alone ($(cat "$work/output"))"
+            fi
+            ;;
+        pull-signal|import-error|crash)
             if [[ $CASE_RC != 0 && -f $marker && ! -e $work/state/store-synced ]]; then
                 pass "$kind leaves a marker for the next run to discard the cache"
             else
@@ -1467,7 +1521,7 @@ STUB
             ;;
     esac
 }
-for scenario in healthy interrupted mount reset-fails unsafe pull-error pull-signal import-error; do
+for scenario in healthy interrupted mount reset-fails unsafe pull-error pull-signal import-error clean-stop crash current current-dirty; do
     run_transfer_fixture "$scenario"
 done
 

@@ -13,4 +13,13 @@ bootc_transfer_fixture() {
     sed -e "s|/var/lib/snosi-bootc-transfer|$fixture/state|g" \
         -e "s|/run/snosi-bootc-transfer|$fixture/runtime|g" \
         "$configs/bootc-transfer.conf" >"$fixture/config/bootc-transfer.conf"
+    # Don't let an installed skopeo access the registry during fake pulls.
+    if [[ -d ${dir%/*}/bin && ! -e ${dir%/*}/bin/skopeo ]]; then
+        cat >"${dir%/*}/bin/skopeo" <<'STUB'
+#!/bin/bash
+[[ -n ${REMOTE_MANIFEST:-} && $* == 'inspect --raw docker://ghcr.io/frostyard/snow:latest' ]] || exit 1
+printf '%s' "$REMOTE_MANIFEST"
+STUB
+        chmod +x "${dir%/*}/bin/skopeo"
+    fi
 }

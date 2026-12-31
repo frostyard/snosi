@@ -286,10 +286,15 @@ finish() {
         print_result "$run_result" "$run_message"
     fi
 }
+stop_on_term() {
+    interrupted=true
+    transfer_stop "$1"
+    exit 143
+}
 trap finish EXIT
 trap 'interrupted=true; exit 129' HUP
 trap 'interrupted=true; exit 130' INT
-trap 'interrupted=true; exit 143' TERM
+trap 'stop_on_term "$?"' TERM
 
 status=$(capture_status cap)
 
@@ -340,17 +345,30 @@ if ! transfer_prepare; then
     transfer_failed=true
     exit 1
 fi
+# An unchanged registry tip needs no layer transfer and no dirty marker.
+# Treat a failed/ambiguous manifest lookup like an ordinary signed pull.
+if remote_digest=$(transfer_remote_digest "$image" 2>/dev/null) && [[ $remote_digest == "$booted" ]]; then
+    transfer_retire_legacy_tag "$image"
+    refresh_stage_status
+    remote_version=$running_version
+    write_check current
+    complete_run nothing-new "Already running $image ($booted); nothing to stage."
+fi
+if ! transfer_reset_if_interrupted; then
+    transfer_failed=true
+    exit 1
+fi
 transfer_retire_legacy_tag "$image"
+transfer_podman image prune -f >/dev/null || true
 if ! transfer_begin; then
     transfer_failed=true
     exit 1
 fi
-transfer_podman image prune -f >/dev/null || true
 
 # A failed pull does not invalidate a real deployment staged earlier. Reassert
 # it when bootc reports one; otherwise remove a stale runtime semaphore.
-if pulled_id=$(cap transfer_podman pull --quiet --signature-policy "$BOOTC_POLICY" "$image"); then
-    :
+if cap transfer_pull "$BOOTC_POLICY" "$image"; then
+    pulled_id=$(<"$transfer_run/pull-id")
 else
     if ! transfer_pull_failed "$?"; then
         transfer_failed=true

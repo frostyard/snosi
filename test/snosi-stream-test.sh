@@ -878,10 +878,10 @@ else
     fail "the command pins the strict update policy path exactly once (found ${policy_lines})"
 fi
 
-pull_lines=$(grep -E '(^|[^[:alnum:]_])transfer_podman pull' "$SCRIPT" |
+pull_lines=$(grep -E '(^|[^[:alnum:]_])transfer_pull ' "$SCRIPT" |
     grep -vE '^[[:space:]]*#' | grep -vE '^[[:space:]]*echo ' || true)
 if [[ -n $pull_lines ]] &&
-        [[ $(grep -c . <<<"$pull_lines") == $(grep -cF -- '--signature-policy "$BOOTC_POLICY"' <<<"$pull_lines") ]]; then
+        [[ $(grep -c . <<<"$pull_lines") == $(grep -cF -- 'transfer_pull "$BOOTC_POLICY"' <<<"$pull_lines") ]]; then
     pass "every podman pull in the command names the strict update policy"
 else
     fail "every podman pull in the command names the strict update policy (lines: ${pull_lines:-none})"

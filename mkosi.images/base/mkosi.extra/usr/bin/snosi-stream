@@ -307,15 +307,17 @@ if rollback_queued; then
     refuse_queued_rollback
 fi
 
+trap 'transfer_stop "$?"; exit 143' TERM
 transfer_prepare
+transfer_reset_if_interrupted
 transfer_retire_legacy_tag "$target"
-transfer_begin
 transfer_podman image prune -f >/dev/null || true
+transfer_begin
 
 # The pull carries the strict policy: the verified image is the only thing that
 # can be staged, and a failed pull stops everything (ADR-0025, ADR-0042).
-if pulled_id=$(transfer_podman pull --quiet --signature-policy "$BOOTC_POLICY" "$target"); then
-    :
+if transfer_pull "$BOOTC_POLICY" "$target"; then
+    pulled_id=$(<"$transfer_run/pull-id")
 else
     transfer_pull_failed "$?"
     echo "snosi-stream: the pull of $target under $BOOTC_POLICY failed; nothing was pulled or staged" >&2

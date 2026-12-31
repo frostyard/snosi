@@ -112,13 +112,20 @@ Managed pulls, temporary package-list containers, and dangling-image pruning
 use `/var/lib/snosi-bootc-transfer/storage`, with run state under
 `/run/snosi-bootc-transfer`. Bootc sees the same overlay store only for the
 local import. Both callers hold `/run/snosi/update-stage.lock` during the
-preflight and transfer. A durable marker is written before the pull and
-removed only after syncing the private store at the end of the transfer or
-a normal pull error. The preflight unmounts leftover mounts inside the
-private store. If a marker remains, it also resets the store before pulling
-again. A failed reset stops the attempt before pull or stage. The default Podman store is
-not checked, repaired, or pruned by these callers. They only try to retire
-the exact legacy OS tag before downloading into the private store.
+preflight and transfer. A read-only registry lookup matching the booted
+manifest skips the pull without setting or clearing the marker; it never
+authorizes staging. Otherwise a durable marker is written before the signed
+pull. On success, on a normal pull error, or when the caller receives TERM
+and has waited for the foreground pull to end, sync the private filesystem
+before removing the marker. SIGTERM is not a storage integrity check.
+The units send TERM to the service cgroup and allow 90 seconds to stop
+before escalating to KILL; they stop before unmounting `/var/lib`. There is
+no `ExecStop=` dependency: systemd can stop the oneshot while it is still
+in `ExecStart=`. An unflushed stop, hard cut, or failed import leaves the
+marker. The preflight unmounts leftover private mounts and resets a marked
+store before another pull. A failed reset stops before pull or stage. The
+only default-store operation is best-effort retirement of the exact legacy
+OS tag; the default store is not repaired or pruned.
 See [ADR-0074](adr/0074-isolate-the-os-download-store.md).
 
 The sole shipped stager writes key/value files under `/run/snosi/`:
