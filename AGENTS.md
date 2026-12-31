@@ -353,14 +353,14 @@ updates if the access metadata cannot be compared. A runtime move may
 install the new platform and related extensions of the platform or the
 moving app. Flatpak resets platform context and bus permissions before
 applying the app's permissions, but not USB queries. New platforms with
-USB declarations are held. Before downloading content for a new system
-platform, require membership in the `sudo` group, as used by Debian's
-Flatpak policy; otherwise leave the move for review in Bazaar. This does
-not gate per-user updates or moves to an installed platform. Treat newly
-unused runtime cleanup as best-effort while keeping libflatpak's pin
-protection; do not request removals,
-rebases or an already-unused sweep. The local fixture in `test/snow-flatpak-update-test.py`
-is not VM evidence (snosi ADR-0073).
+USB declarations are held. Before downloading content for any new system
+runtime or extension, require membership in the `sudo` group, as used by
+Debian's Flatpak policy; otherwise leave the move for review in Bazaar.
+This does not gate per-user transactions or those that need no new system
+runtime or extension. Treat newly unused runtime cleanup as best-effort
+while keeping libflatpak's pin protection; do not request removals,
+rebases or an already-unused sweep. The local fixture in
+`test/snow-flatpak-update-test.py` is not VM evidence (snosi ADR-0073).
 
 Cosign signs and verifies images in the legacy key-signature format: every
 `cosign verify` passes `--new-bundle-format=false`, every `cosign sign` passes

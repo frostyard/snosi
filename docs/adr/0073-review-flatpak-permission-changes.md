@@ -53,11 +53,13 @@ can reuse a system-wide runtime. Do not add a Polkit grant: the existing
 Flatpak policy authorizes ordinary updates for an active session. A system
 runtime install or removal may need additional authorization. Flatpak
 can pull runtime content before its system helper denies installation.
-In `ready-pre-auth`, if a system app move queues installation of its
-destination runtime and the session is not in Debian's `sudo` group,
-hold the update for Bazaar without downloading content. Resolution may
-still fetch remote metadata. This pre-check does not gate per-user moves
-or moves to an installed runtime, and does not replace Polkit. If the
+In `ready-pre-auth`, if a system transaction queues any new `runtime/`
+install and the session is not in Debian's `sudo` group, hold the update
+for Bazaar without downloading content. This includes missing extensions
+even when the destination platform is installed. Resolution may still
+fetch remote metadata. The pre-check does not gate per-user transactions
+or system moves that require no new runtime or extension, and does not
+replace Polkit. If the
 system helper still denies a runtime install, stop and send the same
 notice without requesting authorization. Other install errors remain
 failures. Check

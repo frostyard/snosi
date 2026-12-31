@@ -74,9 +74,10 @@ filesystem refusal to remove its old runtime. They check that the old app
 and runtime remain after a failed payload download or an OSTree space
 reservation failure, and that a retry deploys the new commit. The non-root fixture
 opens the system installation to test permission holds but uses a writable
-view of its path for deployments. The non-admin system case checks that
-a move to a missing runtime is held before any operation starts, then
-retries successfully after the destination and its extensions are installed.
+view of its path for deployments. The non-admin system cases hold a move
+before any operation starts when either the platform or an app extension
+is missing. In each case the same account can retry successfully after
+the missing dependency is installed.
 A fixture injects the system helper's access-denied error for a new
 runtime and checks the Bazaar notice; a disk
 space error still fails without a notice. The end-of-life runtime case
@@ -787,12 +788,13 @@ is not evidence for these checks:
    old runtime and any Polkit refusal; a user-view fixture does not test the
    system helper. For system installs, record the desktop account's role
    and whether existing policy authorizes the runtime install and cleanup.
-   For an account outside the `sudo` group, verify a system app move to a
-   missing runtime leaves the old app deployed, sends the review notice,
-   and starts no payload downloads, including on a second check. Remote
-   metadata requests are expected. Install the destination and its
-   extensions as an administrator, then verify the same non-admin account
-   can update the app automatically.
+   For an account outside the `sudo` group, check a system app move with a
+   missing runtime and one where the runtime is present but an app
+   extension is missing. Each leaves the old app deployed, sends the
+   review notice, and starts no payload downloads, including on a second
+   check. Remote metadata requests are expected. Install the missing
+   dependencies as an administrator, then verify the same non-admin
+   account can update the app automatically.
 
 ## Snow app downloads
 

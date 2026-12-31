@@ -463,9 +463,10 @@ if it is end-of-life or eligible for automatic cleanup. If removal fails,
 the update stays installed and the old runtime can be cleaned up later.
 Runtimes that Flatpak pins when you install them directly are kept. If
 your account is not an administrator (in the `sudo` group), a system-wide
-app that needs to install a new runtime is left for review in Bazaar
-without downloading the update. Per-user apps and moves to an already
-installed runtime are not subject to this limit. If system policy still
+app that needs a new runtime or extension is left for review in Bazaar
+without downloading the update. This includes moves where only an
+extension is missing. Per-user apps and system moves with all dependencies
+already installed are not subject to this limit. If system policy still
 denies a runtime install, the updater points you to Bazaar instead of
 prompting for authorization. A change to downloaded app data alone does not
 need approval. The review notice does not repeat while the held updates
