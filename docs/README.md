@@ -96,6 +96,7 @@ states intent; the categories below hold the record.
 - [adr/0073-review-flatpak-permission-changes.md](adr/0073-review-flatpak-permission-changes.md) — **Proposed:** update Flatpaks automatically only when sandbox access is unchanged
 - [adr/0074-offer-download-help-for-debian-packages.md](adr/0074-offer-download-help-for-debian-packages.md) — **Proposed:** offer Snow app help for Debian packages without removing installed handlers
 - [adr/0076-advance-forky-without-waiting-for-main.md](adr/0076-advance-forky-without-waiting-for-main.md) — **Proposed:** coalesce waiting Forky builds and advance `:forky` using published source ancestry, not main-tip equality
+- [adr/0077-offer-download-help-for-windows-programs.md](adr/0077-offer-download-help-for-windows-programs.md) — **Proposed:** offer Snow app help instead of running or extracting Windows programs by default
 
 ### Design
 
