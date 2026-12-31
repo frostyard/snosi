@@ -489,24 +489,23 @@ directly before the publish.
 [ADR-0038](../adr/0038-publish-signed-forky-test-images.md) and
 [ADR-0039](../adr/0039-publish-forky-test-images-of-every-product.md): the
 required `profile` choice input with exactly the 4 products, a `select` job
-(main gate, a token that only reads, no action, no secret) whose fixed table equals
+(main gate, no token, action or secret) whose fixed table equals
 the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
-4 on an automatic run, none when main has moved on, and fails on any
-other value (the self-test runs both scripts of the job), no
-`inputs.` reference outside a fixed list of lines (step `env:`, the concurrency
-group, conditions),
+4 on an automatic run, and fails on any other profile (the self-test runs the
+select script), no `inputs.` reference outside a fixed list of lines (step
+`env:` and job conditions),
 the triggers of
 [ADR-0050](../adr/0050-publish-forky-images-automatically.md) with a push filter
 that ignores no path that starts `build-images.yml`, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
-`build-images.yml` `secure-build` minus the omitted steps, with the check
-of the head of main, the move of `:forky` and the trace of a hold in the place
-of the move of `latest`, held to their exact text and to the default success
-gate of the checks before them ([ADR-0051](../adr/0051-move-the-forky-tag-automatically.md)); a shared step outside
-the test's short list of forky-specific steps must be byte-identical, apart from
-the condition on the head of main. For
+`build-images.yml` `secure-build` minus the omitted steps, with registry login
+and the ancestry check before the immutable push, and the move of `:forky`
+and hold trace in the place of the move of `latest`. The push and the checks
+after it require the ancestry check's eligibility output and the default
+success gate. Shared steps outside the test's short list of forky-specific
+steps must otherwise be byte-identical. For
 [ADR-0040](../adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)
 it also checks the boolean `promote` input (default false) and the
 `source_tag` input, the refusal of a `source_tag` without `promote` in
@@ -519,23 +518,24 @@ as its only registry write, and no `latest` in its steps. It also holds the
 product, the same for publish and promote, with `cancel-in-progress: false`
 ([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md),
 ADR-0051),
-the groups in which automatic runs, and promotions of 1 product, take turns,
-`queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
-limits of the build. The 4 steps that read the head of main must come first in the
-job, directly before the signing keys are written, before the push and before
-the move, with their exact text, and every step after one of them up to the last
-signature check must have the condition that the commit is the head
-([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)); only the
-removal of the signing keys always runs. The self-test runs that script. It holds the
+the replaceable pending slot for fresh automatic runs, `queue: max` for
+writing jobs, `fail-fast: false`, `max-parallel: 2` and the build time limits.
+The pre-push guard is exercised with a real Git commit graph and stub registry
+and GitHub responses: advancing while main moves, refreshing the same source,
+skipping older and unrelated commits, reruns after rollback, and failing closed
+on unreadable registry or Git state ([ADR-0075](../adr/0075-advance-forky-without-waiting-for-main.md)).
+Signing-key removal and the final disk-space report still run on failure.
+The test holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
-second page of runs, a run that failed for 1 product, runs in which main moved
+second page of runs, a run that failed for 1 product, historical runs in which main moved
 on, a move back today, a dispatch that moved nothing, a promotion from
 before ADR-0051, a hold. The scripts that
 write the run summaries run for each reason why `:forky` stays.
 Its self-test mutates the workflow and requires each mutation to fail; the
-mutations include a waiting run that can be replaced, a group without the
-product, separate groups for publish and promote, a move without the check of the head of main and `cancel-in-progress: true`. It also checks that in
+mutations include an accumulating automatic queue, a group without the
+product, separate groups for publish and promote, a push without the registry
+guard and `cancel-in-progress: true`. It also checks that in
 `build-images.yml` the steps from the immutable push through `latest` promotion use
 Actions' default success gate, with validation and attestation before
 promotion ([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)).

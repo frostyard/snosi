@@ -126,18 +126,22 @@ and Sundog from main: all 4 on an automatic run, on a push that starts
 product, no `forky-publish.yml` run has passed the step that moves `:forky` for 3 days,
 `forky-freshness` in `nightly-compliance.yml` fails and names the product: open
 the latest runs to see at which step they stopped, or, when the message says
-`held by FORKY_HOLD`, see if the hold is still needed. Each job reads the
-head of main at its start, before the packaging, before the push and before the
-move. When that is not the commit of the run, the rest of the job or the move is
-skipped. Do not run an old run again: dispatch a new
-one. Do not cancel a publish job that has started: a cancel between push and
-signature can leave an unsigned tag. The workflow runs
+`held by FORKY_HOLD`, see if the hold is still needed. Fresh automatic runs
+take turns with one replaceable waiting run. Before the immutable push, each
+product reads the digest behind `:forky` and checks its source commit: the run
+must advance it or refresh the same source with a newer image version
+([ADR-0075](adr/0075-advance-forky-without-waiting-for-main.md)). An unreadable digest or
+source fails before the push. Restore a missing or unusable tag with a verified
+promotion dispatch to a retained image with a readable source. Do not rerun an
+old run; dispatch a fresh one from main. Do not cancel a publish job that has
+started: a cancel between push and signature can leave an unsigned tag. The
+workflow runs
 the same signed path with `SNOSI_BOOTC_SECURE_SUITE=forky`, which selects the
 forky contract
 (`shared/bootc-secure/suite/forky/tree/usr/lib/snosi/bootc-secure.json`), and
 pushes an immutable `forky-<version>` tag. After the checks that `latest`
-needs on trixie, it moves `:forky` of that product to the new digest, unless
-main has moved on or the tag is held
+needs on trixie, it moves `:forky` of that product to the new digest, unless the
+tag is held
 ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). It never moves
 `latest`, and `promote-published-image.sh` refuses a forky promotion. Its
 assembly label equals `assembly.compatibility` in the forky contract, not the
