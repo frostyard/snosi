@@ -1,4 +1,4 @@
-# 0075 — Advance Forky without waiting for main to go quiet
+# 0076 — Advance Forky without waiting for main to go quiet
 
 - **Status:** Proposed
 - **Date:** 2026-12-31
@@ -8,10 +8,9 @@
 The head-of-main gates in ADR-0050, ADR-0051 and ADR-0066 let new merges
 invalidate a build well after it starts. In the 2026-12-31 UTC Actions job
 results, Snow's `:forky` moved at 03:32 in [run 52890740798](https://github.com/frostyard/snosi/actions/runs/52890740798)
-(`b9843c61`, 44 minutes for all four products) and next moved at 14:11 in
+(`b9843c61`) and next moved at 14:11 in
 [run 52974174686](https://github.com/frostyard/snosi/actions/runs/52974174686)
-(`54ecdb7a`). Some runs pushed nothing; [run 52962246124](https://github.com/frostyard/snosi/actions/runs/52962246124)
-(`da20eba7`) did push Snow but did not move its tag. Floe moved more often.
+(`54ecdb7a`). Floe moved more often.
 In the 27 runs created that day and visible at the time of the read, 25 were
 complete; 9 of those had a successful immutable push for at least one product
 and 7 had a successful move. This counts step outcomes, not registry writes
@@ -69,7 +68,8 @@ the hold set to prevent that run moving the tag forward.
 
 ## References
 
-- Amends: [ADR-0050](0050-publish-forky-images-automatically.md),
+- Amends: [ADR-0041](0041-queue-forky-publish-dispatches-per-product-and-mode.md)
+  (workflow-level queue), [ADR-0050](0050-publish-forky-images-automatically.md),
   [ADR-0051](0051-move-the-forky-tag-automatically.md), and the Forky early-exit
   rule of [ADR-0066](0066-build-only-what-a-change-needs-in-ci.md).
 - Builds on: [ADR-0040](0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md).

@@ -415,7 +415,7 @@ have no image. Do not switch a machine that needs `himmelblau` to log in.
 
 Forky publishes only when the build advances the source commit or refreshes the
 same source with a newer image version. It moves `:forky` after trixie's checks
-pass, unless a maintainer has held it ([ADR-0075](adr/0075-advance-forky-without-waiting-for-main.md)). These checks do
+pass, unless a maintainer has held it ([ADR-0076](adr/0076-advance-forky-without-waiting-for-main.md)). These checks do
 not boot the image, so an image can pass them and still fail on your machine. Do
 not follow a `forky-<timestamp>` tag: it always names the same image. A maintainer
 can move `:forky` back to an earlier image. That does not repair a machine that

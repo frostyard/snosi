@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gate for .github/workflows/forky-publish.yml (ADR-0038, ADR-0039, ADR-0040,
-ADR-0041, ADR-0050, ADR-0051, ADR-0075).
+ADR-0041, ADR-0050, ADR-0051, ADR-0076).
 
 The forky publish workflow signs and publishes forky test images of Floe,
 Snow, Snowfield and Sundog, all 4 on an automatic run and 1 product per
@@ -33,7 +33,7 @@ published forky test image. It must:
      before the immutable push and reads the published digest and its source
      commit. The candidate must advance it or refresh the same source with a
      newer image version. The move of :forky remains after all the checks,
-     and only runs when FORKY_HOLD has no value (ADR-0075);
+     and only runs when FORKY_HOLD has no value (ADR-0076);
   5. skip forky-publish when promote is true, and run forky-promote only when
      it is true: main gate, native-build, only contents: read and
      packages: write (no id-token, no attestations), no expression inside a
@@ -45,7 +45,7 @@ published forky test image. It must:
      product and the same for publish and promote, which both write :forky
      (ADR-0051), with queue max. Only fresh automatic runs share a
      workflow-level group with one replaceable waiting run. No group cancels
-     a started job (ADR-0075);
+     a started job (ADR-0076);
   7. keep fail-fast false, so that a failed product cannot cancel another one
      between push and signature, build at most 2 products at a time, because
      trixie shares the runners, and stop a hung build before the push.
@@ -389,7 +389,7 @@ def check_concurrency(lines: list[str]) -> list[str]:
     errors: list[str] = []
     if (found := [line for line in code(top_block(lines, "concurrency") or []) if line.strip()]) != RUN_CONCURRENCY:
         errors.append(
-            "automatic runs must take turns and never replace each other (ADR-0050):\n"
+            "fresh automatic runs must share one replaceable pending slot without cancelling a started run (ADR-0076):\n"
             f"  expected {RUN_CONCURRENCY}\n  actual   {found}"
         )
     for name, group in ((JOB, PUBLISH_GROUP), (PROMOTE_JOB, PROMOTE_GROUP)):
@@ -498,7 +498,8 @@ def run_with_gh(script: str, answers: dict, env: dict | None = None, cwd: Path |
             ["bash", "-c", script],
             env={
                 **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GH_ANSWERS": str(root / "answers"), "GH_TOKEN": "token",
-                "GITHUB_OUTPUT": str(root / "output"),                "GITHUB_STEP_SUMMARY": str(root / "summary"), "GITHUB_REPOSITORY": "frostyard/snosi", **(env or {}),
+                "GITHUB_OUTPUT": str(root / "output"),
+                "GITHUB_STEP_SUMMARY": str(root / "summary"), "GITHUB_REPOSITORY": "frostyard/snosi", **(env or {}),
             },
             cwd=cwd,
             capture_output=True, text=True, check=False,
@@ -1365,7 +1366,7 @@ def self_test(forky_text: str, images_text: str) -> int:
         "a waiting publish job can be replaced": lambda t: _replace_nth(t, QUEUE + "\n", "", 1),
         "a waiting promote job can be replaced": sub_last(QUEUE + "\n", ""),
         "automatic runs that cancel each other": sub("  cancel-in-progress: false\n", "  cancel-in-progress: true\n"),
-        # ADR-0075: registry ancestry must gate all publication writes.
+        # ADR-0076: registry ancestry must gate all publication writes.
         "no check before the push": sub(f"      - name: {FORWARD_STEP}\n", "      - name: Something else\n"),
         "a check before the push that some events skip": sub(
             f"      - name: {FORWARD_STEP}\n",
@@ -1596,7 +1597,8 @@ def self_test(forky_text: str, images_text: str) -> int:
     if not check(forky_text, images_mutated):
         print(f"{PREFIX} FAIL self-test mutation passed: secure-build step added", file=sys.stderr)
         failures += 1
-    # A product description changed in secure-build must fail the select table.    images_mutated = images_text.replace('description: "Sundog Linux OS Image"', 'description: "Sundog OS"', 1)
+    # A product description changed in secure-build must fail the select table.
+    images_mutated = images_text.replace('description: "Sundog Linux OS Image"', 'description: "Sundog OS"', 1)
     if images_mutated == images_text or not check(forky_text, images_mutated):
         print(f"{PREFIX} FAIL self-test mutation passed: secure-build description changed", file=sys.stderr)
         failures += 1

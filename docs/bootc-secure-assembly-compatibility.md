@@ -461,7 +461,7 @@ only) builds the forky products (Floe, Snow, Snowfield and Sundog on an
 automatic run, 1 of them on a dispatch) with `SNOSI_BOOTC_SECURE_SUITE=forky`,
 assembles and validates the secure artifact against the forky contract, and
 publishes it under an immutable `forky-<version>` test tag if it advances the
-published commit or refreshes the same source with a newer version (ADR-0075).
+published commit or refreshes the same source with a newer version (ADR-0076).
 It moves `:forky` after the pushed image passes its checks, unless the tag is
 held. A `promote=true` dispatch can move it back (ADR-0051).
 

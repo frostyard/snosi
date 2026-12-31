@@ -484,7 +484,7 @@ Before pushing, the product job reads the current `:forky` config by its
 registry digest and checks the source commit. The candidate must descend
 from it or have the same commit with a newer version; unreadable state fails
 before any registry write. A rerun also needs the current head of main
-([ADR-0075](docs/adr/0075-advance-forky-without-waiting-for-main.md)).
+([ADR-0076](docs/adr/0076-advance-forky-without-waiting-for-main.md)).
 After the checks that trixie's `latest` needs, the run moves `:forky`
 unless `FORKY_HOLD` has a value (ADR-0051).
 `SNOSI_BOOTC_SECURE_SUITE=forky` selects the forky contract (ADR-0038,

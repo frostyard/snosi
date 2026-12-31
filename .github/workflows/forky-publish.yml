@@ -2,7 +2,7 @@
 # (ADR-0038, ADR-0039) automatically (ADR-0050) and move the `:forky` tag of
 # each product to the new image when it has passed the checks that move
 # trixie's latest, if it advances the published revision (or refreshes the same
-# revision) and the tag is not held (ADR-0075). Or, by dispatch, move `:forky` of 1 product back
+# revision) and the tag is not held (ADR-0076). Or, by dispatch, move `:forky` of 1 product back
 # to an already published forky test image (ADR-0040).
 #
 # The Debian release is a build input (ADR-0037): `mkosi --release forky`
@@ -121,7 +121,7 @@ permissions: {}
 
 # Keep only the most recently queued fresh automatic run waiting. Dispatches
 # and reruns do not replace it; their writing jobs still take turns in the
-# product group below (ADR-0075).
+# product group below (ADR-0076).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name != 'workflow_dispatch' && github.run_attempt == 1 && 'automatic' || github.run_id }}
   cancel-in-progress: false
@@ -793,7 +793,7 @@ jobs:
             echo '### Forky test image (test image, no support claim)'
             echo
             if [[ $ELIGIBLE != true ]]; then
-              echo "- Not published: stale replay or candidate does not advance \`$IMAGE:forky\` (ADR-0075)"
+              echo "- Not published: stale replay or candidate does not advance \`$IMAGE:forky\` (ADR-0076)"
               exit 0
             fi
             echo "- Tag: \`$IMAGE:$TAG\` (immutable; latest did not move)"

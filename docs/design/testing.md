@@ -525,7 +525,7 @@ writing jobs, `fail-fast: false`, `max-parallel: 2` and the build time limits.
 The pre-push guard is exercised with a real Git commit graph and stub registry
 and GitHub responses: advancing while main moves, refreshing the same source,
 skipping older and unrelated commits, reruns after rollback, and failing closed
-on unreadable registry or Git state ([ADR-0075](../adr/0075-advance-forky-without-waiting-for-main.md)).
+on unreadable registry or Git state ([ADR-0076](../adr/0076-advance-forky-without-waiting-for-main.md)).
 Signing-key removal and the final disk-space report still run on failure.
 The test holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs

@@ -1,6 +1,6 @@
 # 0041 — Queue forky-publish dispatches per product and per mode
 
-- **Status:** Accepted; amended by [ADR-0050](0050-publish-forky-images-automatically.md) (the group moves from the workflow to each job, and a new run no longer replaces the waiting one) and by [ADR-0051](0051-move-the-forky-tag-automatically.md) (publish and promote both write `:forky` and share 1 group per product)
+- **Status:** Accepted; amended by [ADR-0050](0050-publish-forky-images-automatically.md) (the group moves from the workflow to each job, and a new run no longer replaces the waiting one) and by [ADR-0051](0051-move-the-forky-tag-automatically.md) (publish and promote both write `:forky` and share 1 group per product); [ADR-0076](0076-advance-forky-without-waiting-for-main.md) limits only the fresh automatic workflow queue to one pending run
 - **Date:** 2026-11-15
 
 ## Context

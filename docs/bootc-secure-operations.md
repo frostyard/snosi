@@ -130,7 +130,7 @@ the latest runs to see at which step they stopped, or, when the message says
 take turns with one replaceable waiting run. Before the immutable push, each
 product reads the digest behind `:forky` and checks its source commit: the run
 must advance it or refresh the same source with a newer image version
-([ADR-0075](adr/0075-advance-forky-without-waiting-for-main.md)). An unreadable digest or
+([ADR-0076](adr/0076-advance-forky-without-waiting-for-main.md)). An unreadable digest or
 source fails before the push. Restore a missing or unusable tag with a verified
 promotion dispatch to a retained image with a readable source. Do not rerun an
 old run; dispatch a fresh one from main. Do not cancel a publish job that has
