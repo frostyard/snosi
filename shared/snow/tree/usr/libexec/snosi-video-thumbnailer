@@ -1,0 +1,34 @@
+#!/bin/bash
+# Keep Files responsive when a video cannot be decoded or is unreasonably large.
+set -euo pipefail
+
+[[ $# -eq 3 ]] || exit 2
+input=$1
+output=$2
+size=$3
+max_bytes=$((1 * 1024 * 1024 * 1024))
+
+[[ $size =~ ^[1-9][0-9]*$ ]] || exit 2
+(( size <= 2048 )) || exit 2
+[[ -f $input ]] || exit 1
+bytes=$(stat --format=%s -- "$input")
+(( bytes <= max_bytes )) || exit 1
+
+rm -f -- "$output"
+tmp=$(mktemp -- "${output}.tmp.XXXXXX")
+rm -f -- "$tmp"
+cleanup() {
+    rm -f -- "$tmp" "$output"
+}
+trap cleanup EXIT
+
+# The thumbnail service is asynchronous, but bound this decoder as an
+# additional guard against a hostile file tying up a worker indefinitely.
+ulimit -v 1048576
+if ! timeout --signal=TERM --kill-after=2s 15s \
+    ffmpegthumbnailer -i "$input" -o "$tmp" -s "$size" -f; then
+    exit 1
+fi
+[[ -s $tmp ]] || exit 1
+mv -- "$tmp" "$output"
+trap - EXIT

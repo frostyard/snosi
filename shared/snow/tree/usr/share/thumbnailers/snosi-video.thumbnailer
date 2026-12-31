@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=/usr/libexec/snosi-video-thumbnailer
+Exec=/usr/libexec/snosi-video-thumbnailer %i %o %s
+MimeType=video/mp4;video/quicktime;video/webm

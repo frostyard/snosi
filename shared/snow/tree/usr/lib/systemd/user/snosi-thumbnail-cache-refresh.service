@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Refresh failed Files thumbnail cache entries
+After=graphical-session-pre.target
+Before=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/snosi-thumbnail-cache-refresh
+
+[Install]
+WantedBy=graphical-session.target

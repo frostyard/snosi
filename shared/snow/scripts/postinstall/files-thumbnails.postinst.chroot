@@ -1,0 +1,29 @@
+#!/bin/bash
+# Keep Snow's bounded Files providers, after proving Debian installed the
+# ffmpegthumbnailer executable and its upstream descriptor.
+set -euo pipefail
+
+video_descriptor=/usr/share/thumbnailers/ffmpegthumbnailer.thumbnailer
+for path in \
+    "$video_descriptor" \
+    /usr/share/thumbnailers/snosi-video.thumbnailer \
+    /usr/share/thumbnailers/snosi-pdf.thumbnailer \
+    /usr/libexec/snosi-video-thumbnailer \
+    /usr/libexec/snosi-pdf-thumbnailer \
+    /usr/libexec/snosi-thumbnail-cache-refresh \
+    /usr/lib/systemd/user/snosi-thumbnail-cache-refresh.service \
+    /usr/bin/ffmpegthumbnailer \
+    /usr/bin/pdftocairo; do
+    [[ -f $path ]] || {
+        echo "Files thumbnail dependency is missing: $path" >&2
+        exit 1
+    }
+done
+
+grep -Eq '^Exec=.*ffmpegthumbnailer.*%i.*%o.*%s' "$video_descriptor" || {
+    echo "ffmpegthumbnailer's upstream descriptor is not the expected Files provider" >&2
+    exit 1
+}
+# Remove the unbounded package command after installing Snow's same-MIME
+# descriptor, so Files has one worker for each handled video type.
+rm -f -- "$video_descriptor"

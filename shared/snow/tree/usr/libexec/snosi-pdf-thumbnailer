@@ -1,0 +1,34 @@
+#!/bin/bash
+# Render a PDF's first page without making the host PDF viewer a visible app.
+set -euo pipefail
+
+[[ $# -eq 3 ]] || exit 2
+input=$1
+output=$2
+size=$3
+max_bytes=$((128 * 1024 * 1024))
+
+[[ $size =~ ^[1-9][0-9]*$ ]] || exit 2
+(( size <= 2048 )) || exit 2
+[[ -f $input ]] || exit 1
+bytes=$(stat --format=%s -- "$input")
+(( bytes <= max_bytes )) || exit 1
+
+rm -f -- "$output"
+tmp=$(mktemp -- "${output}.tmp.XXXXXX")
+rm -f -- "$tmp"
+cleanup() {
+    rm -f -- "${tmp}.png" "$tmp" "$output"
+}
+trap cleanup EXIT
+
+# A parser failure must leave no partial thumbnail. Keep PDF rendering bounded
+# even if the file asks Poppler to do unusually expensive work.
+ulimit -v 1048576
+if ! timeout --signal=TERM --kill-after=2s 15s \
+    pdftocairo -png -singlefile -f 1 -l 1 -scale-to "$size" "$input" "$tmp"; then
+    exit 1
+fi
+[[ -s ${tmp}.png ]] || exit 1
+mv -- "${tmp}.png" "$output"
+trap - EXIT
