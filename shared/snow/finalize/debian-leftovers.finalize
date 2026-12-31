@@ -1,0 +1,36 @@
+#!/bin/bash
+# Hide Debian desktop leftovers while preserving package data and user choices.
+set -euo pipefail
+: "${BUILDROOT:?BUILDROOT must name the assembled image}"
+
+properties="$BUILDROOT/usr/share/gnome-background-properties"
+if [[ -d $properties ]]; then
+    rm -f "$properties"/debian-*.xml
+fi
+
+hide_desktop_file() {
+    local file=$1
+    if [[ -f $file ]] && ! grep -Fxq 'NoDisplay=true' "$file"; then
+        sed -i '/^\[Desktop Entry\]$/a NoDisplay=true' "$file"
+    fi
+}
+
+hidden=0
+while IFS= read -r -d '' file; do
+    hide_desktop_file "$file"
+    hidden=1
+done < <(find "$BUILDROOT/usr/share" -type f -name 'vim.desktop' -print0)
+[[ $hidden -eq 1 ]] || {
+    echo 'Snow Debian leftovers: vim.desktop was not found' >&2
+    exit 1
+}
+
+hidden=0
+while IFS= read -r -d '' file; do
+    hide_desktop_file "$file"
+    hidden=1
+done < <(find "$BUILDROOT/usr/share" -type f -name 'im-config.desktop' -print0)
+[[ $hidden -eq 1 ]] || {
+    echo 'Snow Debian leftovers: im-config.desktop was not found' >&2
+    exit 1
+}
