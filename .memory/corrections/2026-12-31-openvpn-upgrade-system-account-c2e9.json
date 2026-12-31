@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Trixie Snow and Snowfield OpenVPN account on bootc upgrades",
+  "correction": "A package postinst creates an account in the new factory image, but an upgraded host can keep its local account database. Trixie needs a boot-time sysusers declaration for nm-openvpn so the account exists before tmpfiles creates its home and NetworkManager starts a VPN.",
+  "evidence": "Review of 42af9031; a Trixie systemd 257 scratch root with a local account and no nm-openvpn reproduced tmpfiles exit 65. Applying the new sysusers rule before tmpfiles created the correctly owned home; a second run and a root with an existing nm-openvpn account preserved IDs.",
+  "promoted_to": ""
+}
