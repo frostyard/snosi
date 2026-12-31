@@ -433,9 +433,9 @@ immediately. Bazaar results are as old as the store's last refresh.
 
 Snow and Snowfield check for Flatpak updates in the background while you
 are signed in to the desktop. No check runs in the greeter or when the
-session type cannot be confirmed. `snow-flatpak-update.timer`
-first runs about 15–30 minutes after sign-in, then tries again roughly every
-6 hours. It checks your per-user installation and the default system-wide
+session type cannot be confirmed. By default, `snow-flatpak-update.timer`
+starts at sign-in and schedules a first check about 15–30 minutes later,
+then tries again roughly every 6 hours. It checks your per-user installation and the default system-wide
 installation without asking for a password. A per-user app can keep using
 its system-wide runtime. The updater leaves sandbox access changes and
 updates it cannot verify for manual review in Bazaar. If an update needs a
@@ -449,9 +449,15 @@ pause it.
 The app store does not show a switch for Snow's background updates. If you
 previously enabled Bazaar's own **Automatic** updates, its updater stays
 enabled and its choice remains visible until you select **Manual**. Snow
-respects a saved **Manual** choice; it does not change Bazaar's settings.
+respects a saved **Manual** choice. The background updater does not change
+Bazaar's settings.
 
-To stop future Snow checks for your account, run:
+If your version of Snow Manager shows **Update apps automatically** under
+**Updates → Flatpak**, use it to stop or resume Snow's checks for your
+account. Turning it on clears a saved Bazaar **Manual** choice, if any,
+without turning on Bazaar's own updater. You do not need to sign out.
+
+To stop future Snow checks from a terminal instead, run:
 
 ```sh
 systemctl --user mask --now snow-flatpak-update.timer
@@ -465,10 +471,15 @@ leaves Bazaar's own updater off; it does not select **Automatic**:
 flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
 ```
 
-If you also masked the timer, run
-`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
-Other signed-in accounts have their own settings and can still update shared
-apps.
+If you masked the timer, remove the mask and start it in your current session:
+
+```sh
+systemctl --user unmask snow-flatpak-update.timer
+systemctl --user start snow-flatpak-update.timer
+```
+
+Manual checks and updates still work. Other signed-in accounts have their own
+settings and can still update shared apps.
 See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
 transaction and network checks.
 

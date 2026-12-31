@@ -23,7 +23,8 @@ GDM is up, but a greeter cannot start a Flatpak check: GDM 51's dynamic
 `gdm-greeter` UID is not in the low system range, and domain users can also
 have high UIDs, so a UID range is not a session check.
 A user mask wins. Also check Bazaar's explicit `auto-update=false` user
-value in its Flatpak GLib settings keyfile. Do not copy or rewrite settings.
+value in its Flatpak GLib settings keyfile. The updater does not copy or
+rewrite settings.
 The unset key is not a recorded opt-out.
 
 Ship `/etc/bazaar/bazaar.yaml` with `hide-auto-update-options: true`,
@@ -35,7 +36,8 @@ For users, `systemctl --user mask --now snow-flatpak-update.timer` stops
 future Snow checks. The [desktop guide](../design/overview.md#automatic-flatpak-updates)
 gives the `flatpak run … gsettings reset io.github.kolunmi.Bazaar auto-update`
 command to clear a saved **Manual** opt-out without enabling Bazaar's updater,
-and the unmask command to reverse a timer mask.
+and the commands to unmask and start the timer. It also describes the
+separate user-confirmed control in Snow Manager, when available.
 
 Use the host's libflatpak with interaction disabled, as the signed-in user.
 Use its default dependency sources, like the Flatpak CLI, so a per-user app
