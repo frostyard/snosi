@@ -772,9 +772,12 @@ suffix, plus `.dll`, `.sys`, `.efi`, `.bat`, `.url`, `.lnk` and `.msi`. It
 exercises Wine's claims in system and user locations, checks the Bottles
 handoff, and verifies that `.bat` and `.url` open in Text Editor or a saved
 `text/plain` default when Bottles does not claim them. Without a text handler
-those files show help. The fixture compares MSI and ordinary file defaults
-before and after the override. A synthetic Files launch context checks both
-`Open` platform-data fields on a warm D-Bus editor for `.bat` and `.url`,
+those files show help. It checks that the Windows program and shortcut help
+says the file is made for Windows and Snow did not run it, while `.deb`,
+AppImage and `.bat`/`.url` fallback help keeps the original text, and that no
+file path or content enters the window. The fixture compares MSI and ordinary
+file defaults before and after the override. A synthetic Files launch context
+checks both `Open` platform-data fields on a warm D-Bus editor for `.bat` and `.url`,
 and both environment variables on a stub Bottles `Exec`. A cold D-Bus
 package viewer also checks the startup-ID fallback. These checks do not
 exercise Files, the real apps, or compositor focus in a live session.
@@ -784,9 +787,9 @@ present. Log in after deploying the image so the user environment generator
 has run. Use a disposable user and an inert Debian package.
 
 1. With no saved default and no package viewer, double-click the `.deb` in
-   Files. It shows **How to get apps on Snow** instead of opening File Roller.
-   Close dismisses the window; Open App Store opens Bazaar without the file.
-   File Roller is still offered in **Open With**.
+   Files. It shows **How to get apps on Snow** instead of opening File Roller,
+   with no sentence about Windows. Close dismisses the window; Open App Store
+   opens Bazaar without the file. File Roller is still offered in **Open With**.
 2. Install a package viewer that registers the Debian package MIME type but
    do not set it as the default. Double-click the same `.deb`. The viewer
    gets the file without showing Snow's help. Do not install the package.
@@ -799,11 +802,13 @@ Then use inert Windows samples on each suite:
 
 1. With no saved default and no Wine or Bottles, double-click recognized
    `.exe`, `.scr`, `.com`, `.dll`, `.sys`, `.efi` and extensionless Windows
-   executable samples and an inert `.lnk`. Expect Snow's help. Double-click
-   `.bat` and `.url`; expect Text Editor. Leave it running, put Files in
-   front, and open each again. Verify that Text Editor comes forward with
-   the file, as on stock Snow. Change the default for `text/plain` and
-   verify both open in the newly selected app.
+   executable samples and an inert `.lnk`. Expect Snow's help saying the file
+   is made for Windows, so Snow did not run it. Double-click `.bat` and
+   `.url`; expect Text Editor. Leave it running, put Files in front, and open
+   each again. Verify that Text Editor comes forward with the file, as on
+   stock Snow. Change the default for `text/plain` and verify both open in the
+   newly selected app. If no text app is installed, `.bat` and `.url` show
+   help without the Windows sentence.
 2. Repeat with Wine installed in each supported scope. The same files still
    show help or open in the text app as above; none goes to Wine. Check that
    Wine and File Roller remain in **Open With** where they claim the type.

@@ -425,7 +425,11 @@ default (normally Text Editor) before showing help. It does not hand those
 files to Wine. Wine and File Roller remain in Open With where they claim the
 type. Explicit defaults for the file's type still win. All handoffs through
 this opener keep the caller's startup metadata using GIO, so a running app
-that supports startup notification can use it to request focus.
+that supports startup notification can use it to request focus. When the
+window opens for a Windows program or shortcut, it also says that the file is
+made for Windows, so Snow did not run it. The opener passes that fact without
+forwarding the file; help for Debian packages, AppImages and `.bat`/`.url`
+files that find no text app keeps the original text.
 See the [VM checks](testing.md#snow-app-downloads).
 
 ### Overview search providers
