@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Run after the kiosk has released its terminal and (on tty1) cleared it.
+[Unit]
+Description=Show how to continue on /dev/%I after the console installer stops
+
+[Service]
+Type=oneshot
+TTYPath=/dev/%I
+TTYVTDisallocate=no
+StandardOutput=tty
+StandardError=journal
+ExecStart=/usr/bin/printf '%%s\n' 'Restart the computer to continue.'

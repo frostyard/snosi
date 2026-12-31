@@ -14,13 +14,14 @@
 # added here, switch to the imperative `ExecStartPre=-systemctl stop
 # getty@tty1.service` pattern instead.
 #
-# A crashed TUI retries without giving up tty1 to the diagnostic unit.
-# Only terminal failure (e.g. three crashes in 60 s) prints the diagnostic.
+# A failed TUI retries without giving up tty1. A clean exit may mean
+# Quit or a completed installation, so do not restart on status 0.
 [Unit]
 Description=firn installer (TUI kiosk on tty1)
 Conflicts=getty@tty1.service
 After=getty@tty1.service firn-gui.service systemd-user-sessions.service
-OnFailure=firn-kiosk-unavailable.service
+OnFailure=firn-kiosk-stopped@tty1.service
+OnSuccess=firn-kiosk-stopped@tty1.service
 StartLimitIntervalSec=60
 StartLimitBurst=3
 
