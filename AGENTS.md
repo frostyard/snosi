@@ -233,7 +233,8 @@ so do not rename `shared/native-ab/keys/`. Private keys never enter images:
 `shared/security/no-private-keys.finalize` fails any OCI, sysext or installer
 ISO build that ships a build-time private key (ADR-0019); the image finalize
 removes SSH host keys and ssl-cert's snakeoil pair, and the ISO postinst
-removes its SSH host keys, which sshd-keygen regenerates on every boot.
+removes its SSH host keys. The shared sshd-keygen drop-in checks for a
+missing ed25519 host key instead of gating on first boot.
 `docs/bootc-secure-operations.md` governs support claims and lifecycle gates;
 fixture success does not establish production Secure Boot support.
 The sealed UKI command line is `rw composefs=?<digest> lockdown=integrity`

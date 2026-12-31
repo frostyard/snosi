@@ -533,6 +533,16 @@ initramfs of every product that ships it, and the sealed
 `splash` argument selects the graphical theme
 ([ADR-0033](../adr/0033-seal-the-plymouth-splash-into-the-secure-uki-command-line.md)).
 
+### Snow SSH enablement
+
+[ADR-0080](../adr/0080-leave-ssh-off-on-new-snow-installs.md) adds the
+`08-snow-ssh.preset` file to the shared Snow/Snowfield tree. The build guard
+checks for SSH listener enablement in both the stripped manifest and
+systemd's remaining unit links. `snow-ssh-first-boot.service` waits for `/var`
+and checks Firn's key paths only on a true first boot. The enablement-model
+migration shadows the SSH preset in `/run` for its one migration boot.
+See the [SSH validation matrix](testing.md#snow-ssh-default).
+
 ## Snow vhost-vsock access
 
 Snow and Snowfield ship `72-snow-vhost-vsock.rules` in their common image tree
