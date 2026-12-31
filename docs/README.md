@@ -93,6 +93,7 @@ states intent; the categories below hold the record.
 - [adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md](adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md) — **Proposed:** give GTK 3 Flatpaks stock Adwaita variants when the Settings portal names a Snow theme, without changing native GTK or user settings
 - [adr/0071-offer-appimage-help-on-snow.md](adr/0071-offer-appimage-help-on-snow.md) — **Proposed:** offer help for both AppImage types without setting a system default
 - [adr/0073-review-flatpak-permission-changes.md](adr/0073-review-flatpak-permission-changes.md) — **Proposed:** update Flatpaks automatically only when sandbox access is unchanged
+- [adr/0074-offer-download-help-for-debian-packages.md](adr/0074-offer-download-help-for-debian-packages.md) — **Proposed:** offer Snow app help for Debian packages without removing installed handlers
 
 ### Design
 
