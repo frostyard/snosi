@@ -95,6 +95,7 @@ states intent; the categories below hold the record.
 - [adr/0071-offer-appimage-help-on-snow.md](adr/0071-offer-appimage-help-on-snow.md) — **Proposed:** offer help for both AppImage types without setting a system default
 - [adr/0073-review-flatpak-permission-changes.md](adr/0073-review-flatpak-permission-changes.md) — **Proposed:** update Flatpaks automatically only when sandbox access is unchanged
 - [adr/0074-offer-download-help-for-debian-packages.md](adr/0074-offer-download-help-for-debian-packages.md) — **Proposed:** offer Snow app help for Debian packages without removing installed handlers
+- [adr/0076-offer-download-help-for-windows-programs.md](adr/0076-offer-download-help-for-windows-programs.md) — **Proposed:** offer Snow app help instead of running or extracting Windows programs by default
 
 ### Design
 
