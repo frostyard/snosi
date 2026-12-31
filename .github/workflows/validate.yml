@@ -614,6 +614,9 @@ jobs:
       - name: Test preset reconciliation with real systemctl --root
         run: ./test/preset-reconcile-test.sh
 
+      - name: Test mobile broadband preset enablement
+        run: ./test/modemmanager-preset-test.sh
+
       - name: Test journald configuration discovery
         run: python3 ./test/journald-config-test.py
 
