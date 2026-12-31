@@ -1,0 +1,5 @@
+[Default Applications]
+# Put these defaults after other XDG data directories so earlier defaults win.
+# PE and DOS executables inherit x-msdownload; do not set child defaults.
+application/vnd.debian.binary-package=org.frostyard.Snow.AppDownload.desktop;
+application/x-msdownload=org.frostyard.Snow.AppDownload.desktop;

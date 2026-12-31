@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Send a desktop file open to its installed handler, or show Snow's help."""
+
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+DEB = "application/vnd.debian.binary-package"
+WINDOWS = "application/x-msdownload"
+HELP = "/usr/libexec/snow-app-install-help"
+DOWNLOAD = "org.frostyard.Snow.AppDownload.desktop"
+ROLLER = "org.gnome.FileRoller.desktop"
+
+
+def handler(content_type, file):
+    windows = Gio.content_type_is_a(content_type, WINDOWS)
+    if content_type != DEB and not windows:
+        return None
+
+    excluded = {DOWNLOAD}
+    specific = None
+    if content_type == DEB or file.get_basename().lower().endswith(".exe"):
+        excluded.add(ROLLER)
+        # Do not forward to generic handlers for ancestors such as x-executable.
+        specific = {app.get_id() for app in Gio.AppInfo.get_recommended_for_type(content_type)}
+        if windows and content_type != WINDOWS:
+            specific.update(app.get_id() for app in Gio.AppInfo.get_recommended_for_type(WINDOWS))
+
+    # This respects GIO's association order and removals, but does not reapply
+    # the system default that brought us here. For non-EXE siblings that share
+    # the Windows MIME type (e.g. DLLs), keep the ordinary associations intact.
+    return next((app for app in Gio.AppInfo.get_all_for_type(content_type)
+                 if app.get_id() not in excluded
+                 and (specific is None or app.get_id() in specific)
+                 and (file.is_native() or app.supports_uris())), None)
+
+
+def main():
+    if len(sys.argv) == 2:
+        file = Gio.File.new_for_commandline_arg(sys.argv[1])
+        try:
+            info = file.query_info("standard::content-type", Gio.FileQueryInfoFlags.NONE, None)
+        except GLib.Error:
+            pass
+        else:
+            app = handler(info.get_content_type(), file)
+            if app is not None:
+                # Preserve the desktop entry's normal file/URI and Flatpak
+                # forwarding semantics. Never build a shell command from a file.
+                try:
+                    app.launch([file], None)
+                except GLib.Error as error:
+                    print(f"snow-open-app-download: {error}", file=sys.stderr)
+                else:
+                    return
+
+    os.execv(HELP, [HELP])
+
+
+if __name__ == "__main__":
+    main()

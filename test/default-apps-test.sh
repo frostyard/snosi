@@ -11,6 +11,12 @@ help_data=/usr/share/snow/app-install-help
 shipped_help="$tree$help_data/applications"
 type1=application/x-iso9660-appimage
 type2=application/vnd.appimage
+download=org.frostyard.Snow.AppDownload.desktop
+download_exec=/usr/libexec/snow-open-app-download
+deb=application/vnd.debian.binary-package
+windows=application/x-msdownload
+pe=application/vnd.microsoft.portable-executable
+msi=application/x-msi
 
 fail() { echo "default-apps-test: $*" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$1"; }
@@ -51,6 +57,11 @@ if grep -Fq "$help_id.desktop" "$list"; then
 fi
 [[ ! -e $tree/usr/share/applications/$help_id.desktop ]] ||
     fail 'app install help must not compete in the main applications directory'
+{ printf '[Default Applications]\n'; printf '%s=%s;\n' "$deb" "$download" "$windows" "$download"; } |
+    cmp -s - <(sed '/^#/d' "$shipped_help/gnome-mimeapps.list") ||
+    fail 'download defaults must change only the Debian package type and the Windows parent type'
+grep -Eq '^ +python3-gi$' "$root/shared/packages/snow/mkosi.conf" ||
+    fail 'both suites must ship Python GIO bindings for download handoff'
 pass 'static default-app associations and shared-path guards'
 
 command -v gio >/dev/null 2>&1 || fail 'gio is required (libglib2.0-bin)'
@@ -322,5 +333,115 @@ make_desktop example.CustomHandler nautilus "$type2;"
 run_gio mime "$type2" example.CustomHandler.desktop
 expect_mime "$type2" example.CustomHandler.desktop
 pass 'GIO preserves user-selected handlers for both AppImage variants'
+
+# Exercise actual GIO activation with inert files and desktop entry commands.
+# Retain the real MIME claims relevant here (including the legacy alias),
+# not the Flatpak commands, for File Roller and Bottles.
+rm -f "$config/mimeapps.list" "$work/store"
+sed -i 's/^exit 0$/exit 1/' "$bin/zenity"
+roller_id=${roller%.desktop}
+make_desktop "$roller_id" 'record-open roller' "application/zip;$deb;application/x-ms-dos-executable;" "$system_exports/applications"
+make_desktop example.MsiHandler 'record-open msi' "$msi;"
+make_desktop example.GenericExecutable 'record-open generic' 'application/x-executable;'
+update-desktop-database "$apps"
+update-desktop-database "$system_exports/applications"
+cat > "$bin/record-open" <<EOF_RECORD
+#!/bin/sh
+printf '%s\n' "\$@" > "$work/opened.tmp"
+mv "$work/opened.tmp" "$work/opened"
+EOF_RECORD
+chmod +x "$bin/record-open"
+
+printf '!<arch>\ndebian-binary   0           0     0     100644  4         `\n2.0\n' > "$work/sample package.deb"
+printf 'MZ' > "$work/sample parent.exe"
+{ printf 'MZ'; head -c 62 /dev/zero; printf 'PE\0\0'; head -c 256 /dev/zero; } > "$work/--sample PE.exe"
+cp "$work/--sample PE.exe" "$work/sample PE.dll"
+printf '\320\317\021\340\241\261\032\341' > "$work/sample.msi"
+test_deb="$work/sample package.deb"
+test_exe="$work/sample parent.exe"
+test_pe="$work/--sample PE.exe"
+
+# Without the new settings both downloads go to File Roller in this fixture.
+expect_mime "$deb" "$roller"
+expect_mime "$windows" "$roller"
+expect_mime "$pe" "$roller"
+grep -Fxq "Exec=$download_exec %u" "$shipped_help/$download" || fail 'wrong download desktop command'
+sed "s|^Exec=$download_exec |Exec=$bin/snow-open-app-download |" \
+    "$shipped_help/$download" > "$help_apps/$download"
+sed "s|/usr/libexec/snow-app-install-help|$bin/snow-app-install-help|" \
+    "$tree$download_exec" > "$bin/snow-open-app-download"
+chmod +x "$bin/snow-open-app-download"
+cp "$shipped_help/gnome-mimeapps.list" "$help_apps/"
+update-desktop-database "$help_apps"
+
+expect_roller_offered() {
+    local output
+    output=$(run_gio mime "$1")
+    grep -Fxq $'\t'"$roller" <<< "$output" || fail "File Roller not offered for $1"
+}
+
+expect_download_action() {
+    local file=$1 mime=$2 id=$3 log=$4 chosen=${5:-} i
+    run_gio info -a standard::content-type "$file" | grep -Fx "  standard::content-type: $mime" >/dev/null ||
+        fail "unexpected MIME type for $file"
+    expect_mime "$mime" "$id"
+    rm -f "$work/dialog" "$work/opened"
+    run_gio open "$file"
+    for ((i = 0; i < 200; i++)); do
+        [[ ! -s $work/$log ]] || break
+        sleep .01
+    done
+    [[ -s $work/$log ]] || fail "GIO did not produce $log for $file"
+    if [[ $log == dialog ]]; then
+        grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail 'download help has no store button'
+        [[ ! -e $work/opened && ! -e $work/store ]] || fail 'help launched a handler or the store'
+    else
+        [[ $(head -n 1 "$work/opened") == "$chosen" ]] || fail "wrong handler received $file"
+        # GIO supplies a local path or the corresponding file URI to %u.
+        local uri="file://${file// /%20}"
+        grep -Fxq -- "$file" "$work/opened" || grep -Fxq -- "$uri" "$work/opened" ||
+            fail "handler did not receive the original file: $file"
+        [[ ! -e $work/dialog ]] || fail 'handoff unexpectedly showed the help window'
+    fi
+}
+
+expect_download_action "$test_deb" "$deb" "$download" dialog
+expect_download_action "$test_exe" "$windows" "$download" dialog
+expect_download_action "$test_pe" "$pe" "$download" dialog
+expect_download_action "$work/sample PE.dll" "$pe" "$download" opened roller
+expect_roller_offered "$deb"
+expect_roller_offered "$windows"
+expect_roller_offered "$pe"
+expect_mime application/zip "$roller"
+expect_download_action "$work/sample.msi" "$msi" example.MsiHandler.desktop opened msi
+pass 'GIO switches DEB and Windows EXE to help, keeps File Roller offered and keeps DLL, ZIP and MSI opens'
+
+# Bottles 67.13 claims the Windows parent alias, not the PE subtype. Exercise
+# both Flatpak installation scopes without writing any default for Bottles.
+bottles=com.usebottles.bottles
+for exports in "$system_exports" "$user_exports"; do
+    make_desktop "$bottles" 'record-open bottles' "application/x-ms-dos-executable;$msi;" "$exports/applications"
+    update-desktop-database "$exports/applications"
+    expect_download_action "$test_exe" "$windows" "$download" opened bottles
+    expect_download_action "$test_pe" "$pe" "$download" opened bottles
+    expect_download_action "$test_deb" "$deb" "$download" dialog
+    if [[ $exports == "$system_exports" ]]; then
+        rm -f "$exports/applications/$bottles.desktop"
+        update-desktop-database "$exports/applications"
+    fi
+done
+make_desktop example.PackageViewer 'record-open package-viewer' "$deb;"
+update-desktop-database "$apps"
+expect_download_action "$test_deb" "$deb" "$download" opened package-viewer
+pass 'GIO hands downloads to installed handlers even without saved defaults'
+
+# A user-selected File Roller must bypass the router, including a parent
+# selection for a PE file. The fixture never edits a real user MIME list.
+run_gio mime "$deb" "$roller"
+run_gio mime "$windows" "$roller"
+expect_download_action "$test_deb" "$deb" "$roller" opened roller
+expect_download_action "$test_exe" "$windows" "$roller" opened roller
+expect_download_action "$test_pe" "$pe" "$roller" opened roller
+pass 'GIO preserves explicit choices even with an alternate handler installed'
 
 printf 'default-apps test passed\n'

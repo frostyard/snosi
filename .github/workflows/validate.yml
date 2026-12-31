@@ -172,12 +172,12 @@ jobs:
         run: ./test/first-login-trigger-test.sh
 
       - name: Install GIO MIME fixture dependencies
-        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin shared-mime-info desktop-file-utils
+        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin shared-mime-info desktop-file-utils python3-gi
 
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,
-        # missing suggested apps, AppImage help precedence, and shared MIME
-        # path ownership.
+        # missing suggested apps, app download handoff, AppImage help, and
+        # shared MIME path ownership.
         run: ./test/default-apps-test.sh
 
       - name: Validate the system monitor launcher
