@@ -10,7 +10,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager, redirect_stderr
 from functools import partial
+from io import StringIO
 from pathlib import Path
 from threading import Thread
 from unittest.mock import Mock, patch
@@ -24,6 +26,7 @@ spec = importlib.util.spec_from_loader(loader.name, loader)
 worker = importlib.util.module_from_spec(spec)
 sys.dont_write_bytecode = True
 loader.exec_module(worker)
+from gi.repository import Gio
 
 
 def flatpak(*args):
@@ -177,7 +180,8 @@ class UpdateTest(unittest.TestCase):
             worker.notify_held(new, state_home)
             self.assertEqual(send.call_count, 2)
 
-    def test_update_and_hold_back(self):
+    @contextmanager
+    def isolated_remote(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             variables = {name: str(root / name) for name in (
@@ -193,10 +197,148 @@ class UpdateTest(unittest.TestCase):
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
-                    self.exercise_remote(root, payloads, server.server_port)
+                    yield root, payloads, server.server_port
                 finally:
                     server.shutdown()
                     thread.join()
+
+    def test_update_and_hold_back(self):
+        with self.isolated_remote() as (root, payloads, port):
+            self.exercise_remote(root, payloads, port)
+
+    def test_runtime_moves(self):
+        for scope in ("user", "system"):
+            for case in ("move", "eol", "pinned-eol", "app-access", "runtime-access",
+                         "extension-access", "download", "space"):
+                with self.subTest(scope=scope, case=case):
+                    # libflatpak caches installation paths in-process. Use
+                    # a new process for each pair of disposable installations.
+                    result = subprocess.run(
+                        [sys.executable, __file__, "--runtime-move", scope, case],
+                        capture_output=True, text=True, timeout=30,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def exercise_runtime_move(self, root, payloads, port, scope, case):
+        repo = payloads / "remote"
+        arch = flatpak("--default-arch")
+        app, platform = "org.example.MovingApp", "org.example.Platform"
+        extension = platform + ".Addon"
+        eol = case in {"eol", "pinned-eol", "download", "space"}
+
+        def runtime(name, branch, extra="", end_of_life=False):
+            build = root / (name + "-" + branch)
+            (build / "usr").mkdir(parents=True)
+            (build / "files").mkdir()
+            (build / "files/version").write_text(branch + name)
+            (build / "metadata").write_text(f"[Runtime]\nname={name}\n{extra}")
+            options = ["--end-of-life=fixture retired"] if end_of_life else []
+            flatpak("build-export", "--runtime", *options, repo, build, branch)
+
+        def publish(branch, extra=""):
+            build = root / app
+            (build / "files").mkdir(parents=True, exist_ok=True)
+            (build / "export").mkdir(exist_ok=True)
+            (build / "files/version").write_text(branch)
+            (build / "metadata").write_text(
+                f"[Application]\nname={app}\nruntime={platform}/{arch}/{branch}\n"
+                f"sdk={platform}/{arch}/{branch}\ncommand=probe\n{extra}")
+            flatpak("build-export", repo, build, "test")
+
+        def installed(ref):
+            return subprocess.run(
+                ["flatpak", "info", "--" + scope, "--show-ref", ref],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+            ).returncode == 0
+
+        def app_commit():
+            return flatpak("info", "--" + scope, "--show-commit", app)
+
+        runtime(platform, "old", end_of_life=eol)
+        publish("old")
+        # Populate the fixture system path without the real system helper,
+        # then exercise it through libflatpak's system installation API.
+        install_dir = os.environ["FLATPAK_" + scope.upper() + "_DIR"]
+        with patch.dict(os.environ, FLATPAK_USER_DIR=install_dir):
+            url = f"http://127.0.0.1:{port}/remote" if case == "space" else repo.as_uri()
+            flatpak("remote-add", "--user", "--no-gpg-verify", "fixture", url)
+            if case == "pinned-eol":
+                flatpak("install", "--user", "--noninteractive", "fixture", platform + "//old")
+            flatpak("install", "--user", "--noninteractive", "fixture", app)
+        initial = app_commit()
+        old_ref = f"runtime/{platform}/{arch}/old"
+        new_ref = f"runtime/{platform}/{arch}/new"
+        extension_ref = f"runtime/{extension}/{arch}/new"
+        app_ref = f"app/{app}/{arch}/test"
+        self.assertTrue(installed(old_ref))
+        self.assertFalse(installed(new_ref))
+
+        runtime(platform, "new", f"\n[Extension {extension}]\ndirectory=addon\n"
+                + ("\n[Context]\nshared=network;\n" if case == "runtime-access" else ""))
+        runtime(extension, "new", f"\n[ExtensionOf]\nref={new_ref}\n"
+                + ("\n[Context]\nshared=network;\n" if case == "extension-access" else ""))
+        access = "\n[Context]\nshared=network;\n"
+        data = (f"\n[Extra Data]\nname=payload\nsize=3\n"
+                f"uri=http://127.0.0.1:{port}/late\nchecksum={hashlib.sha256(b'new').hexdigest()}\n")
+        publish("new", access if case == "app-access" else data if case == "download" else "")
+        pending = flatpak("remote-info", "--" + scope, "--show-commit", "fixture", app)
+        permission_case = case in {"app-access", "runtime-access", "extension-access"}
+
+        def new_installation():
+            if scope == "user":
+                return worker.Flatpak.Installation.new_user()
+            if permission_case or os.getuid() == 0:
+                return worker.Flatpak.Installation.new_system()
+            # The unsigned fixture cannot install via the privileged helper.
+            # Exercise the same transaction against a writable view of this
+            # system path. The permission cases use the system API directly,
+            # since review aborts before any helper call.
+            return worker.Flatpak.Installation.new_for_path(Gio.File.new_for_path(install_dir), True)
+
+        held = set()
+        if permission_case:
+            blocked = {"app-access": app_ref, "runtime-access": new_ref,
+                       "extension-access": extension_ref}[case]
+            blocked_commit = flatpak("remote-info", "--" + scope, "--show-commit", "fixture", blocked)
+            self.assertTrue(worker.update(new_installation(), scope, held))
+            self.assertEqual(held, {(scope, app_ref, blocked, blocked_commit)})
+            self.assertEqual(app_commit(), initial)
+            self.assertTrue(installed(old_ref))
+            self.assertFalse(installed(new_ref))
+            return
+
+        if case in {"space", "download"}:
+            # Exercise OSTree's real reserve check without filling the host
+            # filesystem. For download failure, return HTTP 404 for extra data
+            # after libflatpak has resolved and approved the transaction.
+            config = Path(install_dir, "repo/config")
+            original = config.read_text()
+            if case == "space":
+                settings = worker.GLib.KeyFile.new()
+                settings.load_from_file(str(config), worker.GLib.KeyFileFlags.NONE)
+                settings.set_string("core", "min-free-space-size", "999TB")
+                settings.set_integer("core", "min-free-space-percent", 0)
+                config.write_text(settings.to_data()[0])
+            error = StringIO()
+            with redirect_stderr(error):
+                self.assertFalse(worker.update(new_installation(), scope, held))
+            self.assertIn("min-free-space" if case == "space" else "404", error.getvalue())
+            self.assertFalse(held)
+            self.assertEqual(app_commit(), initial)
+            self.assertTrue(installed(old_ref))
+            if case == "space":
+                config.write_text(original)
+            else:
+                (payloads / "late").write_bytes(b"new")
+
+        self.assertTrue(worker.update(new_installation(), scope, held))
+        self.assertFalse(held)
+        self.assertEqual(app_commit(), pending)
+        self.assertTrue(installed(new_ref))
+        self.assertTrue(installed(extension_ref))
+        # Only an unpinned EOL runtime made unused by the successful move
+        # is pruned. The same ref, explicitly installed, stays pinned.
+        self.assertEqual(installed(old_ref), case in {"move", "pinned-eol"})
 
     def exercise_remote(self, root, payloads, port):
         repo, runtime = root / "remote", root / "runtime"
@@ -278,4 +420,10 @@ class UpdateTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) == 4 and sys.argv[1] == "--runtime-move":
+        test = UpdateTest()
+        with test.isolated_remote() as (root, payloads, port), \
+             patch.object(worker, "metered", return_value=False):
+            test.exercise_runtime_move(root, payloads, port, *sys.argv[2:])
+    else:
+        unittest.main()
