@@ -170,7 +170,7 @@ when next rewritten.
 
 - [native-ab-contracts.md](native-ab-contracts.md) — historical native OS contract; §7 public keys and installer ISO publication remain in use
 - [integration-contracts.md](integration-contracts.md) — cross-tool producer→consumer contract map with fragility ratings
-- [bootc-secure-assembly-compatibility.md](bootc-secure-assembly-compatibility.md) — assemble-uki.sh compatibility contract with the pinned bootc (1.17.5)
+- [bootc-secure-assembly-compatibility.md](bootc-secure-assembly-compatibility.md) — assemble-uki.sh compatibility contract with the suite-specific bootc pins
 - [bootc-secure-operations.md](bootc-secure-operations.md) — normative secure-bootc operations runbook (pinned by `test/bootc-secure-docs-test.sh`)
 - [native-ab-publication.md](native-ab-publication.md) — historical native OS publication; ISO publication sections still apply
 - [native-ab-capacities.md](native-ab-capacities.md) — historical native OS partition measurements

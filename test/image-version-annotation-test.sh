@@ -3,9 +3,9 @@
 # Contract test for the image version manifest annotation
 # (frostyard/snosi#1125).
 #
-# bootc (since 1.16.8) reads org.opencontainers.image.version from the OCI
-# manifest annotation. Published snosi images carried only the config label, so
-# `bootc status` showed a null version. Pin the contract:
+# When snosi#1125 was filed, composefs status read the OCI manifest
+# annotation and showed a null version for images that set only the config
+# label. Keep both fields in agreement regardless of reader precedence:
 #  - check-image-version.sh accepts a matching annotation and label, and
 #    rejects a missing annotation, a wrong annotation, a mismatched label,
 #    an image index, and bad arguments; it passes --authfile to skopeo

@@ -413,9 +413,9 @@ and [Forky's Linux 7.3.11](https://sources.debian.org/src/linux/7.3.11-1/)
 emit `erofs (device <id>): failed to read inode meta block (nid: <n>): <errno>`
 (`fs/erofs/inode.c`, `super.c`). For corruption an EROFS message can instead
 say `bogus i_mode (<mode>) @ nid <n>` without printing the returned
-`-EFSCORRUPTED` (`-EUCLEAN`). Bootc 1.17.5 and composefs-rs 0.10.0
-mount the file-backed EROFS metadata layer detached and pass it by fd to
-overlayfs. EROFS logs the lower layer's anonymous major:minor, not the
+`-EFSCORRUPTED` (`-EUCLEAN`). Bootc uses composefs-rs to mount the
+file-backed EROFS metadata layer detached and pass it by fd to overlayfs.
+EROFS logs the lower layer's anonymous major:minor, not the
 `composefs:<digest>` root overlay source that mountinfo exposes.
 A loop device such as `loop14p1` is not that file-backed layer. The
 overlayfs warning `lower file '<name>' has the wrong fs-verity digest`
