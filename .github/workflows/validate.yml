@@ -168,6 +168,11 @@ jobs:
         # image build.
         run: ./test/first-login-trigger-test.sh
 
+      - name: Validate Snow default applications
+        # Static and GIO fixtures cover Snow's system defaults, user precedence,
+        # missing suggested apps and the no-collision shared MIME path.
+        run: ./test/default-apps-test.sh
+
       - name: Validate the system monitor launcher
         # Static guard: Snow's package list installs gnome-system-monitor,
         # /usr/libexec/missioncenter-helper (the old Logomenu System Monitor

@@ -1,0 +1,150 @@
+#!/bin/bash
+# Static and GIO fixtures for Snow's deployment-owned desktop defaults.
+set -euo pipefail
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+tree="$root/shared/snow/tree"
+list="$tree/etc/xdg/gnome-mimeapps.list"
+
+fail() { echo "default-apps-test: $*" >&2; exit 1; }
+pass() { printf 'PASS: %s\n' "$1"; }
+
+[[ -f $list ]] || fail 'shared/snow/tree/etc/xdg/gnome-mimeapps.list is missing'
+[[ ! -e $tree/etc/xdg/mimeapps.list ]] || fail 'Snow must not ship mimeapps.list; it would collide with desktop app sysexts'
+
+expected_associations='x-scheme-handler/mailto=org.mozilla.thunderbird_esr.desktop
+x-scheme-handler/appstream=io.github.kolunmi.Bazaar.desktop
+application/vnd.flatpak.ref=io.github.kolunmi.Bazaar.desktop
+application/vnd.flatpak=io.github.kolunmi.Bazaar.desktop
+application/zip=org.gnome.FileRoller.desktop
+application/x-7z-compressed=org.gnome.FileRoller.desktop
+application/vnd.rar=org.gnome.FileRoller.desktop
+application/x-tar=org.gnome.FileRoller.desktop'
+while IFS= read -r line; do
+    grep -Fqx "$line" "$list" || fail "missing default association: $line"
+done <<< "$expected_associations"
+
+grep -q '^ExtraTrees=%D/shared/snow/tree$' "$root/shared/composition/snow/mkosi.conf" ||
+    fail 'Snow composition does not deliver shared/snow/tree'
+
+# Never claim Flatpak repository files: Warehouse is today's handler and Bazaar
+# does not handle application/vnd.flatpak.repo.
+if grep -Eq 'application/vnd\.flatpak\.repo|\.flatpakrepo|flatpakrepo' "$list"; then
+    fail 'gnome-mimeapps.list must not associate flatpakrepo with Bazaar'
+fi
+
+# The product-owned shared mimeapps.list is reserved by sysext authors.
+for path in $(git -C "$root" grep -l 'mimeapps\.list' -- 'shared/**' 'mkosi.images/**' ':!mkosi.images/github-copilot/mkosi.extra/usr/share/applications/mimeapps.list' ':!docs/**' ':!test/**'); do
+    if [[ $path == shared/snow/* ]]; then
+        fail "Snow payload collides with the sysext-owned shared path: $path"
+    fi
+done
+pass 'static default-app associations and shared-path guards'
+
+command -v gio >/dev/null 2>&1 || fail 'gio is required (libglib2.0-bin)'
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+apps="$work/merged/usr/share/applications"
+data="$work/merged/usr/share"
+config="$work/config"
+system_config="$work/system-config"
+bin="$work/bin"
+mkdir -p "$apps" "$data" "$config" "$system_config" "$bin" "$work/runtime"
+chmod 700 "$work/runtime"
+cp "$list" "$system_config/gnome-mimeapps.list"
+cp "$list" "$system_config/mimeapps.list"
+cp "$list" "$config/mimeapps.list"
+
+make_desktop() {
+    local id=$1 exec=$2 mime=$3
+    cat > "$apps/$id.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$id
+Exec=$exec %u
+MimeType=$mime
+EOF
+}
+for executable in thunderbird firefox bazaar warehouse file-roller nautilus; do
+    printf '#!/bin/sh\nexit 0\n' > "$bin/$executable"
+    chmod +x "$bin/$executable"
+done
+make_desktop org.mozilla.thunderbird_esr thunderbird 'x-scheme-handler/mailto;'
+make_desktop io.github.kolunmi.Bazaar bazaar 'x-scheme-handler/appstream;application/vnd.flatpak.ref;application/vnd.flatpak'
+make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;'
+make_desktop io.github.kolunmi.Warehouse warehouse 'application/vnd.flatpak.ref;application/vnd.flatpak;x-scheme-handler/appstream'
+make_desktop org.gnome.FileRoller file-roller 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
+make_desktop org.gnome.Nautilus nautilus 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
+
+cat > "$apps/mimeinfo.cache" <<'EOF'
+[MIME Cache]
+x-scheme-handler/mailto=org.mozilla.firefox.desktop;
+x-scheme-handler/appstream=io.github.kolunmi.Warehouse.desktop;
+application/vnd.flatpak.ref=io.github.kolunmi.Warehouse.desktop;
+application/vnd.flatpak=io.github.kolunmi.Warehouse.desktop;
+application/zip=org.gnome.Nautilus.desktop;
+application/x-7z-compressed=org.gnome.Nautilus.desktop;
+application/vnd.rar=org.gnome.Nautilus.desktop;
+application/x-tar=org.gnome.Nautilus.desktop;
+EOF
+
+run_gio_mime() {
+    env -i PATH="$bin:/usr/bin:/bin" HOME="$work/home" LC_ALL=C \
+        XDG_CONFIG_HOME="$config" XDG_CONFIG_DIRS="$system_config" \
+        XDG_DATA_HOME="$work/data" XDG_DATA_DIRS="$data" \
+        XDG_RUNTIME_DIR="$work/runtime" XDG_CURRENT_DESKTOP=GNOME \
+        gio mime "$1"
+}
+
+expect_mime() {
+    local mime=$1 desktop=$2 output
+    output=$(run_gio_mime "$mime")
+    grep -Fq "$desktop" <<< "$output" || fail "gio mime $mime resolved without $desktop: $output"
+}
+
+# All-suggested-app case.
+expect_mime x-scheme-handler/mailto org.mozilla.thunderbird_esr.desktop
+expect_mime x-scheme-handler/appstream io.github.kolunmi.Bazaar.desktop
+expect_mime application/vnd.flatpak.ref io.github.kolunmi.Bazaar.desktop
+expect_mime application/vnd.flatpak io.github.kolunmi.Bazaar.desktop
+expect_mime application/zip org.gnome.FileRoller.desktop
+expect_mime application/x-7z-compressed org.gnome.FileRoller.desktop
+expect_mime application/vnd.rar org.gnome.FileRoller.desktop
+expect_mime application/x-tar org.gnome.FileRoller.desktop
+pass 'GIO suggested-app defaults'
+
+# A user choice has higher precedence.
+cat > "$config/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/mailto=org.mozilla.firefox.desktop
+x-scheme-handler/appstream=io.github.kolunmi.Warehouse.desktop
+application/vnd.flatpak.ref=io.github.kolunmi.Warehouse.desktop
+application/vnd.flatpak=io.github.kolunmi.Warehouse.desktop
+application/zip=org.gnome.Nautilus.desktop
+application/x-7z-compressed=org.gnome.Nautilus.desktop
+application/vnd.rar=org.gnome.Nautilus.desktop
+application/x-tar=org.gnome.Nautilus.desktop
+EOF
+expect_mime x-scheme-handler/mailto org.mozilla.firefox.desktop
+expect_mime application/vnd.flatpak.ref io.github.kolunmi.Warehouse.desktop
+expect_mime application/zip org.gnome.Nautilus.desktop
+pass 'GIO user choices override Snow defaults'
+
+# Native/core-only fallthrough: remove suggested desktop entries and restore
+# the user's no-preference state.
+rm -f "$config/mimeapps.list"
+rm -f "$apps/org.mozilla.thunderbird_esr.desktop" \
+      "$apps/io.github.kolunmi.Bazaar.desktop" \
+      "$apps/org.gnome.FileRoller.desktop"
+expect_mime x-scheme-handler/mailto org.mozilla.firefox.desktop
+expect_mime x-scheme-handler/appstream io.github.kolunmi.Warehouse.desktop
+expect_mime application/vnd.flatpak.ref io.github.kolunmi.Warehouse.desktop
+expect_mime application/vnd.flatpak io.github.kolunmi.Warehouse.desktop
+expect_mime application/zip org.gnome.Nautilus.desktop
+expect_mime application/x-7z-compressed org.gnome.Nautilus.desktop
+expect_mime application/vnd.rar org.gnome.Nautilus.desktop
+expect_mime application/x-tar org.gnome.Nautilus.desktop
+pass 'GIO native/core fallback with missing suggested apps'
+
+printf 'default-apps test passed\n'

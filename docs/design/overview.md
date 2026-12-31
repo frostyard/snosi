@@ -285,6 +285,40 @@ core's tokens. `test/snow-gtk-theme-test.py` rejects:
 To change a colour, change the token in core first, copy the file again,
 update the pin and regenerate the wallpaper.
 
+## Default applications
+
+Snow owns a small system default-app table at
+`shared/snow/tree/etc/xdg/gnome-mimeapps.list` (ExtraTrees replaces the
+deployment `/etc/xdg/gnome-mimeapps.list`). It does not ship `mimeapps.list`,
+because feature sysexts can own that shared `/usr/share/applications/mimeapps.list`
+path and the overlay must not replace one another.
+
+The Snow defaults are:
+
+- `mailto:` uses the actual `org.mozilla.thunderbird_esr.desktop` when the
+  first-run offer or a later install provides Thunderbird; otherwise GIO keeps
+  today's mail handler.
+- `.flatpakref`, `.flatpak`, and the `appstream:` scheme use
+  `io.github.kolunmi.Bazaar.desktop`; `.flatpakrepo` is not associated with
+  Bazaar, and Warehouse retains that file type in installations that do not
+  replace the package's existing choice.
+- ZIP, 7z, RAR, and TAR plus common compressed-TAR MIME types use
+  `org.gnome.FileRoller.desktop`. File Roller is the shared archive application
+  offered in Snow's core Flatpak set, so these formats agree instead of ZIP
+  following a Debian name and tar-family files following Files. It is absent in
+  a native/core-only installation, and GIO then falls through to the existing
+  Nautilus/Files associations.
+
+An entry in `~/.config/mimeapps.list` has higher precedence than the system
+table. The table only names desktop IDs; if an app is missing or later removed,
+GIO ignores its stale system entry and uses the remaining cache or user choice.
+The repository check exercises suggested-app, native/core-only, and user-choice
+cases with GIO. A real-session VM also probes `gio mime` and opening one link or
+file of each type; in the native/core-only VM, confirm that no suggested app
+appears and today's handler remains. In the suggested-app VM, confirm that
+Thunderbird, Bazaar, and File Roller are the defaults, while mail and app types
+fall back correctly when those desktop IDs are absent.
+
 ## First login
 
 Snow and Snowfield start chairlift's first run at the first graphical login

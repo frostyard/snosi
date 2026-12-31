@@ -1,0 +1,24 @@
+[Default Applications]
+# Snow-only system defaults. Keep these associations in gnome-mimeapps.list,
+# rather than mimeapps.list, so desktop-product sysexts can own their own
+# shared mimeapps.list association without replacing this file.
+x-scheme-handler/mailto=org.mozilla.thunderbird_esr.desktop
+x-scheme-handler/appstream=io.github.kolunmi.Bazaar.desktop
+application/vnd.flatpak.ref=io.github.kolunmi.Bazaar.desktop
+application/vnd.flatpak=io.github.kolunmi.Bazaar.desktop
+application/zip=org.gnome.FileRoller.desktop
+application/x-7z-compressed=org.gnome.FileRoller.desktop
+application/vnd.rar=org.gnome.FileRoller.desktop
+application/x-tar=org.gnome.FileRoller.desktop
+application/x-bzip1-compressed-tar=org.gnome.FileRoller.desktop
+application/x-bzip2-compressed-tar=org.gnome.FileRoller.desktop
+application/x-bzip3-compressed-tar=org.gnome.FileRoller.desktop
+application/x-lrzip-compressed-tar=org.gnome.FileRoller.desktop
+application/x-compressed-tar=org.gnome.FileRoller.desktop
+application/x-lz4-compressed-tar=org.gnome.FileRoller.desktop
+application/x-lzip-compressed-tar=org.gnome.FileRoller.desktop
+application/x-lzma-compressed-tar=org.gnome.FileRoller.desktop
+application/x-tarz=org.gnome.FileRoller.desktop
+application/x-tzo=org.gnome.FileRoller.desktop
+application/x-xz-compressed-tar=org.gnome.FileRoller.desktop
+application/x-zstd-compressed-tar=org.gnome.FileRoller.desktop
