@@ -51,6 +51,13 @@ def handlers(content_type, file):
                 return
 
 
+class ForwardedActivation(Gio.AppLaunchContext):
+    def do_get_startup_notify_id(self, _info, _files):
+        # GIO uses one ID for both Open platform-data fields, just as when
+        # Files launches the target directly. Prefer the Wayland token.
+        return os.environ.get("XDG_ACTIVATION_TOKEN") or os.environ.get("DESKTOP_STARTUP_ID") or None
+
+
 def launch(app, file):
     # Wait for the D-Bus Open reply before exiting, including cold activation.
     loop = GLib.MainLoop()
@@ -61,7 +68,10 @@ def launch(app, file):
         result = launch_result
         loop.quit()
 
-    app.launch_uris_async([file.get_uri()], None, None, launched)
+    # Exec entries already inherit both variables unchanged. A D-Bus app
+    # instead needs a launch context; it cannot see the opener's environment.
+    context = ForwardedActivation() if app.get_boolean("DBusActivatable") else None
+    app.launch_uris_async([file.get_uri()], context, None, launched)
     loop.run()
     return app.launch_uris_finish(result)
 

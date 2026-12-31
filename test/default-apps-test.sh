@@ -376,6 +376,7 @@ update-desktop-database "$system_exports/applications"
 cat > "$bin/record-open" <<EOF_RECORD
 #!/bin/sh
 printf '%s\n' "\$@" > "$work/opened.tmp"
+printf '%s\n' "\${XDG_ACTIVATION_TOKEN-}" "\${DESKTOP_STARTUP_ID-}" > "$work/exec-startup"
 mv "$work/opened.tmp" "$work/opened"
 EOF_RECORD
 chmod +x "$bin/record-open"
@@ -471,48 +472,58 @@ done
 # Cold D-Bus activation must deliver the URI before the opener exits.
 viewer=example.ArchiveViewer
 make_desktop "$viewer" /usr/bin/false "$deb;"
-printf 'DBusActivatable=true\n' >> "$apps/$viewer.desktop"
+printf 'DBusActivatable=true\nStartupNotify=true\n' >> "$apps/$viewer.desktop"
 update-desktop-database "$apps"
 services="$work/data/dbus-1/services"
 mkdir -p "$services"
 cat > "$services/$viewer.service" <<EOF_SERVICE
 [D-BUS Service]
 Name=$viewer
-Exec=/usr/bin/python3 "$bin/dbus-viewer.py"
+Exec=/usr/bin/python3 "$bin/dbus-viewer.py" $viewer
 EOF_SERVICE
 cat > "$bin/dbus-viewer.py" <<'EOF_VIEWER'
 import os
 from pathlib import Path
+import sys
 
 from gi.repository import Gio
 
 
-def opened(app, files, count, hint):
-    Path(os.environ["XDG_RUNTIME_DIR"], "opened-uri").write_text(files[0].get_uri())
-    app.quit()
+class Viewer(Gio.Application):
+    def do_before_emit(self, data):
+        self.platform_data = data.unpack()
+
+    def do_open(self, files, count, hint):
+        result = Path(os.environ["XDG_RUNTIME_DIR"], "dbus-open")
+        pending = result.with_suffix(".tmp")
+        pending.write_text("\n".join((files[0].get_uri(),
+                                      self.platform_data.get("activation-token", ""),
+                                      self.platform_data.get("desktop-startup-id", ""))) + "\n")
+        pending.replace(result)
+        self.quit()
 
 
-app = Gio.Application(application_id="example.ArchiveViewer",
-                      flags=Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.IS_SERVICE)
-app.connect("open", opened)
+app = Viewer(application_id=sys.argv[1],
+             flags=Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.IS_SERVICE)
 app.run(None)
 EOF_VIEWER
 
-open_on_fresh_bus() {
+with_fresh_bus() {
     env -i PATH="$bin:/usr/bin:/bin" HOME="$work/home" LC_ALL=C \
         XDG_CONFIG_HOME="$config" XDG_CONFIG_DIRS="$system_config" \
         XDG_DATA_HOME="$work/data" XDG_DATA_DIRS="$data_dirs" \
         XDG_RUNTIME_DIR="$work/runtime" XDG_CURRENT_DESKTOP=GNOME \
-        dbus-run-session -- timeout 10 "$bin/snow-open-app-download" "$test_deb"
+        dbus-run-session -- timeout 10 "$@"
 }
 rm -f "$work/dialog"
-open_on_fresh_bus || fail 'cold D-Bus launch did not finish'
-printf '%s' "file://${test_deb// /%20}" | cmp -s - "$work/runtime/opened-uri" ||
-    fail 'cold D-Bus handler did not receive the original DEB URI'
+with_fresh_bus env DESKTOP_STARTUP_ID=fixture-startup "$bin/snow-open-app-download" "$test_deb" ||
+    fail 'cold D-Bus launch did not finish'
+printf '%s\n' "file://${test_deb// /%20}" fixture-startup fixture-startup | cmp -s - "$work/runtime/dbus-open" ||
+    fail 'cold D-Bus handler did not receive the original DEB URI and startup metadata'
 [[ ! -e $work/dialog ]] || fail 'D-Bus handoff unexpectedly showed the help window'
 
 rm "$services/$viewer.service"
-open_on_fresh_bus || fail 'failed D-Bus launch did not finish'
+with_fresh_bus "$bin/snow-open-app-download" "$test_deb" || fail 'failed D-Bus launch did not finish'
 grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail 'failed D-Bus launch did not show help'
 rm "$apps/$viewer.desktop"
 update-desktop-database "$apps"
@@ -719,5 +730,59 @@ EOF
     expect_download_action "$samples/sample.url" "$url" "$download" dialog
     pass "$suite Windows defaults: text editor fallback, help, saved choices, Bottles handoff, unchanged MSI"
 done
+
+# Exercise the real desktop entry with a synthetic Files launch context.
+# GLib must put both values into the opener's Exec environment, then into
+# Open platform data for the already-running D-Bus editor.
+cat > "$bin/launch-as-files.py" <<'EOF_LAUNCH'
+import sys
+
+from gi.repository import Gio
+
+
+class FilesContext(Gio.AppLaunchContext):
+    def do_get_startup_notify_id(self, info, files):
+        return "fixture-wayland-token"
+
+
+file = Gio.File.new_for_path(sys.argv[1])
+Gio.AppInfo.launch_default_for_uri(file.get_uri(), FilesContext())
+EOF_LAUNCH
+make_desktop "${text_editor%.desktop}" /usr/bin/false 'text/plain;' "$editor_dir"
+printf 'DBusActivatable=true\nStartupNotify=true\n' >> "$editor_dir/$text_editor"
+update-desktop-database "$editor_dir"
+cat > "$services/${text_editor%.desktop}.service" <<EOF_SERVICE
+[D-BUS Service]
+Name=${text_editor%.desktop}
+Exec=/usr/bin/python3 "$bin/dbus-viewer.py" ${text_editor%.desktop}
+EOF_SERVICE
+for ext in bat url; do
+    rm -f "$work/runtime/dbus-open" "$work/dialog"
+    with_fresh_bus bash -ec '
+        gdbus wait --session --timeout=5 --activate="$1" "$1"
+        /usr/bin/python3 "$2" "$3"
+        until [[ -f $4 ]]; do sleep .01; done
+    ' bash "${text_editor%.desktop}" "$bin/launch-as-files.py" "$samples/sample.$ext" "$work/runtime/dbus-open" ||
+        fail "warm D-Bus editor did not open .$ext"
+    printf '%s\n' "file://$samples/sample.$ext" fixture-wayland-token fixture-wayland-token |
+        cmp -s - "$work/runtime/dbus-open" || fail "warm D-Bus editor lost the .$ext URI or activation metadata"
+    [[ ! -e $work/dialog ]] || fail 'warm D-Bus handoff unexpectedly showed help'
+done
+pass 'GIO forwards both activation fields to the already-running D-Bus editor'
+
+# Bottles uses Exec rather than D-Bus activation. Its child process must
+# keep the environment supplied by Files instead of getting a new token.
+make_desktop "${bottles%.desktop}" 'record-open bottles' "$bottles_types" "$user_exports/applications"
+printf 'StartupNotify=true\n' >> "$user_exports/applications/$bottles"
+update-desktop-database "$user_exports/applications"
+rm -f "$work/exec-startup" "$work/opened"
+with_fresh_bus bash -ec '
+    /usr/bin/python3 "$1" "$2"
+    until [[ -f $3 ]]; do sleep .01; done
+' bash "$bin/launch-as-files.py" "$samples/pe.exe" "$work/opened" || fail 'Bottles Exec did not finish'
+printf '%s\n' fixture-wayland-token fixture-wayland-token | cmp -s - "$work/exec-startup" ||
+    fail 'Bottles Exec lost activation metadata'
+[[ $(head -n 1 "$work/opened") == bottles ]] || fail 'wrong handoff in Bottles activation fixture'
+pass 'GIO preserves both activation variables for Bottles Exec'
 
 printf 'default-apps test passed\n'
