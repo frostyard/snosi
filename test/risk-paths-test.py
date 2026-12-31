@@ -351,6 +351,8 @@ required_coverage = {
     "workers/native-installer-redirect/vitest.config.ts": "publication",
     "workers/native-installer-redirect/worker-configuration.d.ts": "publication",
     "workers/native-installer-redirect/wrangler.jsonc": "publication",
+    "mkosi.images/base/mkosi.extra/usr/libexec/snosi-etc-drift-report": "authentication",
+    "mkosi.images/himmelblau/mkosi.extra/usr/bin/snosi-himmelblau-setup": "authentication",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/preset-migration.service": "authentication",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/sysinit.target.wants/preset-migration.service": "authentication",
     "shared/snow/tree/usr/lib/systemd/system-preset/08-snow-ssh.preset": "authentication",

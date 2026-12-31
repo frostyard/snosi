@@ -4,7 +4,8 @@ Description=Enable SSH for a key provisioned at install
 ConditionFirstBoot=yes
 ConditionPathIsReadWrite=/etc
 RequiresMountsFor=/var
-Before=preset-reconcile.service
+# Save install-key enablement before systemd commits the machine ID.
+Before=first-boot-complete.target preset-reconcile.service
 
 [Service]
 Type=oneshot

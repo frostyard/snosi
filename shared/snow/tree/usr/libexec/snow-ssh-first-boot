@@ -25,4 +25,5 @@ has_install_key() {
 if has_install_key; then
     # etc-guard-allow: first boot only, create local enablement for an installer key; never disable a unit
     systemctl --no-block enable --now ssh.service
+    sync -f /etc/systemd/system
 fi

@@ -62,6 +62,7 @@ def run_guard(root, expected=True):
 def simulate_key_choice(root):
     unit = (root / FIRST_BOOT).read_text()
     assert "\nConditionFirstBoot=yes\n" in unit and "\nRequiresMountsFor=/var\n" in unit
+    assert "first-boot-complete.target" in re.search(r"^Before=(.+)$", unit, re.M)[1].split()
     assert f"\nExecStart=/{HELPER}\n" in unit
     assert (root / SYSTEM / "multi-user.target.wants" / FIRST_BOOT.name).resolve() == root / FIRST_BOOT
 
@@ -72,6 +73,9 @@ def simulate_key_choice(root):
     stub.parent.mkdir()
     stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\n')
     stub.chmod(0o755)
+    sync_stub = stub.with_name("sync")
+    sync_stub.write_text('#!/bin/sh\nprintf "sync %s\\n" "$*"\n')
+    sync_stub.chmod(0o755)
 
     def run():
         return subprocess.check_output(["bash", "-c", script], text=True,
@@ -82,7 +86,7 @@ def simulate_key_choice(root):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
 
-    expected = "--no-block enable --now ssh.service\n"
+    expected = f"--no-block enable --now ssh.service\nsync -f {root}/etc/systemd/system\n"
     assert run() == ""
     write("etc/tmpfiles.d/firn-home-desk.conf", "C /var/home/desk 0700 desk desk - /etc/skel\n")
     write("var/home/non-firn/.ssh/authorized_keys", "present\n")

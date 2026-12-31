@@ -343,8 +343,10 @@ cat <<NEXT
 
 Next steps:
   - Sign in with an Entra ID account: at the GDM login screen choose
-    "Not listed?" and enter the UPN (user@${cfg[domain]:-domain}); over SSH use
-    ssh 'user@${cfg[domain]:-domain}'@host and complete the MFA prompt.
+    "Not listed?" and enter the UPN (user@${cfg[domain]:-domain}).
+  - For SSH sign-in, turn on SSH first (Settings → System → Secure Shell on
+    Snow and Snowfield), then run ssh 'user@${cfg[domain]:-domain}'@host and
+    complete the MFA prompt.
   - Mapped local accounts (--map) keep their username and now authenticate
     through Entra ID; their local password no longer applies.
   - Verify with: aad-tool status; aad-tool auth-test user@${cfg[domain]:-domain}
