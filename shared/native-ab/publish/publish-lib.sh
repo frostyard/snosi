@@ -50,17 +50,20 @@ register_cleanup() { # cmd
 # swallow the array append.
 new_tmpfile() { # dst
     local dst="$1"
-    mkdir -p "$(dirname "$dst")"
-    NEW_TMPFILE="$(mktemp --suffix=.tmp "${dst}.XXXXXX")"
+    mkdir -p "$(dirname "$dst")" || return 1
+    NEW_TMPFILE="$(mktemp --suffix=.tmp "${dst}.XXXXXX")" || return 1
     _PUBLISH_LIB_PENDING_TMPFILES+=("$NEW_TMPFILE")
 }
 
 # commit_tmpfile tmp dst -- rename tmp into place and stop tracking it.
 commit_tmpfile() { # tmp dst
     local tmp="$1" dst="$2" i
-    mv -f "$tmp" "$dst"
+    mv -f "$tmp" "$dst" || return 1
     for i in "${!_PUBLISH_LIB_PENDING_TMPFILES[@]}"; do
-        [[ "${_PUBLISH_LIB_PENDING_TMPFILES[$i]}" == "$tmp" ]] && unset '_PUBLISH_LIB_PENDING_TMPFILES[i]'
+        if [[ "${_PUBLISH_LIB_PENDING_TMPFILES[$i]}" == "$tmp" ]]; then
+            unset '_PUBLISH_LIB_PENDING_TMPFILES[i]'
+            break
+        fi
     done
 }
 
@@ -109,17 +112,19 @@ dest_put_file() { # local-src relpath [cache-control]
     local src="$1" relpath="$2" cache_control="${3:-}"
     case "$DEST_KIND" in
     local)
+        # Optional facts uploads inspect the return value, so do not rely
+        # on errexit inside this function when called in a conditional.
         local dst="$DEST_LOCAL_ROOT/$relpath" tmp
-        new_tmpfile "$dst"
+        new_tmpfile "$dst" || return 1
         tmp="$NEW_TMPFILE"
-        cp --sparse=always "$src" "$tmp"
-        commit_tmpfile "$tmp" "$dst"
+        cp --sparse=always "$src" "$tmp" || return 1
+        commit_tmpfile "$tmp" "$dst" || return 1
         if [[ -n "$cache_control" ]]; then
             local meta_dst="${dst}.meta.json"
-            new_tmpfile "$meta_dst"
+            new_tmpfile "$meta_dst" || return 1
             tmp="$NEW_TMPFILE"
-            printf '{\n  "Cache-Control": "%s"\n}\n' "$cache_control" >"$tmp"
-            commit_tmpfile "$tmp" "$meta_dst"
+            printf '{\n  "Cache-Control": "%s"\n}\n' "$cache_control" >"$tmp" || return 1
+            commit_tmpfile "$tmp" "$meta_dst" || return 1
         fi
         ;;
     rclone)

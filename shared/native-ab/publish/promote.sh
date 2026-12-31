@@ -7,7 +7,8 @@
 # re-downloads those final objects and checks them against the verified
 # candidate digests, then signs and verifies the resulting SHA256SUMS. It
 # publishes the signed index pair in the mandatory signature-first /
-# manifest-last order with Cache-Control: no-store on both.
+# manifest-last order with Cache-Control: no-store on both. Optional
+# installer facts are uploaded separately after the index is live.
 #
 # Before overwriting an existing signed index pair, the outgoing pair is
 # archived under a per-version history sub-path (docs/native-ab-contracts.md's
@@ -309,6 +310,32 @@ echo "Uploading SHA256SUMS.gpg (signature) FIRST..."
 dest_put_file "$sig_new" "$product_dir/SHA256SUMS.gpg" "no-store"
 echo "Uploading SHA256SUMS (manifest) LAST..."
 dest_put_file "$sums_new" "$product_dir/SHA256SUMS" "no-store"
+
+# Write optional installer facts last, through the same plain upload path
+# as the signed index. Demand a byte-for-byte candidate readback before
+# touching the live facts key. The Worker rejects facts for any other ISO.
+info_name="installer-info-data.json"
+info_candidate="$product_dir/$candidate_rel/$info_name"
+info_new="$WORK_DIR/$info_name"
+info_readback="$WORK_DIR/readback-$info_name"
+if (( ${#object_names[@]} != 1 )) || ! jq -es --arg name "${object_names[0]}" '
+    select(length == 1) | .[0]
+    | select(.version | strings | test("\\A[0-9]{14}\\z"))
+    | select($name == "snosi-installer_\(.version)_x86-64.iso")
+    | select(.firn_version | strings | test("\\A[0-9][0-9A-Za-z.+:~\\-]*\\z"))
+    | select(.source_commit | strings | test("\\A[0-9a-f]{40}\\z"))
+    | {iso_version: .version, iso_name: $name, firn_version, snosi_commit: .source_commit}
+' "$PREPARED_DIR/publication-info.json" >"$info_new"; then
+    echo "::warning::Installer facts are missing or invalid; leaving $info_name unchanged." >&2
+elif ! dest_put_file "$info_new" "$info_candidate" "no-store"; then
+    echo "::warning::Installer facts candidate upload failed; leaving $info_name unchanged." >&2
+elif ! dest_read_object "$info_candidate" "$info_readback" || ! cmp -s "$info_new" "$info_readback"; then
+    echo "::warning::Installer facts candidate readback failed; leaving $info_name unchanged." >&2
+elif ! dest_put_file "$info_readback" "$product_dir/$info_name" "no-store"; then
+    echo "::warning::Live installer facts upload failed; ISO promotion is unaffected." >&2
+else
+    echo "Published $info_name for $PUB_VERSION."
+fi
 
 # ---------------------------------------------------------------------------
 # Candidate cleanup (best-effort tidiness; not required for correctness --

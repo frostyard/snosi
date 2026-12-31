@@ -74,8 +74,19 @@ reject 'prepare refuses incorrectly named ISO' \
     "$publish/prepare-iso-publication.sh" "$iso1" "$v2" "$work/bad"
 reject 'prepare refuses malformed version' \
     "$publish/prepare-iso-publication.sh" "$iso1" 123 "$work/bad"
-"$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/one" >/dev/null
-"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/two" >/dev/null
+firn_version='2:42.9~rc1-1+test1'
+manifest="$work/firn-installer.manifest"
+jq -n --arg version "$firn_version" '{manifest_version: 1, config: {name: "firn-installer"}, packages: [
+    {type: "deb", name: "frostyard-firn-gui", version: "42.8"},
+    {type: "deb", name: "frostyard-firn", version: $version}
+]}' >"$manifest"
+"$publish/prepare-iso-publication.sh" "$iso1" "$v1" "$work/one" "$manifest" >/dev/null
+"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/two" "$manifest" >/dev/null
+"$publish/prepare-iso-publication.sh" "$iso2" "$v2" "$work/no-manifest" "$work/missing.manifest" >"$work/no-manifest.log" 2>&1
+check 'missing build manifest warns without blocking ISO preparation' \
+    grep -q '^::warning::Could not read frostyard-firn version' "$work/no-manifest.log"
+check 'build package metadata is not guessed if the manifest is missing' \
+    jq -e '.firn_version == ""' "$work/no-manifest/publication-info.json"
 check 'flat ISO namespace is recorded in publication-info.json' \
     jq -e '.dest_path == "isos/native/v1" and .channel == "snosi-installer"' "$work/one/publication-info.json"
 check 'prepared ISO checksum validates' \
@@ -192,7 +203,7 @@ check 'stalled full GET is aborted and retried' \
 check 'stall origin stalled exactly 1 full GET' \
     test "$(grep -c '^stall GET ' "$work/stall.log")" -eq 1
 
-timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/one" "$base" "$dest" \
+timeout 120 "$publish/promote.sh" --keep-candidate "${signing[@]}" "$work/one" "$base" "$dest" \
     >"$work/promoted.log"
 index_dir="$dest/isos/native/v1"
 check 'first promotion reports no outgoing signed index' \
@@ -204,6 +215,14 @@ check 'both index objects carry no-store cache policy' \
 check 'final ISO keeps immutable cache policy without installer facts' \
     jq -e '."Cache-Control" == "public, max-age=31536000, immutable" and length == 1' \
     "$index_dir/$(basename "$iso1").meta.json"
+facts=installer-info-data.json
+check 'live facts match the staged copy exactly' \
+    cmp "$index_dir/$facts" "$index_dir/.candidate/$v1/$facts"
+check 'live facts use no-store cache policy' \
+    jq -e '."Cache-Control" == "no-store"' "$index_dir/$facts.meta.json"
+check 'live facts record the exact ISO and full Debian package version from the build' \
+    jq -e --arg v "$v1" --arg name "$(basename "$iso1")" --arg firn "$firn_version" --arg commit "$(git -C "$root" rev-parse HEAD)" \
+    '. == {iso_version: $v, iso_name: $name, firn_version: $firn, snosi_commit: $commit}' "$index_dir/$facts"
 check 'public origin serves signed first ISO version' \
     timeout 120 "$publish/verify-published-index.sh" --pubring "$pubring" --expect-version "$v1" --attempts 1 --delay 0 "$base"
 reject 'public index rejects a version not yet promoted' \
@@ -247,7 +266,48 @@ check 'failed promotion leaves the live manifest unchanged' \
 check 'failed promotion leaves the live signature unchanged' \
     cmp "$work/first-sig" "$index_dir/SHA256SUMS.gpg"
 
+# Fail only the optional facts writes (or corrupt their readback). Normal
+# local-destination copies, including the ISO and signed index, still run.
+cp "$index_dir/$facts" "$work/first-facts"
+mkdir "$work/failure-bin"
+cat >"$work/failure-bin/cp" <<'SH'
+#!/bin/bash
+set -euo pipefail
+target=${@: -1}
+case "$FACTS_FAILURE:$target" in
+    candidate:*/.candidate/*/installer-info-data.json.*.tmp | live:"$LIVE_FACTS".*.tmp)
+        exit 1
+        ;;
+    readback:*/readback-installer-info-data.json)
+        printf 'corrupt readback' >"$target"
+        ;;
+    *) exec "$REAL_CP" "$@" ;;
+esac
+SH
+chmod +x "$work/failure-bin/cp"
+for failure in candidate readback live; do
+    case "$failure" in
+        candidate) warning='Installer facts candidate upload failed' ;;
+        readback) warning='Installer facts candidate readback failed' ;;
+        live) warning='Live installer facts upload failed' ;;
+    esac
+    if ! env PATH="$work/failure-bin:$PATH" FACTS_FAILURE="$failure" \
+        REAL_CP="$(command -v cp)" LIVE_FACTS="$index_dir/$facts" \
+        timeout 120 "$publish/promote.sh" --keep-candidate "${signing[@]}" "$work/two" "$base" "$dest" \
+        >"$work/$failure.log" 2>&1; then
+        cat "$work/$failure.log" >&2
+        echo "not ok - $failure facts failure broke promotion" >&2
+        exit 1
+    fi
+    check "$failure facts failure warns without failing promotion" grep -q "^::warning::$warning" "$work/$failure.log"
+    check "$failure facts failure does not replace the live facts" cmp "$work/first-facts" "$index_dir/$facts"
+    check "signed index serves the second ISO despite $failure facts failure" \
+        timeout 120 "$publish/verify-published-index.sh" --pubring "$pubring" --expect-version "$v2" --attempts 1 --delay 0 "$base"
+done
+
 timeout 120 "$publish/promote.sh" "${signing[@]}" "$work/two" "$base" "$dest" >/dev/null
+check 'successful retry publishes live facts for the second ISO' \
+    jq -e --arg name "$(basename "$iso2")" '.iso_name == $name' "$index_dir/$facts"
 check 'second promotion archives the outgoing signed ISO index' \
     test -f "$index_dir/.history/$v1/SHA256SUMS.gpg"
 check 'public index serves second ISO version' \
