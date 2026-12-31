@@ -149,9 +149,11 @@ boot. The stager does not stage or unlock an update when it sees this state,
 and removes `update-staged`. Reboot to apply the rollback unless bootc also
 reports an unlocked staged deployment (for example, from a manual upgrade),
 which applies instead. `snosi-update-status` reads live bootc state to report
-what will boot. The MOTD reports the last check without querying bootc at
-login; manual operations can make it stale until the next check. Running
-`bootc rollback` again cancels the queued rollback. A concurrent rollback that removes a staged deployment is
+what will boot. The terminal sign-in message (MOTD) reports recorded checks
+without querying bootc. Manual operations can make the record stale, so the
+message does not say what will happen on restart. When a check found the system
+up to date, the message uses the product's `NAME` from `/usr/lib/os-release`.
+Running `bootc rollback` again cancels the queued rollback. A concurrent rollback that removes a staged deployment is
 not a digest failure, including during unlock. `snosi-health` does not count
 this outcome as a failed update
 or use it to infer that the running image was rolled back.
