@@ -344,11 +344,12 @@ Separately, Snow and Snowfield offer AppImage help
 `/usr/share/snow/app-install-help` to `XDG_DATA_DIRS`. Its
 `applications/mimeapps.list` adds associations for both exact AppImage MIME
 variants and sets no defaults. GIO checks exact associations before parent
-types, so the window takes precedence over File Roller's ISO association for
-type-1 AppImages, not for regular ISO images. Earlier exact associations
-(such as Gear Lever for type 2) and saved choices for each AppImage type take
-precedence. `test/default-apps-test.sh` checks these cases in an isolated GIO
-fixture. The window does not run the file and only opens Bazaar on request.
+types, so both AppImage variants open help instead of Debian's Disk Image
+Mounter. Regular ISOs still open in Disk Image Mounter. Earlier exact
+associations and saved choices still win: Gear Lever claims only type 2,
+so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
+these cases in an isolated GIO fixture. The window does not run the file and
+only opens Bazaar on request.
 
 ## First login
 

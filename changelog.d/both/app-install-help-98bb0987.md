@@ -1,2 +1,2 @@
 ### Added
-- Snow and Snowfield offer help finding apps when you open either kind of AppImage without a dedicated opener. Gear Lever and your own file-opening choices still take precedence.
+- On Snow and Snowfield, AppImages now open help finding apps instead of Disk Image Mounter by default. Gear Lever takes over only for type-2 AppImages, and your own file-opening choices still take precedence. ISO files keep their existing default.

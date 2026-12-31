@@ -5,10 +5,11 @@
 
 ## Context
 
-Snow has no dedicated AppImage opener on a stock installation. File Roller,
-a core Flatpak, registers the ISO image parent of the type-1
-AppImage MIME type. Gear Lever, if installed, registers the exact type-2
-AppImage MIME type.
+Stock Snow and Snowfield have no dedicated AppImage opener. Debian's
+`gnome-session-common` sets Disk Image Mounter as the default for ISO and
+raw disk images in `/usr/share/applications/gnome-mimeapps.list`. Without
+an exact handler, GIO reaches those defaults for type-1 and type-2
+AppImages, respectively.
 
 ## Decision
 
@@ -21,10 +22,11 @@ Bazaar only on request, and points to Snow Manager for optional system features.
 ## Consequences
 
 GIO considers exact types before their parents. In the stock GIO fixture,
-help opens for type 1 instead of File Roller and also opens for type 2.
-Regular ISO images still use File Roller. Earlier exact associations, such
-as Gear Lever for type 2, and saved choices for either AppImage type win.
-The window handles desktop file opens; it does not intercept execution.
+both AppImage types go from Disk Image Mounter to help, while regular ISOs
+still use Disk Image Mounter. Earlier exact associations and saved choices
+still win. Gear Lever registers only the type-2 AppImage MIME type, so
+installing it leaves type 1 on help. The window handles desktop file opens;
+it does not intercept execution.
 
 ## Alternatives considered
 
