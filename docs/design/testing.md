@@ -792,3 +792,10 @@ has run. Use a disposable user and an inert Debian package.
    Files. It shows **How to get apps on Snow** instead of opening File Roller.
    Close dismisses the window; Open App Store opens Bazaar without the file.
    File Roller is still offered in **Open With**.
+2. Install a package viewer that registers the Debian package MIME type but
+   do not set it as the default. Double-click the same `.deb`. The viewer
+   gets the file without showing Snow's help. Do not install the package.
+3. While the viewer is installed, open the package once with File Roller
+   from **Open With**, then set File Roller as the default and open it again.
+   Both opens go straight to File Roller. Clear the saved choice and verify
+   that the viewer gets the file again.
