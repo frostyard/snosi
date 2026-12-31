@@ -26,6 +26,8 @@ supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 Snow's defaults in a temporary directory, checks the folder layout and
 verifies that a higher-priority folder list wins. It does not start GNOME.
 
+The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
+
 `make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
@@ -281,6 +283,11 @@ does (base, then each `shared/*/tree` with presets, file over file), runs
 and stub units, and checks that `xfs_healer_start.service` stays enabled. Two
 control runs make it fail on purpose: no snosi presets, and a product tree file
 that replaces a base file with the line.
+`test/snow-gnome-extensions.test.mjs` runs Snow's build guard from the
+make gate and `validate.yml`, with compiled factory defaults and extension
+metadata fixtures for Trixie and Forky. It also checks that the guard names a
+missing extension or Shell major. The fixtures need no image build and do not
+resolve current APT candidates.
 `test/system-monitor-launcher-test.sh` keeps the Logomenu System Monitor
 item on a shipped program: `shared/packages/snow/mkosi.conf` must install
 `gnome-system-monitor` (no `RemovePackages=` may name it),
