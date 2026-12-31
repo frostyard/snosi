@@ -1,5 +1,38 @@
+[org/gnome/desktop/app-folders]
+folder-children=['Office', 'PhotosMusicVideo', 'Utilities', 'System', 'Containers', 'Developer', 'Microsoft365']
+
+[org/gnome/desktop/app-folders/folders/Office]
+apps=['org.gnome.Evince.desktop', 'org.gnome.SimpleScan.desktop', 'com.github.flxzt.rnote.desktop', 'md.obsidian.Obsidian.desktop', 'org.onlyoffice.desktopeditors.desktop', 'org.libreoffice.LibreOffice.desktop', 'org.libreoffice.LibreOffice.base.desktop', 'org.libreoffice.LibreOffice.calc.desktop', 'org.libreoffice.LibreOffice.draw.desktop', 'org.libreoffice.LibreOffice.impress.desktop', 'org.libreoffice.LibreOffice.math.desktop', 'org.libreoffice.LibreOffice.writer.desktop']
+name='Office'
+translate=false
+
+[org/gnome/desktop/app-folders/folders/PhotosMusicVideo]
+apps=['org.gnome.Loupe.desktop', 'org.gnome.Snapshot.desktop', 'org.gnome.Decibels.desktop', 'org.gnome.Showtime.desktop', 'org.gnome.SoundRecorder.desktop', 'de.haeckerfelix.Shortwave.desktop']
+name='Photos, Music & Video'
+translate=false
+
+[org/gnome/desktop/app-folders/folders/Utilities]
+apps=['org.gnome.clocks.desktop', 'org.gnome.Characters.desktop', 'org.gnome.font-viewer.desktop', 'org.gnome.Maps.desktop', 'org.gnome.Weather.desktop', 'org.gnome.FileRoller.desktop', 'org.gnome.Connections.desktop']
+name='Utilities'
+translate=false
+
+[org/gnome/desktop/app-folders/folders/System]
+apps=['org.gnome.DiskUtility.desktop', 'org.gnome.SystemMonitor.desktop', 'org.gnome.baobab.desktop', 'org.gnome.Logs.desktop', 'org.gnome.DejaDup.desktop', 'com.mattjakeman.ExtensionManager.desktop', 'io.github.flattool.Warehouse.desktop', 'page.tesk.Refine.desktop', 'com.github.tchx84.Flatseal.desktop', 'bbrew.desktop']
+name='System'
+translate=false
+
 [org/gnome/desktop/app-folders/folders/Containers]
-apps=['io.github.dvlv.boxbuddyrs.desktop', 'com.ranfdev.DistroShelf.desktop', 'io.podman_desktop.PodmanDesktop.desktop', 'com.github.marhkb.Pods.desktop']
+apps=['com.ranfdev.DistroShelf.desktop', 'org.gnome.Boxes.desktop', 'remote-viewer.desktop', 'io.github.dvlv.boxbuddyrs.desktop', 'io.podman_desktop.PodmanDesktop.desktop', 'com.github.marhkb.Pods.desktop']
 categories=['Distrobox']
 name='Containers'
+translate=false
+
+[org/gnome/desktop/app-folders/folders/Developer]
+apps=['com.microsoft.VSCode.desktop', 'chatgpt.desktop', 'com.anthropic.Claude.desktop', 'GitDesktop.desktop', 'GitHub Copilot.desktop', 'openbot.desktop', 'Paseo.desktop', 't3code.desktop']
+name='Developer'
+translate=false
+
+[org/gnome/desktop/app-folders/folders/Microsoft365]
+apps=['o365-excel.desktop', 'o365-onedrive.desktop', 'o365-onenote.desktop', 'o365-outlook.desktop', 'o365-powerpoint.desktop', 'o365-sharepoint.desktop', 'o365-teams.desktop', 'o365-word.desktop', 'intuneme-edge.desktop', 'intuneme-portal.desktop']
+name='Microsoft 365'
 translate=false

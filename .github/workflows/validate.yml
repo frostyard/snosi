@@ -62,6 +62,9 @@ jobs:
           install: true
           cache: true
 
+      - name: Install app-folder test packages
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y dconf-cli gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+
       - name: Show shellcheck version
         run: shellcheck --version
 
@@ -181,6 +184,9 @@ jobs:
 
       - name: Validate the Snow installer account avatar
         run: python3 ./test/snow-avatar-test.py
+
+      - name: Validate Snow app folders
+        run: python3 ./test/snow-app-folders-test.py
 
       - name: Validate the Snow GTK theme
         # Static guard (ADR-0034 and ADR-0048): the vendored copy of core's
