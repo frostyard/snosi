@@ -168,8 +168,11 @@ jobs:
         # image build.
         run: ./test/first-login-trigger-test.sh
 
-      - name: Install GIO MIME fixture dependency
-        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin
+      - name: Install GLib and GJS fixture tools
+        run: sudo apt-get update && sudo apt-get install --yes gjs libglib2.0-bin
+
+      - name: Validate Snow GNOME extension compatibility
+        run: node --test test/snow-gnome-extensions.test.mjs
 
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,

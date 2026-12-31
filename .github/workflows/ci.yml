@@ -42,6 +42,11 @@ jobs:
           install: true
           cache: true
 
+      - name: Install Snow extension fixture tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gjs libglib2.0-bin
+
       - name: make ci
         run: make ci BASE="$BASE"
         env:
