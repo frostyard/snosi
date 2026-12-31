@@ -52,8 +52,7 @@
         },
         {
             "name": "Warehouse",
-            "id": "io.github.flattool.Warehouse",
-            "active": false
+            "id": "io.github.flattool.Warehouse"
         },
         {
             "name": "Thunderbird",
