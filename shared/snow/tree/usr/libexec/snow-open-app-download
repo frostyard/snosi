@@ -27,6 +27,21 @@ def handler(content_type, file):
                  and (file.is_native() or app.supports_uris())), None)
 
 
+def launch(app, file):
+    # Wait for the D-Bus Open reply before exiting, including cold activation.
+    loop = GLib.MainLoop()
+    result = None
+
+    def launched(_app, launch_result):
+        nonlocal result
+        result = launch_result
+        loop.quit()
+
+    app.launch_uris_async([file.get_uri()], None, None, launched)
+    loop.run()
+    return app.launch_uris_finish(result)
+
+
 def main():
     if len(sys.argv) == 2:
         file = Gio.File.new_for_commandline_arg(sys.argv[1])
@@ -40,11 +55,10 @@ def main():
                 # Preserve the desktop entry's normal file/URI and Flatpak
                 # forwarding semantics. Never build a shell command from a file.
                 try:
-                    app.launch([file], None)
+                    if launch(app, file):
+                        return
                 except GLib.Error as error:
                     print(f"snow-open-app-download: {error}", file=sys.stderr)
-                else:
-                    return
 
     os.execv(HELP, [HELP])
 

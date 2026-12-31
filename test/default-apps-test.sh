@@ -466,6 +466,56 @@ EOF
     pass "$suite defaults: installed package viewers receive the DEB; a saved choice bypasses the opener"
 done
 
+# Cold D-Bus activation must deliver the URI before the opener exits.
+viewer=example.ArchiveViewer
+make_desktop "$viewer" /usr/bin/false "$deb;"
+printf 'DBusActivatable=true\n' >> "$apps/$viewer.desktop"
+update-desktop-database "$apps"
+services="$work/data/dbus-1/services"
+mkdir -p "$services"
+cat > "$services/$viewer.service" <<EOF_SERVICE
+[D-BUS Service]
+Name=$viewer
+Exec=/usr/bin/python3 "$bin/dbus-viewer.py"
+EOF_SERVICE
+cat > "$bin/dbus-viewer.py" <<'EOF_VIEWER'
+import os
+from pathlib import Path
+
+from gi.repository import Gio
+
+
+def opened(app, files, count, hint):
+    Path(os.environ["XDG_RUNTIME_DIR"], "opened-uri").write_text(files[0].get_uri())
+    app.quit()
+
+
+app = Gio.Application(application_id="example.ArchiveViewer",
+                      flags=Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.IS_SERVICE)
+app.connect("open", opened)
+app.run(None)
+EOF_VIEWER
+
+open_on_fresh_bus() {
+    env -i PATH="$bin:/usr/bin:/bin" HOME="$work/home" LC_ALL=C \
+        XDG_CONFIG_HOME="$config" XDG_CONFIG_DIRS="$system_config" \
+        XDG_DATA_HOME="$work/data" XDG_DATA_DIRS="$data_dirs" \
+        XDG_RUNTIME_DIR="$work/runtime" XDG_CURRENT_DESKTOP=GNOME \
+        dbus-run-session -- timeout 10 "$bin/snow-open-app-download" "$test_deb"
+}
+rm -f "$work/dialog"
+open_on_fresh_bus || fail 'cold D-Bus launch did not finish'
+printf '%s' "file://${test_deb// /%20}" | cmp -s - "$work/runtime/opened-uri" ||
+    fail 'cold D-Bus handler did not receive the original DEB URI'
+[[ ! -e $work/dialog ]] || fail 'D-Bus handoff unexpectedly showed the help window'
+
+rm "$services/$viewer.service"
+open_on_fresh_bus || fail 'failed D-Bus launch did not finish'
+grep -Fxq -- '--ok-label=Open App Store' "$work/dialog" || fail 'failed D-Bus launch did not show help'
+rm "$apps/$viewer.desktop"
+update-desktop-database "$apps"
+pass 'GIO delivers the DEB to a cold D-Bus app and shows help if activation fails'
+
 # Forky's Debian defaults are still in place from the suite loop. The
 # Debian package default leaves these types untouched: GIO picks File
 # Roller even if Wine is registered in the earlier per-user export directory.
