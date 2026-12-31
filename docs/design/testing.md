@@ -350,7 +350,7 @@ stand-in for GSettings and dconf's service: the theme at the start, after each
 style change or administrator's lock and after the stop. The program must keep
 the session's dconf profile and write only its own database. The test also checks
 the database order of the `user` profile, the unit's ordering, the mode and
-`python3-gi`. Forky must import GTK's own stylesheet and
+`python3-gi` in the shared Snow package list. Forky must import GTK's own stylesheet and
 ship no part of the service
 ([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)). Real
 dconf, systemd and GTK were checked in a VM, not in CI.
@@ -740,3 +740,28 @@ is not evidence for these checks:
    each account stays opted out across sign-outs and another deployment,
    with manual updates still available. Run opt-out tests without another
    desktop account concurrently updating the shared installation.
+
+## Snow app downloads
+
+[ADR-0074](../adr/0074-offer-download-help-for-debian-packages.md) covers the
+`.deb` system default. `test/default-apps-test.sh` uses isolated XDG
+directories, real GIO MIME lookup and launch, and stub desktop commands. It
+models the relevant default lines from Trixie and Forky's
+`gnome-session-common`. It checks help, handoff to installed package viewers,
+and saved-choice precedence, but does not exercise Files in a live session.
+
+Run the following on **each** of Trixie and Forky Snow, with the core Flatpaks
+present. Log in after deploying the image so the user environment generator
+has run. Use a disposable user and an inert Debian package.
+
+1. With no saved default and no package viewer, double-click the `.deb` in
+   Files. It shows **How to get apps on Snow** instead of opening File Roller.
+   Close dismisses the window; Open App Store opens Bazaar without the file.
+   File Roller is still offered in **Open With**.
+2. Install a package viewer that registers the Debian package MIME type but
+   do not set it as the default. Double-click the same `.deb`. The viewer
+   gets the file without showing Snow's help. Do not install the package.
+3. While the viewer is installed, open the package once with File Roller
+   from **Open With**, then set File Roller as the default and open it again.
+   Both opens go straight to File Roller. Clear the saved choice and verify
+   that the viewer gets the file again.
