@@ -373,9 +373,11 @@ at build time. The hook skips root, mismatched real and effective UIDs, and
 systems without Brew. Debian's `bash-completion` searches the prefix's
 `share/bash-completion/completions` on Tab; Snow adds an on-demand fallback
 for command-named files in `etc/bash_completion.d` (including lazygit).
-Existing command-specific completions and Debian's normal completion search
-keep priority. This does not depend on the optional shell setup switches,
-change `PATH`, or scan either Brew directory at shell startup. An
+If the first Brew Tab loads the framework, Snow saves and restores existing
+completion registrations with `complete -p`, without restoring its temporary
+default loader. Debian's normal search still takes precedence over the legacy
+fallback. This does not depend on the optional shell setup switches, change
+`PATH`, or scan either Brew directory at shell startup. An
 administrator-customized Bash setup that ignores Debian's site rc or
 replaces the default completion loader can bypass the integration.
 

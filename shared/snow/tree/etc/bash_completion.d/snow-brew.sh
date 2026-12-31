@@ -31,8 +31,15 @@ _snow_brew_bootstrap_completion() {
     # loading Debian's framework until a Brew command actually needs it.
     _snow_brew_command "$1" || return 1
     [[ -r /usr/share/bash-completion/bash_completion ]] || return 1
+    local _snow_brew_saved_compspecs
+    # Exclude the temporary default in a subshell, without parsing the
+    # possibly multiline commands emitted by complete -p.
+    _snow_brew_saved_compspecs=$(builtin complete -r -D; builtin complete -p)
     # shellcheck source=/dev/null
     . /usr/share/bash-completion/bash_completion
+    # Framework startup registers some completions eagerly. Restore any
+    # registrations the shell already had, but keep the new default loader.
+    builtin eval -- "$_snow_brew_saved_compspecs"
     # Bash retries a command-specific compspec on status 124, not a new
     # default. Run the new loader now so the first Tab completes.
     case $(complete -p -D 2>/dev/null) in

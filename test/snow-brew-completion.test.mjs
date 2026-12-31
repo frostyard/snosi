@@ -30,6 +30,7 @@ function fixture(t) {
       complete -W --personal -- lazygit
     }
     _comp_complete_load() { echo "stock-default:$1"; }
+    complete -W --debian -- ls grep
     complete -D -F _comp_complete_load
     . "$HOME/hook"
   `);
@@ -78,4 +79,26 @@ test("Brew's legacy directory is lazy and falls behind user completions", { skip
     . "$HOME/hook"
     complete -p -D
   `), "complete -W 'personal-default' -D\n");
+});
+
+test("lazy bootstrap preserves completions registered before the framework loads", { skip: process.getuid() === 0 }, (t) => {
+  const { put, run } = fixture(t);
+  put("bin/brew", "#!/bin/sh\nexit 1\n", true);
+  assert.equal(run(`
+    . "$HOME/hook"
+    # A non-login .bashrc registers its own completions without the framework.
+    _my_ls() { COMPREPLY=(--personal-ls); }
+    complete -o filenames -F _my_ls ls
+    complete -W $'--personal-grep\\n--second' grep
+    before=$(complete -p ls grep)
+    _snow_brew_bootstrap_completion lazygit '' lazygit
+    [[ $? == 124 ]] || exit 1
+    [[ $(complete -p ls grep) == "$before" ]] || {
+      printf 'Before:\\n%s\\nAfter:\\n' "$before" >&2
+      complete -p ls grep >&2
+      exit 1
+    }
+    complete -p lazygit
+    complete -p -D
+  `), "legacy-loaded\ncomplete -W '--legacy' lazygit\ncomplete -F _snow_brew_complete -D\n");
 });
