@@ -149,6 +149,30 @@ class UpdateTest(unittest.TestCase):
                           return_value=worker.Flatpak.TransactionOperationType.INSTALL):
             self.assertFalse(worker.approved(Operation()))
 
+    def test_only_bare_context_flags_can_be_reordered(self):
+        def metadata(context):
+            data = "[Application]\nname=org.example.Guarded\n[Context]\n" + context
+            keyfile = worker.GLib.KeyFile.new()
+            keyfile.load_from_data(data, len(data), worker.GLib.KeyFileFlags.NONE)
+            return keyfile
+
+        operation = Mock()
+        operation.get_ref.return_value = "app/org.example.Guarded/x86_64/test"
+        operation.get_operation_type.return_value = worker.Flatpak.TransactionOperationType.UPDATE
+        for key, old, new, allowed in (
+                ("shared", "network;ipc;", "ipc;network;", True),
+                ("sockets", "x11;pulseaudio;", "pulseaudio;x11;", True),
+                ("features", "devel;multiarch;", "multiarch;devel;", True),
+                ("devices", "dri;kvm;", "kvm;dri;", True),
+                ("sockets", "x11;!x11;", "!x11;x11;", False),
+                ("sockets", "if:x11:!has-wayland;x11;", "x11;if:x11:!has-wayland;", False),
+                ("filesystems", "home;!host:reset;", "!host:reset;home;", False),
+        ):
+            with self.subTest(key=key, old=old, new=new):
+                operation.get_old_metadata.return_value = metadata(f"{key}={old}\n")
+                operation.get_metadata.return_value = metadata(f"{key}={new}\n")
+                self.assertEqual(worker.approved(operation), allowed)
+
     def test_32bit_extension_metadata_name_can_differ_from_ref(self):
         def metadata(name):
             data = (f"[Runtime]\nname={name}\n"
@@ -208,8 +232,10 @@ class UpdateTest(unittest.TestCase):
 
     def test_runtime_moves(self):
         for scope in ("user", "system"):
-            for case in ("move", "eol", "pinned-eol", "app-access", "runtime-access",
-                         "extension-access", "download", "space"):
+            cases = ["move", "eol", "pinned-eol", "app-access", "runtime-usb", "download", "space"]
+            if scope == "system" and os.getuid() != 0:
+                cases.append("cleanup-denied")
+            for case in cases:
                 with self.subTest(scope=scope, case=case):
                     # libflatpak caches installation paths in-process. Use
                     # a new process for each pair of disposable installations.
@@ -224,7 +250,9 @@ class UpdateTest(unittest.TestCase):
         arch = flatpak("--default-arch")
         app, platform = "org.example.MovingApp", "org.example.Platform"
         extension = platform + ".Addon"
-        eol = case in {"eol", "pinned-eol", "download", "space"}
+        app_extension = "org.example.Platform.Compat.i386"
+        eol = case in {"eol", "pinned-eol", "download", "space", "cleanup-denied"}
+        app_ref = f"app/{app}/{arch}/test"
 
         def runtime(name, branch, extra="", end_of_life=False):
             build = root / (name + "-" + branch)
@@ -242,7 +270,8 @@ class UpdateTest(unittest.TestCase):
             (build / "files/version").write_text(branch)
             (build / "metadata").write_text(
                 f"[Application]\nname={app}\nruntime={platform}/{arch}/{branch}\n"
-                f"sdk={platform}/{arch}/{branch}\ncommand=probe\n{extra}")
+                f"sdk={platform}/{arch}/{branch}\ncommand=probe\n"
+                f"\n[Extension {app_extension}]\ndirectory=lib/compat\nversion={branch}\n{extra}")
             flatpak("build-export", repo, build, "test")
 
         def installed(ref):
@@ -255,7 +284,8 @@ class UpdateTest(unittest.TestCase):
             return flatpak("info", "--" + scope, "--show-commit", app)
 
         runtime(platform, "old", end_of_life=eol)
-        publish("old")
+        runtime(app_extension, "old", f"\n[ExtensionOf]\nref={app_ref}\n")
+        publish("old", "\n[Context]\nsockets=x11;pulseaudio;\nfeatures=multiarch;devel;\n")
         # Populate the fixture system path without the real system helper,
         # then exercise it through libflatpak's system installation API.
         install_dir = os.environ["FLATPAK_" + scope.upper() + "_DIR"]
@@ -269,20 +299,27 @@ class UpdateTest(unittest.TestCase):
         old_ref = f"runtime/{platform}/{arch}/old"
         new_ref = f"runtime/{platform}/{arch}/new"
         extension_ref = f"runtime/{extension}/{arch}/new"
-        app_ref = f"app/{app}/{arch}/test"
+        app_extension_ref = f"runtime/{app_extension}/{arch}/new"
         self.assertTrue(installed(old_ref))
+        self.assertTrue(installed(f"runtime/{app_extension}/{arch}/old"))
         self.assertFalse(installed(new_ref))
 
-        runtime(platform, "new", f"\n[Extension {extension}]\ndirectory=addon\n"
-                + ("\n[Context]\nshared=network;\n" if case == "runtime-access" else ""))
-        runtime(extension, "new", f"\n[ExtensionOf]\nref={new_ref}\n"
-                + ("\n[Context]\nshared=network;\n" if case == "extension-access" else ""))
-        access = "\n[Context]\nshared=network;\n"
+        # The platform declares Context and bus policy like KDE. Neither
+        # contributes to app permissions. USB queries are not reset.
+        kde_context = ("\n[Context]\nshared=network;\nsockets=wayland;fallback-x11;\n"
+                       "\n[Session Bus Policy]\norg.kde.StatusNotifierWatcher=talk\n")
+        usb = "\n[USB Devices]\nenumerable-devices=all;\n" if case == "runtime-usb" else ""
+        runtime(platform, "new", f"\n[Extension {extension}]\ndirectory=addon\n" + kde_context + usb)
+        runtime(extension, "new", f"\n[ExtensionOf]\nref={new_ref}\n")
+        runtime(app_extension, "new", f"\n[ExtensionOf]\nref={app_ref}\n")
+        access = "\n[Context]\nsockets=pulseaudio;x11;\nfeatures=devel;multiarch;\n"
+        if case == "app-access":
+            access += "shared=network;\n"
         data = (f"\n[Extra Data]\nname=payload\nsize=3\n"
                 f"uri=http://127.0.0.1:{port}/late\nchecksum={hashlib.sha256(b'new').hexdigest()}\n")
-        publish("new", access if case == "app-access" else data if case == "download" else "")
+        publish("new", access + (data if case == "download" else ""))
         pending = flatpak("remote-info", "--" + scope, "--show-commit", "fixture", app)
-        permission_case = case in {"app-access", "runtime-access", "extension-access"}
+        permission_case = case in {"app-access", "runtime-usb"}
 
         def new_installation():
             if scope == "user":
@@ -297,14 +334,14 @@ class UpdateTest(unittest.TestCase):
 
         held = set()
         if permission_case:
-            blocked = {"app-access": app_ref, "runtime-access": new_ref,
-                       "extension-access": extension_ref}[case]
+            blocked = app_ref if case == "app-access" else new_ref
             blocked_commit = flatpak("remote-info", "--" + scope, "--show-commit", "fixture", blocked)
             self.assertTrue(worker.update(new_installation(), scope, held))
             self.assertEqual(held, {(scope, app_ref, blocked, blocked_commit)})
             self.assertEqual(app_commit(), initial)
             self.assertTrue(installed(old_ref))
             self.assertFalse(installed(new_ref))
+            self.assertFalse(installed(app_extension_ref))
             return
 
         if case in {"space", "download"}:
@@ -331,14 +368,29 @@ class UpdateTest(unittest.TestCase):
             else:
                 (payloads / "late").write_bytes(b"new")
 
-        self.assertTrue(worker.update(new_installation(), scope, held))
+        if case == "cleanup-denied":
+            # Make only removal of the old runtime fail, not deployment of
+            # the app or its new runtime. No root or system Polkit needed.
+            old_dir = Path(install_dir, old_ref)
+            mode = old_dir.stat().st_mode
+            old_dir.chmod(0o555)
+            error = StringIO()
+            try:
+                with redirect_stderr(error):
+                    self.assertTrue(worker.update(new_installation(), scope, held))
+                self.assertIn(f"{old_ref}: runtime cleanup failed", error.getvalue())
+            finally:
+                old_dir.chmod(mode)
+        else:
+            self.assertTrue(worker.update(new_installation(), scope, held))
         self.assertFalse(held)
         self.assertEqual(app_commit(), pending)
         self.assertTrue(installed(new_ref))
         self.assertTrue(installed(extension_ref))
+        self.assertTrue(installed(app_extension_ref))
         # Only an unpinned EOL runtime made unused by the successful move
         # is pruned. The same ref, explicitly installed, stays pinned.
-        self.assertEqual(installed(old_ref), case in {"move", "pinned-eol"})
+        self.assertEqual(installed(old_ref), case in {"move", "pinned-eol", "cleanup-denied"})
 
     def exercise_remote(self, root, payloads, port):
         repo, runtime = root / "remote", root / "runtime"
