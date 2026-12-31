@@ -64,13 +64,13 @@ Exec=$exec %u
 MimeType=$mime
 EOF
 }
-for executable in thunderbird firefox bazaar warehouse file-roller nautilus; do
+for executable in thunderbird firefox bazaar warehouse file-roller nautilus other-browser; do
     printf '#!/bin/sh\nexit 0\n' > "$bin/$executable"
     chmod +x "$bin/$executable"
 done
 make_desktop org.mozilla.thunderbird_esr thunderbird 'x-scheme-handler/mailto;'
 make_desktop io.github.kolunmi.Bazaar bazaar 'x-scheme-handler/appstream;application/vnd.flatpak.ref;application/vnd.flatpak'
-make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;'
+make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;x-scheme-handler/http;x-scheme-handler/https;'
 make_desktop io.github.flattool.Warehouse warehouse 'application/vnd.flatpak.ref;application/vnd.flatpak;x-scheme-handler/appstream'
 make_desktop org.gnome.FileRoller file-roller 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
 make_desktop org.gnome.Nautilus nautilus 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
@@ -78,6 +78,8 @@ make_desktop org.gnome.Nautilus nautilus 'application/zip;application/x-7z-compr
 cat > "$apps/mimeinfo.cache" <<'EOF'
 [MIME Cache]
 x-scheme-handler/mailto=org.mozilla.firefox.desktop;
+x-scheme-handler/http=org.mozilla.firefox.desktop;
+x-scheme-handler/https=org.mozilla.firefox.desktop;
 x-scheme-handler/appstream=io.github.flattool.Warehouse.desktop;
 application/vnd.flatpak.ref=io.github.flattool.Warehouse.desktop;
 application/vnd.flatpak=io.github.flattool.Warehouse.desktop;
@@ -145,13 +147,30 @@ expect_mime application/vnd.flatpak io.github.flattool.Warehouse.desktop
 expect_mime application/zip org.gnome.Nautilus.desktop
 pass 'GIO user choices override Snow defaults'
 
-# Native/core-only fallthrough: remove the system list and every suggested
-# desktop entry, and leave no user MIME choice written.
+# With the suggestions skipped, Firefox's core Flatpak export supplies the
+# web handlers without a system browser override or a user MIME choice.
+rm -f "$config/mimeapps.list" "$apps/org.mozilla.thunderbird_esr.desktop" \
+      "$apps/io.github.flattool.Warehouse.desktop"
+expect_mime x-scheme-handler/http org.mozilla.firefox.desktop
+expect_mime x-scheme-handler/https org.mozilla.firefox.desktop
+pass 'GIO web links have a handler without the suggested apps'
+
+# An explicit choice of another browser still wins over Firefox.
+make_desktop org.example.Browser other-browser 'x-scheme-handler/http;x-scheme-handler/https;'
+cat > "$config/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=org.example.Browser.desktop
+x-scheme-handler/https=org.example.Browser.desktop
+EOF
+expect_mime x-scheme-handler/http org.example.Browser.desktop
+expect_mime x-scheme-handler/https org.example.Browser.desktop
+pass 'GIO web links respect the user browser choice'
+rm -f "$apps/org.example.Browser.desktop"
+
+# Without the system MIME table or the other core Flatpak exports, native
+# handlers and Firefox can still win on their own.
 rm -f "$config/mimeapps.list" "$system_config/gnome-mimeapps.list"
-rm -f "$apps/org.mozilla.thunderbird_esr.desktop" \
-      "$apps/io.github.kolunmi.Bazaar.desktop" \
-      "$apps/io.github.flattool.Warehouse.desktop" \
-      "$apps/org.gnome.FileRoller.desktop"
+rm -f "$apps/io.github.kolunmi.Bazaar.desktop" "$apps/org.gnome.FileRoller.desktop"
 [[ ! -e $config/mimeapps.list ]] || fail 'native/core fixture unexpectedly has a user MIME choice'
 [[ ! -e $system_config/gnome-mimeapps.list ]] || fail 'native/core fixture unexpectedly has the system MIME list'
 cat > "$apps/mimeinfo.cache" <<'EOF'

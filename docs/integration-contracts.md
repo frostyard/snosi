@@ -231,6 +231,15 @@ recipe sets `core_flatpaks = true`
 The value is compact JSON, `{"version":1,"flatpaks":[{"id":…,"name":…}]}`.
 Sources are `flatpaks/snow.json` (Snow and Snowfield) and
 `flatpaks/sundog.json`; Floe maps to no file and carries no label key.
+
+With core apps enabled, Firn requests Firefox for Snow and Snowfield at
+install time, independent of the first-login app choices. Turning core apps
+off does not request Firefox from this set. The first-login list still
+includes it for people who do not have it. To avoid a second copy, the
+first-run consumer must skip Firefox when it is already installed in either
+the system or user Flatpak installation. Firefox's Flatpak supplies the web
+link associations; Snosi does not set a browser preference for the user.
+
 `flatpaks/core-flatpaks.py` holds the product mapping, validates the files
 (Flatpak application IDs, names, no duplicates, no empty set), prints each
 build's label argument, and checks the packaged image before push in every

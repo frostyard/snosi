@@ -2,6 +2,10 @@
   "version": 1,
   "flatpaks": [
     {
+      "id": "org.mozilla.firefox",
+      "name": "Firefox"
+    },
+    {
       "id": "io.github.kolunmi.Bazaar",
       "name": "Bazaar App Store"
     },
