@@ -1,4 +1,4 @@
-# 0071 — Check sandbox access before automatic Flatpak updates
+# 0073 — Check sandbox access before automatic Flatpak updates
 
 - **Status:** Proposed
 - **Date:** 2026-12-31

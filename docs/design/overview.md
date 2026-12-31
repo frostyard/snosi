@@ -162,13 +162,29 @@ product that ships Plymouth (Snow, Snowfield, Sundog;
 [`snosi-kargs`](../snosi-kargs.md) signs a global ESP addon measured into PCR
 12, outside signed-PCR-11 LUKS unlock policy.
 
+## Snow menu
+
+On Snow and Snowfield, the snowflake's main menu offers **All Apps** (GNOME's
+app grid), **Snow Manager**, **Settings**, **App Store**, **Files**,
+**Terminal**, **Help** and **About**. Snow disables the hot corner and Logo
+Menu hides the Activities button by default, so keep **All Apps** in the menu.
+Launchers depend on the target app or command being available. With the default
+App Store setting, the menu opens an installed Bazaar, including a per-user
+copy, without installing it. Help opens the Snow documentation when a browser
+handles HTTPS links.
+
+Bold Brew, DistroShelf, Extension Manager and System Monitor no longer appear
+in the menu; their app distribution is unchanged. The update does not edit
+saved menu settings. The removed items' keys remain in the schema but no
+longer affect the menu.
+
 ## Snow terminal
 
 Snow and Snowfield use the native Igloo package on Forky and keep Ptyxis
 on Trixie ([ADR-0056](../adr/0056-use-igloo-on-forky-snow.md)). On Forky,
-**Terminal** in app search and the dock, Logomenu's Terminal and Bold Brew
-items, the Bold Brew launcher and the factory Ctrl+Alt+T shortcut lead
-to native Igloo. Files offers the packaged Igloo action for the current
+**Terminal** in app search and the dock, the default Logo Menu **Terminal**
+command, the Bold Brew desktop launcher and the factory Ctrl+Alt+T shortcut
+lead to native Igloo. Files offers the packaged Igloo action for the current
 folder or a single selected folder if it has a local filesystem path. This
 includes mounted network folders exposed through GVfs FUSE; the action
 is absent for locations without a local path.
@@ -332,11 +348,30 @@ that path, so this file does not replace a package conffile.
 - `.flatpakref`, `.flatpak`, and `appstream:` use
   `io.github.kolunmi.Bazaar.desktop`. Bazaar and the archive app File Roller
   are core Snow apps in [`flatpaks/snow.json`](../../flatpaks/snow.json).
+- FLAC (`audio/flac` and its `audio/x-flac` alias) uses
+  `org.gnome.Decibels.desktop` when Audio Player is installed; otherwise GIO
+  keeps the existing handler. Audio Player is also a core Snow app in
+  [`flatpaks/snow.json`](../../flatpaks/snow.json). The explicit names matter
+  because Firefox declares `audio/flac`, while Audio Player declares the
+  `audio/x-flac` alias rather than that canonical type.
 - ZIP, 7z, RAR, and TAR MIME types use `org.gnome.FileRoller.desktop`.
 
 Snow does not associate `.flatpakrepo` with Bazaar. On Trixie before this table,
 ZIP and `.tar` both open in Files. An existing
 `~/.config/mimeapps.list` choice always has higher precedence.
+
+Separately, Snow and Snowfield offer AppImage help
+([ADR-0071](../adr/0071-offer-appimage-help-on-snow.md)). The
+`80-snow-app-install-help` user environment generator appends
+`/usr/share/snow/app-install-help` to `XDG_DATA_DIRS`. Its
+`applications/mimeapps.list` adds associations for both exact AppImage MIME
+variants and sets no defaults. GIO checks exact associations before parent
+types, so both AppImage variants open help instead of Debian's Disk Image
+Mounter. Regular ISOs still open in Disk Image Mounter. Earlier exact
+associations and saved choices still win: Gear Lever claims only type 2,
+so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
+these cases in an isolated GIO fixture. The window does not run the file and
+only opens Bazaar on request.
 
 ## Automatic Flatpak updates
 
@@ -362,7 +397,7 @@ and back in. If you previously turned off Bazaar's own updater, its explicit
 off setting still prevents Snow's checks. Snow does not change Bazaar's own
 updater settings. Other
 signed-in accounts have their own settings and can still update shared apps.
-See [ADR-0071](../adr/0071-review-flatpak-permission-changes.md) for the
+See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
 transaction and network checks.
 
 ## First login

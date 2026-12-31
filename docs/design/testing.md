@@ -26,6 +26,8 @@ supplied by `gnome-shell-common` and `gsettings-desktop-schemas`. Use GNOME
 Snow's defaults in a temporary directory, checks the folder layout and
 verifies that a higher-priority folder list wins. It does not start GNOME.
 
+The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
+
 `test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
 `flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
 NetworkManager decision, and uses a disposable Flatpak remote and loopback
@@ -50,8 +52,8 @@ and `node --test test/*.test.mjs`. It runs the policy tests
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
 `forky-publish-workflow-test.py`, and `retirement-plan-test.py`. The fixture
 suite includes `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh`,
-`snow-boot-menu-name-test.sh`, `preset-vendor-pin-test.sh`, and
-`snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
+`bootc-finalize-durable-guard-test.sh`, `snow-boot-menu-name-test.sh`,
+`preset-vendor-pin-test.sh`, and `snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
 download-and-verify and USB-write blocks in `docs/installing.md` with
 simulated downloads, signature results, and disk writes. The gate also runs `cosign-format-test.py`
 and `docs-bootc-switch-test.py`. The latter requires every documented
@@ -100,15 +102,17 @@ suites below.
 
 ## Test registry and static gates
 
-`test/registry.tsv` records whether each test runs in CI (`ci`), is invoked
-by another test (`nested`), is a helper, or remains `unwired`.
-`test/test-registry-test.sh` verifies tracked entries against the workflow
-references and runs in `validate.yml`, so a dropped wiring step fails CI.
-New tests should be registered alongside their workflow or parent; `unwired`
-describes a known coverage gap, not a passing test. Three tests remain
-`unwired`: `bootc-migration-test.sh` and `bootc-update-test.sh`, which need
-image references, and `dps-luks-cleanup-test.sh`, which needs root. The
-shared `scripts/shellcheck.sh` discovers scripts by extension and shebang.
+`test/registry.tsv` records direct workflow references (`ci`), tests invoked
+by another test (`nested`), helpers, and known CI gaps (`unwired`).
+`test/test-registry-test.sh` runs in `validate.yml` and checks direct
+references; it does not follow calls through Make targets. The
+`debian-leftovers-test.py` fixture runs in both `make verify` (and thus
+`make ci`) and `validate.yml`, which names the test directly. It runs the
+Snow finalizer against a scratch tree, not a live GNOME session.
+Three tests remain `unwired`: `bootc-migration-test.sh` and
+`bootc-update-test.sh`, which need image references, and
+`dps-luks-cleanup-test.sh`, which needs root. The shared
+`scripts/shellcheck.sh` discovers scripts by extension and shebang.
 Runtime `/etc` deletion, `RequiredBy=`, `Upholds=`, publication, sysext and profile
 dependency guards have fixture suites.
 `test/preset-vendor-pin-test.sh` runs in `validate.yml`
@@ -197,6 +201,10 @@ download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
 command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
 every pull, no `--policy` and no `POLICY:-`.
+`test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
+fixture trees and checks the vendor drop-in directives and profile wiring
+for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
+It does not prove disk durability or systemd shutdown ordering.
 `test/ghostty-terminfo-test.sh` checks that base compiles the shipped
 `xterm-ghostty` terminfo (Debian ships only `ghostty`) into `/usr/share/terminfo`.
 `test/firn-catalog-test.sh` checks the
@@ -292,12 +300,25 @@ does (base, then each `shared/*/tree` with presets, file over file), runs
 and stub units, and checks that `xfs_healer_start.service` stays enabled. Two
 control runs make it fail on purpose: no snosi presets, and a product tree file
 that replaces a base file with the line.
-`test/system-monitor-launcher-test.sh` keeps the Logomenu System Monitor
-item on a shipped program: `shared/packages/snow/mkosi.conf` must install
-`gnome-system-monitor` (no `RemovePackages=` may name it),
-`/usr/libexec/missioncenter-helper` must exec `/usr/bin/gnome-system-monitor`
-and call no Flatpak, and outside `docs/`, `.memory/`, `test/` and `*.md` no
-tracked file may name the removed `io.missioncenter.MissionCenter` Flatpak.
+`test/snow-gnome-extensions.test.mjs` runs Snow's build guard from the
+make gate and `validate.yml`, with compiled factory defaults and extension
+metadata fixtures for Trixie and Forky. It also checks that the guard names a
+missing extension or Shell major. The fixtures need no image build and do not
+resolve current APT candidates.
+`test/snow-extension-build.test.mjs` verifies that the Logo Menu build
+installs a freshly compiled local schema from the archive XML.
+`test/igloo-terminal.test.mjs` checks Forky's compiled Igloo default,
+unchanged menu code, and Ptyxis compatibility alias. Neither test runs a
+GNOME session. In a desktop smoke test on both suites, open **All Apps** from
+the snowflake to reach GNOME's app grid and check **Terminal** opens the suite's
+default terminal.
+`test/system-monitor-launcher-test.sh` keeps GNOME System Monitor installed
+and its legacy helper working even though it is no longer a Logo Menu entry:
+`shared/packages/snow/mkosi.conf` must install `gnome-system-monitor` (no
+`RemovePackages=` may name it), `/usr/libexec/missioncenter-helper` must exec
+`/usr/bin/gnome-system-monitor` and call no Flatpak, and outside `docs/`,
+`.memory/`, `test/` and `*.md` no tracked file may name the removed
+`io.missioncenter.MissionCenter` Flatpak.
 `test/snow-gtk-theme-test.py` guards the Snow GTK theme
 ([ADR-0034](../adr/0034-snow-gtk-theme.md),
 [ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md),

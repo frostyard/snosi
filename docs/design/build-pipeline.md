@@ -144,6 +144,17 @@ Image builds have four phases, in order:
    `/usr/share/snosi/enablement-manifest.txt` and sets `user.component`
    xattrs for OCI chunking. Presets recreate links on true first boot.
    It also checks the finished os-release links before OCI and UKI packaging.
+   On Snow and Snowfield, `shared/snow/finalize/gnome-extensions.chroot`
+   runs after schema compilation. It reads the compiled `org.gnome.shell`
+   `enabled-extensions` default, including additions from postinstall, and
+   gets the Shell major from the image's installed `gnome-shell` package.
+   A factory-enabled extension in `/usr/share/gnome-shell/extensions` must
+   ship `extension.js` and `metadata.json` with the matching UUID and Shell
+   major. The guard names each mismatch and stops the build without changing
+   settings or metadata. The guard allows one extension to be absent from
+   the image: `intuneme extension install` installs it per user under
+   `~/.local/share/gnome-shell/extensions/`. This checks compatibility
+   declarations, not whether an extension works in a running GNOME session.
    `shared/security/no-private-keys.finalize` then fails the build if any
    build-time private key remains ([ADR-0019](../adr/0019-no-build-time-private-keys-in-images.md));
    sysexts run it on `/usr` and `/opt` through
@@ -176,6 +187,10 @@ Image builds have four phases, in order:
    `/usr/libexec/snosi-health-report`, and it fails a build that ships
    `/etc/snosi-health` ([ADR-0029](../adr/0029-snosi-health-records-problems.md),
    [ADR-0030](../adr/0030-floe-sends-problem-reports-with-admin-consent.md)).
+   `shared/outformat/image/finalize/bootc-finalize-durable.finalize` rejects a
+   finished bootc image without a readable, non-empty regular
+   `bootc-finalize-staged.service.d/10-durable.conf` under
+   `/usr/lib/systemd/system/`.
    `shared/bootc-secure/finalize/coredump.finalize` (secure composition)
    fails the build unless systemd-coredump ships with `Storage=none`,
    `ProcessSizeMax` at most 1G, `%d` and `%F` in `kernel.core_pattern`, no
@@ -386,6 +401,13 @@ line distinguishes a verified download from a verified unlock; see the
 [update state contract](../integration-contracts.md#bootc-status-and-update-state).
 The desktop helper is ack-gated per digest and requires `libnotify-bin` on
 graphical products.
+
+At shutdown, the `bootc-finalize-staged.service` drop-in syncs `/sysroot` to
+reduce the risk of losing merged `/etc`. It also syncs `/boot` and requests a
+FAT device cache flush if the ESP is mounted there. It does not mount the
+ESP; encrypted installs on bootc 1.17.5 may have no `/boot` automount, in
+which case the drop-in does not flush the ESP
+([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
 
 A program without root can start the same stager through
 `/run/frostyard/org.frostyard.SystemImage`
