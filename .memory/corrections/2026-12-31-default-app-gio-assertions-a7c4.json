@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "test/default-apps-test.sh",
+  "correction": "The GIO MIME fixture used substring checks that could pass for a registered application instead of the default, copied the system table into ~/.config and therefore supplied a fake user choice, matched gnome-mimeapps.list as though it were mimeapps.list, and used a mistaken Warehouse ID. Default assertions must inspect only the first gio mime line, the fixture must start without a user choice, exact basename checks must exclude gnome-mimeapps.list, and Warehouse's desktop ID is io.github.flattool.Warehouse.",
+  "evidence": "Review of e1ac60c0; test/default-apps-test.sh and docs/design/overview.md",
+  "promoted_to": "test/default-apps-test.sh"
+}

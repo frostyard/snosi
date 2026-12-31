@@ -33,12 +33,11 @@ if grep -Eq 'application/vnd\.flatpak\.repo|\.flatpakrepo|flatpakrepo' "$list"; 
     fail 'gnome-mimeapps.list must not associate flatpakrepo with Bazaar'
 fi
 
-# The product-owned shared mimeapps.list is reserved by sysext authors.
-for path in $(git -C "$root" grep -l 'mimeapps\.list' -- 'shared/**' 'mkosi.images/**' ':!mkosi.images/github-copilot/mkosi.extra/usr/share/applications/mimeapps.list' ':!docs/**' ':!test/**'); do
-    if [[ $path == shared/snow/* ]]; then
-        fail "Snow payload collides with the sysext-owned shared path: $path"
-    fi
-done
+# The exact shared /usr/share/applications/mimeapps.list name is reserved by
+# sysext authors. gnome-mimeapps.list is a different deployment-owned name.
+if collision=$(find "$tree" \( -type f -o -type l \) -name mimeapps.list -print -quit) && [[ -n $collision ]]; then
+    fail "Snow payload collides with the sysext-owned shared path: $collision"
+fi
 pass 'static default-app associations and shared-path guards'
 
 command -v gio >/dev/null 2>&1 || fail 'gio is required (libglib2.0-bin)'
@@ -53,8 +52,8 @@ bin="$work/bin"
 mkdir -p "$apps" "$data" "$config" "$system_config" "$bin" "$work/runtime"
 chmod 700 "$work/runtime"
 cp "$list" "$system_config/gnome-mimeapps.list"
-cp "$list" "$system_config/mimeapps.list"
-cp "$list" "$config/mimeapps.list"
+[[ -f $system_config/gnome-mimeapps.list ]] || fail 'fixture system MIME list is missing'
+[[ ! -e $config/mimeapps.list ]] || fail 'fixture unexpectedly starts with a user MIME choice'
 
 make_desktop() {
     local id=$1 exec=$2 mime=$3
@@ -73,16 +72,16 @@ done
 make_desktop org.mozilla.thunderbird_esr thunderbird 'x-scheme-handler/mailto;'
 make_desktop io.github.kolunmi.Bazaar bazaar 'x-scheme-handler/appstream;application/vnd.flatpak.ref;application/vnd.flatpak'
 make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;'
-make_desktop io.github.kolunmi.Warehouse warehouse 'application/vnd.flatpak.ref;application/vnd.flatpak;x-scheme-handler/appstream'
+make_desktop io.github.flattool.Warehouse warehouse 'application/vnd.flatpak.ref;application/vnd.flatpak;x-scheme-handler/appstream'
 make_desktop org.gnome.FileRoller file-roller 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
 make_desktop org.gnome.Nautilus nautilus 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
 
 cat > "$apps/mimeinfo.cache" <<'EOF'
 [MIME Cache]
 x-scheme-handler/mailto=org.mozilla.firefox.desktop;
-x-scheme-handler/appstream=io.github.kolunmi.Warehouse.desktop;
-application/vnd.flatpak.ref=io.github.kolunmi.Warehouse.desktop;
-application/vnd.flatpak=io.github.kolunmi.Warehouse.desktop;
+x-scheme-handler/appstream=io.github.flattool.Warehouse.desktop;
+application/vnd.flatpak.ref=io.github.flattool.Warehouse.desktop;
+application/vnd.flatpak=io.github.flattool.Warehouse.desktop;
 application/zip=org.gnome.Nautilus.desktop;
 application/x-7z-compressed=org.gnome.Nautilus.desktop;
 application/vnd.rar=org.gnome.Nautilus.desktop;
@@ -98,9 +97,19 @@ run_gio_mime() {
 }
 
 expect_mime() {
-    local mime=$1 desktop=$2 output
+    local mime=$1 desktop=$2 output default_line
     output=$(run_gio_mime "$mime")
-    grep -Fq "$desktop" <<< "$output" || fail "gio mime $mime resolved without $desktop: $output"
+    default_line=${output%%$'\n'*}
+    [[ $default_line == "Default application for ?$mime?: $desktop" ]] ||
+        fail "gio mime $mime default mismatch: $default_line"
+}
+
+expect_no_mime() {
+    local mime=$1 output default_line
+    output=$(run_gio_mime "$mime")
+    default_line=${output%%$'\n'*}
+    [[ $default_line == "No default applications for ?$mime?" ]] ||
+        fail "gio mime $mime unexpectedly has a default: $default_line"
 }
 
 # All-suggested-app case.
@@ -112,39 +121,54 @@ expect_mime application/zip org.gnome.FileRoller.desktop
 expect_mime application/x-7z-compressed org.gnome.FileRoller.desktop
 expect_mime application/vnd.rar org.gnome.FileRoller.desktop
 expect_mime application/x-tar org.gnome.FileRoller.desktop
+expect_no_mime application/vnd.flatpak.repo
 pass 'GIO suggested-app defaults'
 
 # A user choice has higher precedence.
 cat > "$config/mimeapps.list" <<'EOF'
 [Default Applications]
 x-scheme-handler/mailto=org.mozilla.firefox.desktop
-x-scheme-handler/appstream=io.github.kolunmi.Warehouse.desktop
-application/vnd.flatpak.ref=io.github.kolunmi.Warehouse.desktop
-application/vnd.flatpak=io.github.kolunmi.Warehouse.desktop
+x-scheme-handler/appstream=io.github.flattool.Warehouse.desktop
+application/vnd.flatpak.ref=io.github.flattool.Warehouse.desktop
+application/vnd.flatpak=io.github.flattool.Warehouse.desktop
 application/zip=org.gnome.Nautilus.desktop
 application/x-7z-compressed=org.gnome.Nautilus.desktop
 application/vnd.rar=org.gnome.Nautilus.desktop
 application/x-tar=org.gnome.Nautilus.desktop
 EOF
 expect_mime x-scheme-handler/mailto org.mozilla.firefox.desktop
-expect_mime application/vnd.flatpak.ref io.github.kolunmi.Warehouse.desktop
+expect_mime x-scheme-handler/appstream io.github.flattool.Warehouse.desktop
+expect_mime application/vnd.flatpak.ref io.github.flattool.Warehouse.desktop
+expect_mime application/vnd.flatpak io.github.flattool.Warehouse.desktop
 expect_mime application/zip org.gnome.Nautilus.desktop
 pass 'GIO user choices override Snow defaults'
 
-# Native/core-only fallthrough: remove suggested desktop entries and restore
-# the user's no-preference state.
-rm -f "$config/mimeapps.list"
+# Native/core-only fallthrough: remove the system list and every suggested
+# desktop entry, and leave no user MIME choice written.
+rm -f "$config/mimeapps.list" "$system_config/gnome-mimeapps.list"
 rm -f "$apps/org.mozilla.thunderbird_esr.desktop" \
       "$apps/io.github.kolunmi.Bazaar.desktop" \
+      "$apps/io.github.flattool.Warehouse.desktop" \
       "$apps/org.gnome.FileRoller.desktop"
+[[ ! -e $config/mimeapps.list ]] || fail 'native/core fixture unexpectedly has a user MIME choice'
+[[ ! -e $system_config/gnome-mimeapps.list ]] || fail 'native/core fixture unexpectedly has the system MIME list'
+cat > "$apps/mimeinfo.cache" <<'EOF'
+[MIME Cache]
+x-scheme-handler/mailto=org.mozilla.firefox.desktop;
+application/zip=org.gnome.Nautilus.desktop;
+application/x-7z-compressed=org.gnome.Nautilus.desktop;
+application/vnd.rar=org.gnome.Nautilus.desktop;
+application/x-tar=org.gnome.Nautilus.desktop;
+EOF
 expect_mime x-scheme-handler/mailto org.mozilla.firefox.desktop
-expect_mime x-scheme-handler/appstream io.github.kolunmi.Warehouse.desktop
-expect_mime application/vnd.flatpak.ref io.github.kolunmi.Warehouse.desktop
-expect_mime application/vnd.flatpak io.github.kolunmi.Warehouse.desktop
+expect_no_mime x-scheme-handler/appstream
+expect_no_mime application/vnd.flatpak.ref
+expect_no_mime application/vnd.flatpak
 expect_mime application/zip org.gnome.Nautilus.desktop
 expect_mime application/x-7z-compressed org.gnome.Nautilus.desktop
 expect_mime application/vnd.rar org.gnome.Nautilus.desktop
 expect_mime application/x-tar org.gnome.Nautilus.desktop
-pass 'GIO native/core fallback with missing suggested apps'
+expect_no_mime application/vnd.flatpak.repo
+pass 'GIO native/core fallback with no system list or user choice'
 
 printf 'default-apps test passed\n'
