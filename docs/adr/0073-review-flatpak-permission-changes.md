@@ -42,7 +42,9 @@ Use its default dependency sources, like the Flatpak CLI, so a per-user app
 can reuse a system-wide runtime. Do not add a Polkit grant: the existing
 Flatpak policy authorizes ordinary updates for an active session. A system
 runtime install or removal may need additional authorization. If Flatpak
-denies an operation, the updater logs the error without prompting. Check
+denies installation of a new system runtime or extension, stop the
+transaction and send the usual Bazaar review notice, without requesting
+authorization. Other install errors remain failures. Check
 `/usr/libexec/snosi-network-is-metered` before fetching updates and again
 before proceeding with each resolved transaction. It returns 0
 only for NetworkManager's `Metered` property values 1 (yes) or 3 (guess yes).
@@ -103,7 +105,9 @@ remembers the last notified set of refs and resolved commits per user, so
 successive checks do not repeat the same notice. A held ref
 does not stop checks for other installed refs. The timer only covers a logged-in
 graphical session and does not change the behavior of another app's updater
-a user explicitly enabled. A connection change after a transaction starts
+a user explicitly enabled. Skip a queued runtime update if libflatpak
+reports that the ref is no longer installed when the updater tries to add
+it; an earlier app update may have pruned it. A connection change after a transaction starts
 transferring data does not cancel that transfer.
 
 ## Alternatives considered
