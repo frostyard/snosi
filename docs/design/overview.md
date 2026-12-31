@@ -306,7 +306,7 @@ ordinary priority overrides the alias on Flatpak 1.16.6; unusual extension
 priorities can reverse that order
 ([ADR-0069](../adr/0069-provide-stock-gtk-3-fallbacks-in-flatpak.md)).
 
-The `zz0-01-snowlinux-desktop.gschema.override` defaults are
+The theme defaults in `zz0-01-snowlinux-desktop.gschema.override` are
 `color-scheme='prefer-dark'`, `gtk-theme='Snow'`, `accent-color='blue'` and
 the font `Inter Variable 11` from `fonts-inter-variable`.
 
@@ -372,6 +372,20 @@ associations and saved choices still win: Gear Lever claims only type 2,
 so installing it leaves type 1 on help. `test/default-apps-test.sh` checks
 these cases in an isolated GIO fixture. The window does not run the file and
 only opens Bazaar on request.
+
+### Overview search providers
+
+Flatpak exports mark search providers `DefaultDisabled=true`. Snow's vendor
+override therefore lists only `io.github.kolunmi.Bazaar.desktop` and
+`org.gnome.Calculator.desktop` in `org.gnome.desktop.search-providers`
+`enabled`; it sets no other search-provider key. These are defaults, not a
+write to an account's dconf database. An account's explicit `enabled` value,
+including an empty list, overrides this default; its other search settings are
+unchanged. GNOME Shell ignores an enabled ID when its provider is not installed.
+On a new account, enabling Bazaar's provider does not by itself populate
+results: the store must be opened once and finish loading before store apps
+show up; merely opening and closing it is not enough. Calculator answers work
+immediately. Bazaar results are as old as the store's last refresh.
 
 ## First login
 
