@@ -1,7 +1,8 @@
 # Publish signed forky TEST images of Floe, Snow, Snowfield and Sundog
 # (ADR-0038, ADR-0039) automatically (ADR-0050) and move the `:forky` tag of
 # each product to the new image when it has passed the checks that move
-# trixie's latest, unless main has moved on or the tag is held (ADR-0051). Or, by dispatch, move `:forky` of 1 product back
+# trixie's latest, if it advances the published revision (or refreshes the same
+# revision) and the tag is not held (ADR-0076). Or, by dispatch, move `:forky` of 1 product back
 # to an already published forky test image (ADR-0040).
 #
 # The Debian release is a build input (ADR-0037): `mkosi --release forky`
@@ -35,7 +36,7 @@
 # tag) to its digest, records the plan, verifies the Cosign signature and the
 # image version of that digest, and only then moves `:forky` to it with
 # promote-forky-image.sh. That move is its only registry write. This is the way
-# back to an earlier image. The next publish run moves `:forky` forward again,
+# back to an earlier image. The next eligible publish run can move `:forky` forward again,
 # so set the variable FORKY_HOLD of the native-build environment first: while it
 # has a value, publish runs build and publish but do not move `:forky`
 # (ADR-0051).
@@ -44,8 +45,8 @@
 # the same order, with the same signing key, signature policy, SBOM and
 # provenance, with the move of `:forky` in the place of the latest promotion,
 # and minus the trixie-only kernel downgrade guard, the R2 manifests and the
-# release tag record. 3 steps are added: 2 read the head of main, before the
-# push and before the move, and 1 records a hold.
+# release tag record. Registry login moves before the push so the run can
+# check the published revision; one step records a hold.
 # test/forky-publish-workflow-test.py holds the two step lists together and
 # holds forky-promote to ADR-0040.
 name: Publish forky test images (no latest)
@@ -118,15 +119,11 @@ on:
 
 permissions: {}
 
-# Automatic runs take turns, and so do the promotions of 1 product: the whole
-# run, so that a slow select job cannot let an earlier promotion end after a
-# later one. A waiting run is never replaced, because GitHub replaces in the
-# order of arrival and an old rerun could push out the newest commit. Each
-# dispatch that publishes has a group of its own here and waits only in the
-# group of its product below (ADR-0050).
+# Keep only the most recently queued fresh automatic run waiting. Dispatches
+# and reruns do not replace it; their writing jobs still take turns in the
+# product group below (ADR-0076).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name != 'workflow_dispatch' && 'automatic' || inputs.promote && format('promote-{0}', inputs.profile) || github.run_id }}
-  queue: max
+  group: ${{ github.workflow }}-${{ github.event_name != 'workflow_dispatch' && github.run_attempt == 1 && 'automatic' || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -141,35 +138,17 @@ jobs:
     # nothing publishes. A source_tag without promote=true also fails, so a
     # publish run never ignores it. The inputs reach the script only through
     # env, never by expression interpolation into the script. No checkout and
-    # no secret; the token only reads the head of main.
+    # no secret and no token.
     if: >-
       github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
+    permissions: {}
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
       profile: ${{ steps.select.outputs.profile }}
     steps:
-      - name: Read the head of main before the builds
-        # The rule of this workflow (ADR-0050): a run publishes only while its
-        # commit is the head of main. Here it saves a build that the same check
-        # before the push would drop. A promotion publishes no commit.
-        id: head
-        if: ${{ !inputs.promote }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
-          current=false
-          [[ $head != "$GITHUB_SHA" ]] || current=true
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Select the products
         id: select
         env:
@@ -177,17 +156,13 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           PROMOTE: ${{ inputs.promote }}
           SOURCE_TAG: ${{ inputs.source_tag }}
-          CURRENT: ${{ steps.head.outputs.current }}
         run: |
           set -euo pipefail
           if [[ $PROMOTE != true && -n $SOURCE_TAG ]]; then
             echo "::error::source_tag is only valid with promote=true (ADR-0040)" >&2
             exit 1
           fi
-          if [[ $PROMOTE != true && $CURRENT != true ]]; then
-            echo '- Nothing to publish: main has moved on from this commit (ADR-0050).' >> "$GITHUB_STEP_SUMMARY"
-            products=()
-          elif [[ $EVENT_NAME == workflow_dispatch ]]; then
+          if [[ $EVENT_NAME == workflow_dispatch ]]; then
             products=("$PROFILE")
           else
             products=(floe snow snowfield sundog)
@@ -213,8 +188,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main' &&
-      !inputs.promote &&
-      needs.select.outputs.matrix != '[]'
+      !inputs.promote
     # 1 writer of `:forky` at a time for each product: automatic runs,
     # dispatches and forky-promote take turns (ADR-0051). No job
     # here cancels a started one: GitHub cannot limit a cancel to the steps
@@ -248,29 +222,10 @@ jobs:
         include: ${{ fromJSON(needs.select.outputs.matrix) }}
 
     steps:
-      - name: Read the head of main before the build
-        # Only 2 products build at a time, so the last ones start long after the
-        # select job read the head. When main has moved on, nothing below runs
-        # and the next run gets the runner (ADR-0066). The job itself ends
-        # normally: a cancel would stop the other products too.
-        id: before_build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
-          current=false
-          [[ $head != "$GITHUB_SHA" ]] || current=true
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Show disk space (before)
-        if: steps.before_build.outputs.current == 'true'
         run: sudo df -h
 
       - name: Free Disk Space (Ubuntu)
-        if: steps.before_build.outputs.current == 'true'
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
           # We don't use the runner's preinstalled language toolchains; reclaim
@@ -278,13 +233,11 @@ jobs:
           tool-cache: true
 
       - name: Mount BTRFS for podman storage
-        if: steps.before_build.outputs.current == 'true'
         uses: ublue-os/container-storage-action@dc1f4c8f17b672069e921f001132f7cf98a423a6 # main 2026-02-11
         with:
           target-dir: /var/lib/containers
 
       - name: Configure Podman OCI runtime
-        if: steps.before_build.outputs.current == 'true'
         # GitHub runner 20260726 upgraded Podman 4.9.3 -> 5.8.4; its default
         # crun path rejects the generated OCI version. The matched bundled
         # runc works for direct and script-nested podman invocations.
@@ -299,7 +252,6 @@ jobs:
           }
 
       - name: Redirect temp to /mnt
-        if: steps.before_build.outputs.current == 'true'
         # / (/dev/root) has ~45G free after cleanup; /mnt has ~70G free. mkosi's
         # build workspace and podman/buildah tar staging default to TMPDIR
         # (/var/tmp on /), which overflows / on the larger variants and
@@ -311,18 +263,16 @@ jobs:
           echo "TMPDIR=/mnt/tmp" >> "$GITHUB_ENV"
 
       - name: Show disk space (after)
-        if: steps.before_build.outputs.current == 'true'
         run: sudo df -h
 
       - name: Checkout repository
-        if: steps.before_build.outputs.current == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - name: Set up Node for Snow notes
-        if: steps.before_build.outputs.current == 'true' && (matrix.profile == 'snow' || matrix.profile == 'snowfield')
+        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install: true
@@ -330,16 +280,13 @@ jobs:
           cache: true
 
       - name: Check mkosi package duplicates
-        if: steps.before_build.outputs.current == 'true'
         run: ./check-duplicate-packages.sh
 
       - name: Generate build date
-        if: steps.before_build.outputs.current == 'true'
         id: date
         run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Generate version tag
-        if: steps.before_build.outputs.current == 'true'
         # IMAGE_VERSION stays 14 digits, as on trixie; the suite is in the tag
         # (forky-<version>) and in os-release VERSION_ID="14" (ADR-0038).
         id: version
@@ -349,11 +296,9 @@ jobs:
           echo "tag=forky-$version" >> "$GITHUB_OUTPUT"
 
       - name: setup-mkosi
-        if: steps.before_build.outputs.current == 'true'
         uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
 
       - name: Build Image
-        if: steps.before_build.outputs.current == 'true'
         timeout-minutes: 45
         run: |
           sudo TMPDIR="$TMPDIR" mkosi --release forky --profile ${{ matrix.profile }} \
@@ -363,35 +308,17 @@ jobs:
             build
 
       - name: Install Snow notes
-        if: steps.before_build.outputs.current == 'true' && (matrix.profile == 'snow' || matrix.profile == 'snowfield')
+        if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
         env:
           PROFILE: ${{ matrix.profile }}
         run: scripts/install-whats-new.sh "$PROFILE" "output/$PROFILE"
 
       - name: Check sysupdate vendor keyring
-        if: steps.before_build.outputs.current == 'true'
         # systemd-container/forky overwrites the base keyring; the built tree
         # must still trust the repository signer for sysext transfers.
         run: sudo ./test/sysext-signature-verification-test.sh --rootfs "output/${{ matrix.profile }}"
 
-      - name: Read the head of main before the packaging
-        # The build took a while. When main has moved on, stop here, before the
-        # signing keys are written and the image is packaged (ADR-0066).
-        id: before_package
-        if: steps.before_build.outputs.current == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
-          current=false
-          [[ $head != "$GITHUB_SHA" ]] || current=true
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Materialize protected bootc signing credentials
-        if: steps.before_package.outputs.current == 'true'
         env:
           NATIVE_SECURE_BOOT_KEY: ${{ secrets.NATIVE_SECURE_BOOT_KEY }}
           NATIVE_SECURE_BOOT_CERTIFICATE: ${{ secrets.NATIVE_SECURE_BOOT_CERTIFICATE }}
@@ -422,7 +349,6 @@ jobs:
           }
 
       - name: Package image
-        if: steps.before_package.outputs.current == 'true'
         timeout-minutes: 45
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
@@ -461,7 +387,6 @@ jobs:
             "${core_flatpaks_label[@]}"
 
       - name: Check core Flatpak label
-        if: steps.before_package.outputs.current == 'true'
         # The packaged image is the one pushed: confirm its label matches the
         # product's flatpaks/ file, or is absent for products without one.
         env:
@@ -472,7 +397,6 @@ jobs:
             python3 ./flatpaks/core-flatpaks.py check-image "${{ matrix.profile }}"
 
       - name: Check image version annotation
-        if: steps.before_package.outputs.current == 'true'
         # bootc reads the image version from the OCI manifest annotation, not
         # from the config label (frostyard/snosi#1125).
         env:
@@ -483,13 +407,11 @@ jobs:
             "${{ steps.version.outputs.version }}"
 
       - name: Install secure artifact validation dependencies
-        if: steps.before_package.outputs.current == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends dracut-core zstd
 
       - name: Validate locally assembled secure artifact
-        if: steps.before_package.outputs.current == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
         run: |
@@ -508,7 +430,6 @@ jobs:
         run: sudo rm -rf /var/tmp/bootc-secure-credentials
 
       - name: Smoke test - verify SUID bit and bcvk requirements
-        if: steps.before_package.outputs.current == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
         run: |
@@ -529,7 +450,6 @@ jobs:
           '
 
       - name: Refuse images containing frostyard-nbc
-        if: steps.before_package.outputs.current == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
         run: |
@@ -541,7 +461,6 @@ jobs:
 
       # The dependency updater edits one version line per workflow.
       - name: Download Syft (attempt 1)
-        if: steps.before_package.outputs.current == 'true'
         id: syft-attempt-1
         continue-on-error: true
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -549,28 +468,27 @@ jobs:
           syft-version: v1.58.0
 
       - name: Wait before retrying Syft
-        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-1.outcome == 'failure')
+        if: steps.syft-attempt-1.outcome == 'failure'
         run: sleep 10
 
       - name: Download Syft (attempt 2)
-        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-1.outcome == 'failure')
+        if: steps.syft-attempt-1.outcome == 'failure'
         id: syft-attempt-2
         continue-on-error: true
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: *syft-inputs
 
       - name: Wait before the final Syft attempt
-        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-2.outcome == 'failure')
+        if: steps.syft-attempt-2.outcome == 'failure'
         run: sleep 10
 
       - name: Download Syft (attempt 3)
-        if: steps.before_package.outputs.current == 'true' && (steps.syft-attempt-2.outcome == 'failure')
+        if: steps.syft-attempt-2.outcome == 'failure'
         id: syft-attempt-3
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: *syft-inputs
 
       - name: Setup Syft
-        if: steps.before_package.outputs.current == 'true'
         id: setup-syft
         env:
           SYFT_CMD: >-
@@ -585,7 +503,6 @@ jobs:
           printf 'cmd=%s\n' "$SYFT_CMD" >> "$GITHUB_OUTPUT"
 
       - name: Generate SBOM
-        if: steps.before_package.outputs.current == 'true'
         id: generate-sbom
         env:
           PROFILE: ${{ matrix.profile }}
@@ -597,25 +514,71 @@ jobs:
           du -sh "${SBOM}"
           echo "SBOM=${SBOM}" >> "$GITHUB_OUTPUT"
 
-      - name: Read the head of main before the push
-        # Main may have moved on during the build, and a rerun can bring an old
-        # commit here. Then every step up to the cleanup is skipped and nothing
-        # is published (ADR-0050). An unreadable head fails the job.
-        id: head
-        if: steps.before_package.outputs.current == 'true'
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check published forky revision before the push
+        # The product concurrency group is held from this read through the
+        # move, including against a rollback dispatch. Main can advance while
+        # we build; only the image that machines follow sets the lower bound.
+        id: forward
         env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
+          VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
-          current=false
-          [[ $head != "$GITHUB_SHA" ]] || current=true
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
+          die() { echo "::error::$*" >&2; exit 1; }
+          AUTH_FILE="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+          [[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ && $(git rev-parse HEAD) == "$GITHUB_SHA" ]] ||
+            die "checkout does not match the run revision"
+          [[ $VERSION =~ ^[0-9]{14}$ ]] || die "invalid build version"
+
+          # Re-running only failed jobs can reuse select's original output.
+          # Check the attempt here, where even a partial rerun must pass.
+          if [[ $GITHUB_RUN_ATTEMPT != 1 ]]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            [[ $head =~ ^[0-9a-f]{40}$ ]] || die "cannot read the head of main"
+            if [[ $head != "$GITHUB_SHA" ]]; then
+              echo "eligible=false" >> "$GITHUB_OUTPUT"
+              echo "- Stale rerun: the head of main is $head" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+
+          digest=$(skopeo inspect --authfile "$AUTH_FILE" --no-tags --format '{{.Digest}}' "docker://$IMAGE:forky")
+          [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || die "invalid current forky digest"
+          config=$(skopeo inspect --authfile "$AUTH_FILE" --config "docker://$IMAGE@$digest")
+          source=$(jq -er '.config.Labels["org.opencontainers.image.source"] | strings' <<<"$config")
+          prefix="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/"
+          revision=${source#"$prefix"}
+          revision=${revision%/mkosi.conf}
+          [[ $revision =~ ^[0-9a-f]{40}$ && $source == "$prefix$revision/mkosi.conf" ]] ||
+            die "current forky image does not name a source commit of this repository"
+          [[ $(git cat-file -t "$revision") == commit ]] ||
+            die "current forky revision $revision is not a known commit"
+
+          eligible=false
+          if [[ $revision == "$GITHUB_SHA" ]]; then
+            # A quiet-day rebuild picks up Debian changes on the same commit.
+            previous=$(jq -er '.config.Labels["org.opencontainers.image.version"] | strings' <<<"$config")
+            [[ $previous =~ ^[0-9]{14}$ ]] || die "invalid current forky version"
+            [[ $VERSION > $previous ]] && eligible=true
+          elif git merge-base --is-ancestor "$revision" "$GITHUB_SHA"; then
+            eligible=true
+          else
+            status=$?
+            [[ $status == 1 ]] || die "could not compare forky revisions"
+          fi
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+          echo "- Published forky revision: $revision ($digest); candidate: $GITHUB_SHA; eligible: $eligible" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push immutable version tag
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         id: push
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
@@ -634,16 +597,8 @@ jobs:
           fi
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
-      - name: Log in to ghcr.io
-        if: steps.head.outputs.current == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Install Cosign
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           # Cosign 3.1.7 signs another format by default, and verify reads a
@@ -652,7 +607,7 @@ jobs:
           cosign-release: "v3.1.7"
 
       - name: Sign immutable image digest
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         # docker/login-action writes the user-context registry credentials used
         # directly by Cosign and passed explicitly to Skopeo verification and
         # promotion. Pinned Cosign signing remains a user-context operation.
@@ -668,7 +623,7 @@ jobs:
             "$IMAGE@$DIGEST"
 
       - name: Verify pushed secure image
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
           VERSION_TAG: ${{ steps.version.outputs.tag }}
@@ -680,7 +635,7 @@ jobs:
             "$IMAGE" "$VERSION_TAG" "$DIGEST" "$LOCAL_REF" "$AUTH_FILE"
 
       - name: Validate policy-copied secure artifact
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         env:
           LOCAL_REF: localhost/snosi-verified-${{ matrix.profile }}:${{ steps.version.outputs.tag }}
         run: |
@@ -692,7 +647,7 @@ jobs:
             "output/${{ matrix.profile }}/usr/lib/snosi/pcr-signing.pub"
 
       - name: Check core Flatpak label on pushed digest
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         # Firn reads the label from the signed digest it installs; check that
         # digest, not only the local image checked before the push.
         env:
@@ -705,7 +660,7 @@ jobs:
             python3 ./flatpaks/core-flatpaks.py check-image "${{ matrix.profile }}"
 
       - name: Check image version annotation on pushed digest
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         # bootc reads the image version from the OCI manifest annotation, not
         # from the config label (frostyard/snosi#1125). Check the pushed
         # digest, not only the local image.
@@ -718,11 +673,11 @@ jobs:
             "docker://$IMAGE@$DIGEST" "${{ steps.version.outputs.version }}" "$AUTH_FILE"
 
       - name: Install ORAS
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
 
       - name: Login to GHCR with ORAS
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
@@ -730,7 +685,7 @@ jobs:
           printf '%s' "$GH_TOKEN" | oras login ghcr.io -u "$GHCR_USER" --password-stdin
 
       - name: Upload SBOM
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         id: upload-sbom
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
@@ -752,7 +707,7 @@ jobs:
           echo "sbom_digest=${sbom_digest}" >> "$GITHUB_OUTPUT"
 
       - name: Sign SBOM
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         env:
           COSIGN_EXPERIMENTAL: "false"
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
@@ -766,7 +721,7 @@ jobs:
             "${IMAGE}@${SBOM_DIGEST}"
 
       - name: Attest build provenance
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
@@ -774,7 +729,7 @@ jobs:
           push-to-registry: true
 
       - name: Re-verify key signature after attestation
-        if: steps.head.outputs.current == 'true'
+        if: steps.forward.outputs.eligible == 'true'
         # The provenance attestation attaches a certificate-signed referrer to
         # the digest. `verify --key` then fails with "no matching attestations:
         # expected key signature, not certificate" on Cosign 2.6.3 to 2.6.6,
@@ -795,27 +750,10 @@ jobs:
           # --new-bundle-format=false: else Cosign 3 refuses a digest that has a certificate-signed provenance referrer.
           cosign verify --new-bundle-format=false --key cosign.pub "$IMAGE@$DIGEST"
 
-      - name: Read the head of main before the move of forky
-        # The rule of ADR-0050 again, now for the tag: an older commit stays
-        # published, but does not move :forky. The hold comes first, so a held
-        # run needs no answer from GitHub (ADR-0051).
-        id: before_move
-        if: vars.FORKY_HOLD == '' && steps.head.outputs.current == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read the head of main: '$head'" >&2; exit 1; }
-          current=false
-          [[ $head != "$GITHUB_SHA" ]] || current=true
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "- This run: \`$GITHUB_SHA\`; head of main: \`$head\`" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Promote validated digest to forky
         # In the place of secure-build's latest promotion, after the same
         # checks (ADR-0051). forky-promote shares the concurrency group.
-        if: steps.before_move.outputs.current == 'true'
+        if: vars.FORKY_HOLD == '' && steps.forward.outputs.eligible == 'true'
         id: move
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
@@ -828,7 +766,7 @@ jobs:
       - name: Keep the forky tag, held by FORKY_HOLD
         # Any value of FORKY_HOLD keeps :forky where it is, for a move back with
         # promote=true. check-forky-freshness.sh reads this step.
-        if: vars.FORKY_HOLD != '' && steps.head.outputs.current == 'true'
+        if: vars.FORKY_HOLD != '' && steps.forward.outputs.eligible == 'true'
         id: held
         run: echo "::notice::the forky tag did not move, held by FORKY_HOLD"
 
@@ -839,13 +777,12 @@ jobs:
         run: sudo df -h
 
       - name: cleanup build output
-        if: steps.before_build.outputs.current == 'true'
         run: |
           sudo -E mkosi clean
 
       - name: Record the forky test image
         env:
-          CURRENT: ${{ steps.head.outputs.current }}
+          ELIGIBLE: ${{ steps.forward.outputs.eligible }}
           HELD: ${{ steps.held.outcome }}
           MOVED: ${{ steps.move.outcome }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.profile }}
@@ -855,8 +792,8 @@ jobs:
           {
             echo '### Forky test image (test image, no support claim)'
             echo
-            if [[ $CURRENT != true ]]; then
-              echo "- Not published: main moved on before the push of \`$IMAGE${TAG:+:$TAG}\` (ADR-0050)"
+            if [[ $ELIGIBLE != true ]]; then
+              echo "- Not published: stale replay or candidate does not advance \`$IMAGE:forky\` (ADR-0076)"
               exit 0
             fi
             echo "- Tag: \`$IMAGE:$TAG\` (immutable; latest did not move)"
@@ -865,8 +802,6 @@ jobs:
               echo "- Moved \`$IMAGE:forky\` to this digest (ADR-0051)"
             elif [[ $HELD == success ]]; then
               echo "- \`$IMAGE:forky\` did not move: held by FORKY_HOLD (ADR-0051)"
-            else
-              echo "- \`$IMAGE:forky\` did not move: main moved on after the push (ADR-0051)"
             fi
             echo "- Lab switch: \`bootc switch $IMAGE:$TAG\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -887,8 +822,8 @@ jobs:
       inputs.promote
     # The group of forky-publish: both write :forky. A move back waits for a
     # started build of its product, and a job that starts after it reads
-    # FORKY_HOLD again (ADR-0051). The promotions of a product already take
-    # turns as whole runs, see the top of this file.
+    # FORKY_HOLD when it runs (ADR-0051). Dispatch one move at a time for
+    # each product; the queue does not guarantee request order.
     concurrency:
       group: ${{ github.workflow }}-${{ needs.select.outputs.profile }}-publish
       queue: max
