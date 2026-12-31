@@ -62,8 +62,10 @@ jobs:
           install: true
           cache: true
 
-      - name: Install app-folder test packages
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y dconf-cli gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
+      - name: Install Snow GNOME fixture packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends dconf-cli gjs gnome-shell-common gsettings-desktop-schemas libglib2.0-bin
 
       - name: Show shellcheck version
         run: shellcheck --version
@@ -171,13 +173,16 @@ jobs:
         # image build.
         run: ./test/first-login-trigger-test.sh
 
-      - name: Install GIO MIME fixture dependency
-        run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin
+      - name: Validate Snow GNOME extension compatibility
+        run: node --test test/snow-gnome-extensions.test.mjs
 
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,
         # missing suggested apps and the no-collision shared MIME path.
         run: ./test/default-apps-test.sh
+
+      - name: Validate Snow Debian wallpaper and launcher cleanup
+        run: python3 ./test/debian-leftovers-test.py
 
       - name: Validate the system monitor launcher
         # Static guard: Snow's package list installs gnome-system-monitor,
@@ -197,10 +202,12 @@ jobs:
         run: python3 ./test/snow-app-folders-test.py
 
       - name: Validate the Snow GTK theme
-        # Static guard (ADR-0034 and ADR-0048): the vendored copy of core's
-        # design tokens matches its pin; every colour the Snow theme writes
-        # is one of those tokens; the legacy libadwaita import target stays
-        # comment-only and Snow's skel ships no GTK 4 user stylesheet.
+        # Static guard: the vendored design tokens match their pin and the
+        # Snow theme writes only those colours (ADR-0034). On trixie the
+        # libadwaita import target stays comment-only and skel ships no GTK 4
+        # user stylesheet (ADR-0048). Forky seeds the one-line skel import;
+        # its target sets colours only in normal-contrast dark style and
+        # leaves the accent to libadwaita (ADR-0068).
         # The gschema defaults name the shipped theme, an installed font and
         # the day/night wallpaper, whose SVGs equal the generator's output
         # and paint only tokens.
@@ -277,6 +284,9 @@ jobs:
         # policy pull, the tag check, the stager lock and the locked staging
         # are proven without root, network or an image build (ADR-0042).
         run: ./test/snosi-stream-test.sh
+
+      - name: Test bootc finalize durability guard
+        run: ./test/bootc-finalize-durable-guard-test.sh
 
       - name: Validate snosi-health problem records
         # PATH-stubbed journalctl, systemctl and bootc serve fixture journals,

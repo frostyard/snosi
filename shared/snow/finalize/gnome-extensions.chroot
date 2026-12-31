@@ -1,0 +1,5 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Use the image's GJS (a gnome-shell dependency) to read compiled schemas.
+set -euo pipefail
+exec gjs -m "${SRCDIR:?SRCDIR must name the source tree}/shared/snow/finalize/gnome-extensions.mjs" "$@"
