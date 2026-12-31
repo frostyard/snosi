@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-31",
-  "scope": "shared/snow/scripts/postinstall/flatpak-gtk-themes.postinst.chroot",
-  "correction": "Flatpak creates a private top directory when assembling an installation with --user. A tree shipped as a system installation must have mode 0755 there; verify discovery with a UID other than the builder.",
-  "evidence": "Review of 1fbd3881 found 0700 on the image installation. test/snow-flatpak-gtk-themes-test.sh fails without the mode fix and runs Flatpak list and info as nobody.",
-  "promoted_to": "test/snow-flatpak-gtk-themes-test.sh"
-}

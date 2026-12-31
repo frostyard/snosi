@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-31",
-  "scope": "shared/snow/scripts/postinstall/flatpak-gtk-themes.postinst.chroot",
-  "correction": "Image-owned Flatpak runtime refs must be pinned explicitly. Otherwise Flatpak may try to remove an unused theme from the read-only installation under /usr.",
-  "evidence": "Review of 1fbd3881; test/snow-flatpak-gtk-themes-test.sh attempts to uninstall the themes when the pin commands are removed and leaves both intact with the pins.",
-  "promoted_to": "test/snow-flatpak-gtk-themes-test.sh"
-}
