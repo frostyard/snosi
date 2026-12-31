@@ -30,10 +30,14 @@ or either search provider, and it does not build Bazaar's caches or prove live
 result availability or freshness.
 
 The separate live VM proof must record the new-account before/after behavior:
-Bazaar store apps appear only after Bazaar's window has been opened once, while
-Calculator answers work immediately. It must confirm that store apps still
-appear after sign-out and restart without reopening Bazaar, and record how old
-results can get. Those are live checks, not claims of the compiled fixture.
+Bazaar store apps appear only after Bazaar's window has been opened once and
+has finished loading, while Calculator answers work immediately. In the VM
+proof, closing the window after about 2 seconds left search empty and loading
+took about 19 seconds on Forky; wait for loading to finish rather than using a
+fixed delay. Bazaar results are as old as the store's last refresh, so record
+that refresh time when checking result age. The proof must also confirm that
+store apps still appear after sign-out and restart without reopening Bazaar.
+Those are live checks, not claims of the compiled fixture.
 
 The Snow extension fixtures also use `gjs` and `glib-compile-schemas`.
 

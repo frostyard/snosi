@@ -370,8 +370,9 @@ write to an account's dconf database. An account's explicit `enabled` value,
 including an empty list, overrides this default; its other search settings are
 unchanged. GNOME Shell ignores an enabled ID when its provider is not installed.
 On a new account, enabling Bazaar's provider does not by itself populate
-results: store apps show up only after Bazaar's window has been opened once.
-Calculator answers work immediately.
+results: the store must be opened once and finish loading before store apps
+show up; merely opening and closing it is not enough. Calculator answers work
+immediately. Bazaar results are as old as the store's last refresh.
 
 ## First login
 
