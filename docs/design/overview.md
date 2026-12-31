@@ -390,13 +390,29 @@ metered status pauses the background check, not manual updates in Bazaar
 or Snow Manager. A missing, unknown or failed network status query does not
 pause it.
 
-To stop future automatic checks for your account, run
-`systemctl --user mask --now snow-flatpak-update.timer`. To restore the
-default, run `systemctl --user unmask snow-flatpak-update.timer` and sign out
-and back in. If you previously turned off Bazaar's own updater, its explicit
-off setting still prevents Snow's checks. Snow does not change Bazaar's own
-updater settings. Other
-signed-in accounts have their own settings and can still update shared apps.
+The app store does not show a switch for Snow's background updates. If you
+previously enabled Bazaar's own **Automatic** updates, its updater stays
+enabled and its choice remains visible until you select **Manual**. Snow
+respects a saved **Manual** choice; it does not change Bazaar's settings.
+
+To stop future Snow checks for your account, run:
+
+```sh
+systemctl --user mask --now snow-flatpak-update.timer
+```
+
+If you previously selected **Manual** in Bazaar and want Snow's updates
+back, clear the saved choice inside the Bazaar Flatpak. Resetting the key
+leaves Bazaar's own updater off; it does not select **Automatic**:
+
+```sh
+flatpak run --env=GSETTINGS_BACKEND=keyfile --command=gsettings io.github.kolunmi.Bazaar reset io.github.kolunmi.Bazaar auto-update
+```
+
+If you also masked the timer, run
+`systemctl --user unmask snow-flatpak-update.timer` and sign out and back in.
+Other signed-in accounts have their own settings and can still update shared
+apps.
 See [ADR-0073](../adr/0073-review-flatpak-permission-changes.md) for the
 transaction and network checks.
 

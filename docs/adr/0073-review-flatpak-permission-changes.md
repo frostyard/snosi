@@ -26,6 +26,17 @@ A user mask wins. Also check Bazaar's explicit `auto-update=false` user
 value in its Flatpak GLib settings keyfile. Do not copy or rewrite settings.
 The unset key is not a recorded opt-out.
 
+Ship `/etc/bazaar/bazaar.yaml` with `hide-auto-update-options: true`,
+[Bazaar 0.10.2's distributor option](https://gitlab.gnome.org/World/bazaar/-/blob/c81d63404be8834bbab2f4c7a7687f47a19f6e8f/docs/overview.md).
+The app store has no switch for Snow's updater. Bazaar still shows its own
+choice to users who previously enabled **Automatic**, until they select
+**Manual**. The image never enables Bazaar's updater or rewrites the key.
+For users, `systemctl --user mask --now snow-flatpak-update.timer` stops
+future Snow checks. The [desktop guide](../design/overview.md#automatic-flatpak-updates)
+gives the `flatpak run … gsettings reset io.github.kolunmi.Bazaar auto-update`
+command to clear a saved **Manual** opt-out without enabling Bazaar's updater,
+and the unmask command to reverse a timer mask.
+
 Use the host's libflatpak with interaction disabled, as the signed-in user.
 Use its default dependency sources, like the Flatpak CLI, so a per-user app
 can reuse a system-wide runtime. Do not add a Polkit grant: the existing
