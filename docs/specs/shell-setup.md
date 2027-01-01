@@ -83,12 +83,14 @@ alias, function or executable.
 `terminal-nerd-font` requires the Ptyxis/Igloo session marker `PTYXIS_PROFILE`
 and at least one readable host terminal schema. Every readable terminal
 schema must report `use-system-font=true`; a compatibility launcher is not a
-settings schema. The GNOME desktop monospace family must match an installed
-monospace Nerd Font reported by fontconfig. The font listing runs in a
-read-only filesystem view, including the home font directories, so it
-cannot create or refresh font caches there. A failed check leaves the base
-setup without Snow's icons. Open a fresh terminal after changing the
-font or icon choices. The image snippets do not install or select fonts,
-change terminal profiles, or edit startup files.
+settings schema. After stripping the size, the GNOME desktop monospace
+setting must equal an installed monospace Nerd Font family reported by
+fontconfig or start with that family followed by a space. The longest
+matching family wins. The font listing runs in a read-only filesystem
+view, including the home font directories, so it cannot create or refresh
+font caches there. A failed check leaves the base setup without Snow's
+icons. Open a fresh terminal after changing the font or icon choices.
+The image snippets do not install or select fonts, change terminal
+profiles, or edit startup files.
 
 See [ADR-0082](../adr/0082-offer-opt-in-terminal-icons.md).
