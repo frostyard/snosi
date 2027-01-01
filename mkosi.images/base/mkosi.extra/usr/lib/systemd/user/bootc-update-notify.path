@@ -3,11 +3,11 @@
 # session (update staged, or a newer image replaced the staged one).
 # Deliberately PathModified= ONLY -- edge-triggered via inotify. PathExists=
 # is level-triggered: it re-arms every time the triggered service exits, and
-# because the semaphore persists until the applying reboot BY DESIGN, that
-# loops service starts until systemd's path trigger limit (200 in 2s) kills
-# this unit with 'trigger-limit-hit' (root-caused live 2026-08-26 on a
-# desktop install; the earlier StartLimitIntervalSec=0 fix had only unmasked
-# this second limiter). The login-while-pending case PathExists= used to
+# while the semaphore exists, that loops service starts until systemd's
+# path trigger limit (200 in 2s) kills this unit with 'trigger-limit-hit'.
+# This was observed on a desktop install on 2026-08-26: the earlier
+# StartLimitIntervalSec=0 fix had only unmasked this second limiter.
+# The login-while-pending case PathExists= used to
 # cover is handled by the static graphical-session.target.wants/ link on
 # bootc-update-notify.service itself (condition-gated, ack-gated).
 [Unit]

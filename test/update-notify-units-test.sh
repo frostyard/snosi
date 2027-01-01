@@ -1,12 +1,11 @@
 #!/bin/bash
 # Fixture suite for the bootc staged-update notification units.
 #
-#   The /run/snosi/update-staged semaphore persists until the applying
-#   reboot BY DESIGN, and systemd's level-triggered path conditions
-#   (PathExists=, PathExistsGlob=, DirectoryNotEmpty=) re-arm every time
-#   the triggered oneshot exits -- an infinite retrigger loop that runs
-#   into the path trigger limit (200 in 2s) and permanently fails the
-#   watcher with 'trigger-limit-hit'. (The earlier StartLimitIntervalSec=0
+#   While /run/snosi/update-staged exists, systemd's level-triggered path
+#   conditions (PathExists=, PathExistsGlob=, DirectoryNotEmpty=) re-arm
+#   every time the triggered oneshot exits. The loop runs into the path
+#   trigger limit (200 in 2s) and fails the watcher with 'trigger-limit-hit'.
+#   (The earlier StartLimitIntervalSec=0
 #   fix had only unmasked this second limiter.) The notify path units must
 #   therefore stay edge-triggered (PathModified= only), and the
 #   login-while-pending case must be covered by a static

@@ -6,8 +6,8 @@
 # (covers logging in while an update is already staged -- the condition
 # below no-ops it otherwise), and bootc-update-notify.path triggers it when
 # the semaphore is written mid-session. The path unit deliberately has no
-# PathExists= (level-triggered conditions retrigger-loop on a file that
-# persists until reboot -- see its header), so this wants link is
+# PathExists= (level-triggered conditions retrigger-loop while the file
+# exists -- see its header), so this wants link is
 # load-bearing, not a convenience.
 [Unit]
 Description=Notify about a staged OS update pending reboot

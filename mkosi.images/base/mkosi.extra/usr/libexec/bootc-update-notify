@@ -3,12 +3,11 @@
 # Desktop notification for a staged bootc OS update (user scope).
 # Fires once per staged image digest, gated by
 # comparing against the per-user acknowledged identity — never once per
-# login or per path-unit trigger. The ack lives in state (not runtime) but
-# stays correct: the semaphore in /run disappears at the reboot that applies
-# the update, and a different staged identity re-notifies.
+# login or per path-unit trigger. The ack lives in state (not runtime),
+# and a different staged identity re-notifies.
 #
-# /run/snosi/update-staged carries digest=sha256:...; bootc-update-stage
-# writes this semaphore and clears it on the applying reboot.
+# bootc-update-stage writes the digest to /run/snosi/update-staged.
+# The semaphore does not survive a reboot.
 set -euo pipefail
 
 SEM=/run/snosi/update-staged
