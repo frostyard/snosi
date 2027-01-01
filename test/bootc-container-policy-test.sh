@@ -517,6 +517,9 @@ upgrade|switch)
     *' --download-only '*)
         [[ ${CONTAINERS_STORAGE_CONF:-} == "$SNOSI_TRANSFER_TEST_ROOT/config/bootc-transfer-storage.conf" ]] || exit 99
         printf '%s\n' "$1" >"$FIXTURE_STATE/operation"
+        if [[ ${TERM_AT:-} == stage ]]; then
+            kill -TERM "$STAGER_PID"
+        fi
         exit "${BOOTC_STAGE_RC:-0}"
         ;;
     *' --from-downloaded '*)
@@ -781,6 +784,7 @@ run_updater_digest_fixture() { # description booted staged-before staged-after e
 manifest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 old=sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 replacement=sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+announced=sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 config_id=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 run_updater_digest_fixture "updater recognizes the pulled manifest as current" \
     "$manifest" '' '' current '' nothing-new
@@ -1222,7 +1226,8 @@ run_stager_retag_race_fixture() { # transport expected-operation description
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
-    before=$(staged_status "$old" '' "$transport" false)
+    before=$(staged_status "$old" "$announced" "$transport" false)
+    printf 'digest=%s\n' "$announced" >"$work/run/update-staged"
     locked=$(staged_status "$old" "$replacement" "$transport" true)
     unlocked=$(staged_status "$old" "$replacement" "$transport" false)
 
@@ -1253,7 +1258,8 @@ run_stager_ignored_lock_fixture() {
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
-    before=$(staged_status "$old" '' containers-storage false)
+    before=$(staged_status "$old" "$announced" containers-storage false)
+    printf 'digest=%s\n' "$announced" >"$work/run/update-staged"
     locked=$(staged_status "$old" "$manifest" containers-storage false)
     unlocked=$(staged_status "$old" "$manifest" containers-storage false)
 
@@ -1304,21 +1310,32 @@ run_stager_locked_already_staged_fixture
 # the uninitialized result, a pending download, and a previously locked stage.
 run_stager_term_fixture() { # step staged-before
     local step=$1 previous=$2 work before locked calls timing='pull'
-    if [[ $step == unlock ]]; then
-        timing="unlock of a ${previous:+previously }staged deployment"
-    fi
+    case $step in
+        stage) timing='a locked replacement before unlock' ;;
+        unlock) timing="unlock of a ${previous:+previously }staged deployment" ;;
+    esac
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
-    before=$(staged_status "$old" "$previous" containers-storage true)
+    if [[ $step == stage ]]; then
+        before=$(staged_status "$old" "$announced" containers-storage false)
+        printf 'digest=%s\n' "$announced" >"$work/run/update-staged"
+    else
+        before=$(staged_status "$old" "$previous" containers-storage true)
+    fi
     locked=$(staged_status "$old" "$manifest" containers-storage true)
     printf 'outcome=current\n' >"$work/run/update-check"
     run_stager "$work" "$before" "$locked" "$locked" TERM_AT="$step"
-    if [[ $step == pull ]]; then
-        calls=$(grep -c '^pull ' "$work/state/podman-calls" || true)
-    else
-        calls=$(grep -cF -- 'upgrade --quiet --from-downloaded' "$work/state/bootc-calls" || true)
-    fi
+    case $step in
+        pull) calls=$(grep -c '^pull ' "$work/state/podman-calls" || true) ;;
+        stage)
+            calls=$(grep -cF -- 'upgrade --quiet --download-only' "$work/state/bootc-calls" || true)
+            if grep -qF -- '--from-downloaded' "$work/state/bootc-calls"; then
+                fail 'SIGTERM after the locked replacement did not stop before unlock'
+            fi
+            ;;
+        unlock) calls=$(grep -cF -- 'upgrade --quiet --from-downloaded' "$work/state/bootc-calls" || true) ;;
+    esac
     if [[ $CASE_RC -eq 143 && $calls == 1 && ! -e $work/run/update-staged &&
             $(<"$work/run/update-check") == 'outcome=current' ]] &&
             ! grep -Fq '[snosi-result=' "$work/output"; then
@@ -1328,23 +1345,27 @@ run_stager_term_fixture() { # step staged-before
     fi
 }
 run_stager_term_fixture pull ''
+run_stager_term_fixture stage ''
 run_stager_term_fixture unlock ''
 run_stager_term_fixture unlock "$manifest"
 
-run_stager_failed_unlock_fixture() { # failure (command or status)
-    local failure=$1 work before locked recovery check flag=true version=20260814141626 rollback_version=20260812120000
+run_stager_failed_unlock_fixture() { # command|status|both|already-staged
+    local failure=$1 work before locked recovery check unlocked flag=true version=20260814141626 rollback_version=20260812120000
     local -a env=(BOOTC_UNLOCK_RC=1)
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
-    before=$(staged_status "$old" '' containers-storage false)
+    before=$(staged_status "$old" "$announced" containers-storage false)
     locked=$(staged_status "$old" "$manifest" containers-storage true |
         jq --arg version "$rollback_version" '.status.rollback.image.version = $version')
-    if [[ $failure == status ]]; then
-        env=(FAIL_STATUS_AFTER_UNLOCK=yes)
+    [[ $failure != already-staged ]] || before=$locked
+    [[ $failure != status ]] || env=()
+    if [[ $failure == status || $failure == both ]]; then
+        env+=(FAIL_STATUS_AFTER_UNLOCK=yes)
         flag='' version='' rollback_version=''
     fi
     recovery=$(jq --arg digest "$replacement" '.status.rollback.image.imageDigest = $digest' <<<"$locked")
+    printf 'digest=%s\n' "$announced" >"$work/run/update-staged"
     run_stager "$work" "$before" "$locked" "$recovery" "${env[@]}"
     check="$work/run/update-check"
     if [[ $CASE_RC -ne 0 && ! -e $work/run/update-staged ]] &&
@@ -1364,9 +1385,42 @@ run_stager_failed_unlock_fixture() { # failure (command or status)
     else
         fail "failed unlock ($failure) did not preserve the last successful deployment observation"
     fi
+    if [[ $failure == command ]]; then
+        rm -- "$work/state/bootc-calls" "$work/state/operation"
+        unlocked=$(staged_status "$old" "$manifest" containers-storage false)
+        run_stager "$work" "$locked" "$locked" "$unlocked"
+        if [[ $CASE_RC -eq 0 && ! -e $work/state/operation ]] &&
+                has_result "$work/output" unlocked &&
+                grep -Fqx "digest=$manifest" "$work/run/update-staged"; then
+            pass 'the next run unlocks and announces the replacement without staging it again'
+        else
+            fail "the next run did not announce the replacement (rc=$CASE_RC; output: $(<"$work/output"))"
+        fi
+    fi
 }
 run_stager_failed_unlock_fixture command
 run_stager_failed_unlock_fixture status
+run_stager_failed_unlock_fixture both
+run_stager_failed_unlock_fixture already-staged
+
+run_stager_failed_stage_fixture() {
+    local work before
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" "$announced" containers-storage false)
+    printf 'digest=%s\n' "$announced" >"$work/run/update-staged"
+    run_stager "$work" "$before" "$before" "$before" BOOTC_STAGE_RC=1
+    if [[ $CASE_RC -eq 1 && -e $work/state/operation ]] &&
+            ! grep -Fq -- '--from-downloaded' "$work/state/bootc-calls" &&
+            grep -Fqx 'outcome=failed' "$work/run/update-check" &&
+            grep -Fqx "digest=$announced" "$work/run/update-staged"; then
+        pass 'a failed stage that leaves the earlier deployment unlocked keeps its announcement'
+    else
+        fail "failed stage did not keep the unchanged deployment announced (rc=$CASE_RC; output: $(<"$work/output"))"
+    fi
+}
+run_stager_failed_stage_fixture
 
 # The stager runs as root and root can carry dotfiles and environment that
 # point at a permissive policy. None of them may change its own pull: the

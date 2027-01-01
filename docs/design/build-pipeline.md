@@ -443,8 +443,8 @@ the staged digest equals the pulled manifest digest, and only then unlocks the
 deployment with `bootc upgrade --from-downloaded`, which performs no new fetch.
 A deployment staged from a tag that moved stays locked, so it never applies. No
 reboot is forced. It writes
-`/run/snosi/update-check` atomically on each completed check and
-`/run/snosi/update-staged` on a successful stage. When bootc reports a queued
+`/run/snosi/update-check` atomically on each completed check and maintains
+`/run/snosi/update-staged` for update notices. When bootc reports a queued
 rollback, the stager records `rollback-queued`, removes the staged-update
 notice and leaves the bootc deployments unchanged. The other outcomes are
 `current`, `staged`,

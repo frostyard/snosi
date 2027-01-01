@@ -148,6 +148,14 @@ When recovering from a failed pull, the stager writes `update-staged` only
 if the latest readable status shows a staged digest and `downloadOnly: false`.
 Otherwise it removes the file.
 
+Before replacing a staged deployment or retrying its unlock, the stager
+removes `update-staged`. This leaves no notice of the old deployment if the
+run stops between staging and unlocking. If bootc fails to stage a replacement
+and the recovery read still shows the previously announced digest with
+`downloadOnly: false`, the stager restores its notice. If the replacement
+stays locked after a failed unlock, or the recovery read fails, the old
+notice is not restored.
+
 `rollback-queued` means bootc has already queued a rollback for the next
 boot. The stager does not stage or unlock an update when it sees this state,
 and removes `update-staged`. Reboot to apply the rollback unless bootc also
