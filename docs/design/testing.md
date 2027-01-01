@@ -358,6 +358,26 @@ make gate and `validate.yml`, with compiled factory defaults and extension
 metadata fixtures for Trixie and Forky. It also checks that the guard names a
 missing extension or Shell major. The fixtures need no image build and do not
 resolve current APT candidates.
+`test/snow-gsconnect-test.py` drives the package patcher and runs the actual GJS
+gate on a private session bus with a Shell stub and a Unix-domain socket
+listener. It checks delayed setting visibility after Shell activation, no
+listener while waiting, and no startup if the settings never agree or Shell
+deactivates during the wait. It also covers closure on opt-out or Shell exit,
+lock keep-alive, no cold start while locked, and unreadable lock state. It
+does not test the real GSConnect daemon, desktop activation or pairing.
+
+On both Debian suites, boot fresh and upgraded Snow accounts with no prior
+GSConnect opt-in. Before enabling, verify no daemon or GSConnect-owned TCP or UDP
+socket after sign-in, opening Files, following SMS/telephone links, requesting
+Mobile Settings, and a direct session-bus activation request. Enable GSConnect
+and pair with a KDE Connect phone on the same network. Repeat enablement from
+both the command line and the tile, including under disk load, and check that
+the daemon actually starts. Switch off the tile,
+disable the extension, and repeat with the global extensions switch: verify
+the listener closes each time and a subsequent activation request stays off.
+With a paired phone, lock and unlock with keep-alive both on and off, and
+verify the listeners stay open only when keep-alive is on.
+Check a user copy separately; do not report the image guard as controlling it.
 `test/snow-extension-build.test.mjs` verifies that the Logo Menu build
 installs a freshly compiled local schema from the archive XML and compiles
 the archive's `po/*.po` files into the extension's locale tree.

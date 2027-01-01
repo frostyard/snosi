@@ -9,6 +9,7 @@ import test from 'node:test';
 
 const snow = new URL('../shared/snow/', import.meta.url);
 const guard = fileURLToPath(new URL('finalize/gnome-extensions.chroot', snow));
+const gsconnect = 'gsconnect@andyholmes.github.io';
 const welcome = 'snow-welcome@frostyard.org';
 const appindicator = 'ubuntu-appindicators@ubuntu.com';
 const hotedge = 'hotedge@jonathan.jdoda.ca';
@@ -56,6 +57,7 @@ function fixture(t, suite) {
     // Snapshot shell-version arrays from Debian AppIndicator 59-4 / 66-1
     // and the verified Hotedge, Logomenu and Bazaar build recipes (2026-12-31).
     writeExtension(root, appindicator, suite.indicator);
+    writeExtension(root, gsconnect, ['46', '47', '48', ...(suite.major === '51' ? ['49', '50', '51'] : [])]);
     writeExtension(root, hotedge, ['45', '46', '47', '48', '49', '51']);
     writeExtension(root, logomenu, ['46', '47', '48', '49', '51']);
     writeExtension(root, bazaar, ['48', '49', '50', '51']);
@@ -76,7 +78,7 @@ for (const [name, suite] of Object.entries(suites)) {
     test(`Snow extension guard accepts the ${name} fixture`, t => {
         const {status, stdout, stderr} = run(fixture(t, suite));
         assert.equal(status, 0, stdout + stderr);
-        for (const uuid of [logomenu, appindicator, hotedge, bazaar, welcome])
+        for (const uuid of [logomenu, appindicator, hotedge, bazaar, welcome, gsconnect])
             assert.ok(stdout.includes(`${uuid} supports GNOME Shell ${suite.major}`), stdout);
         assert.match(stdout, /intuneme@frostyard\.org is installed per user by the intuneme CLI/);
     });
@@ -102,4 +104,23 @@ test('Snow extension guard names a missing factory-enabled extension', t => {
     const {status, stderr} = run(root);
     assert.equal(status, 1, stderr);
     assert.ok(stderr.includes(`${welcome}: missing extension.js`), stderr);
+});
+
+test('Snow rejects an unsupported GSConnect even though it is opt-in', t => {
+    const root = fixture(t, suites.forky);
+    writeExtension(root, gsconnect, ['48']);
+    const {status, stderr} = run(root);
+    assert.equal(status, 1, stderr);
+    assert.ok(stderr.includes(`${gsconnect}: metadata.json does not list GNOME Shell 51`), stderr);
+});
+
+test('Snow rejects factory-enabled GSConnect', t => {
+    const root = fixture(t, suites.forky);
+    const schemas = join(root, 'usr/share/glib-2.0/schemas');
+    writeFileSync(join(schemas, 'zzzz-test.gschema.override'),
+        `[org.gnome.shell]\nenabled-extensions=['${gsconnect}']\n`);
+    execFileSync('glib-compile-schemas', ['--strict', schemas]);
+    const {status, stderr} = run(root);
+    assert.equal(status, 1, stderr);
+    assert.ok(stderr.includes(`${gsconnect} must not be factory-enabled`), stderr);
 });

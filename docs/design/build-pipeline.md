@@ -164,7 +164,9 @@ Image builds have four phases, in order:
    A factory-enabled extension in `/usr/share/gnome-shell/extensions` must
    ship `extension.js` and `metadata.json` with the matching UUID and Shell
    major. The guard names each mismatch and stops the build without changing
-   settings or metadata. The guard allows one extension to be absent from
+   settings or metadata. It also checks the presence and compatibility of the
+   opt-in GSConnect extension and rejects it in the factory-enabled list.
+   The guard allows one extension to be absent from
    the image: `intuneme extension install` installs it per user under
    `~/.local/share/gnome-shell/extensions/`. This checks compatibility
    declarations, not whether an extension works in a running GNOME session.
@@ -233,6 +235,42 @@ for `_rpc` and `statd`. `test/nfs-system-accounts-test.sh` verifies fresh
 and existing account/state handling. Sysext factory `/etc` captures must
 match only tmpfiles `C` targets; copying the buildroot's full `/etc` would
 publish sensitive base state. See [sysext design](sysexts.md).
+
+### GSConnect
+
+[ADR-0078](../adr/0078-ship-gsconnect-without-background-activation.md) keeps
+Debian's GSConnect installed but outside the factory-enabled list on Snow and
+Snowfield. `gsconnect-package.chroot` accepts only reviewed Debian payloads:
+62-1+deb13u1 on Trixie (GNOME Shell 48) and 74-1 on Forky (GNOME Shell 51).
+It verifies the installed checksum manifest and the activation files it uses,
+then inserts the opt-in check before the daemon or preferences code runs.
+For a Debian update, review the new payload and activation paths on both suites
+before updating those checks.
+
+The extension's normal session D-Bus service and Quick Settings preferences
+entry go through the guard. Both desktop entries stay hidden. The image
+removes the SMS/telephone MIME declarations and their runtime registration
+and rebuilds the MIME cache. It drops the Files provider, browser native
+messaging host, and extension-list preferences shortcut. It does not install
+the optional Debian browser integration package or run upstream's cleanup of
+user activation files.
+
+The guard requires the UUID to be enabled and not disabled in Shell settings,
+the global extension switch and GSConnect tile to be on, and GNOME Shell to
+report the system copy as active before the daemon or preferences can run.
+If Shell already reports it active but the guard still sees the previous dconf
+values, the guard waits up to ten seconds for all settings to agree. It
+opens no listener while waiting and checks Shell again before starting. An
+unreadable or inactive Shell state does not grant opt-in. The process exits on
+opt-out, if Shell leaves the session,
+or if the session bus closes. Shell also reports its unlock-dialog mode via
+a read-only endpoint provided by the system extension. An already-running
+process can survive Shell temporarily deactivating the extension at lock only
+while the upstream `keep-alive-when-locked` preference is on; it must see the
+extension return to active after unlock. Lock does not permit a cold start.
+This policy gates the
+installed service, not executables or activation files already in a user's home.
+See [pairing and network behavior](../installing.md#pair-a-phone-on-snow).
 
 ## Suite-specific content
 

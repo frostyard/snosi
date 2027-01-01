@@ -46,6 +46,7 @@
     { "glob": "shared/snow/tree/usr/lib/systemd/system/brew-{update,upgrade}.{service,timer}", "level": "L1", "why": "update-verification: runs and schedules Homebrew downloads" },
     { "glob": "shared/snow/tree/usr/lib/systemd/system-preset/01-homebrew.preset", "level": "L1", "why": "update-verification: enables the Homebrew download timers" },
     { "glob": "shared/snow/tree/usr/libexec/snosi-update-unmetered", "level": "L1", "why": "update-verification: dispatches the original update services only when the metering gate permits it" },
+    { "glob": "shared/snow/finalize/{gsconnect-package.chroot,gsconnect-package.py,gsconnect-guard.mjs,gsconnect-lock-mode.mjs,gnome-extensions.mjs}", "level": "L1", "why": "publication: gates the reviewed GSConnect payload and its opt-in activation in published images" },
     { "glob": "shared/composition/snow/mkosi.conf", "level": "L1", "why": "update-verification: places the scheduled update gate in Snow and Snowfield" },
     { "glob": "mkosi.images/base/mkosi.extra/etc/update-motd.d/86-bootc-update-staged", "level": "L1", "why": "update-verification: runs at login and reports recorded update outcomes" },
     { "glob": "mkosi.images/base/mkosi.extra/usr/lib/systemd/system-preset/{04-bootc-update,05-updex}.preset", "level": "L1", "why": "update-verification: the presets that enable the strict-policy update stager timer and the updex sysext update timer" },
