@@ -21,7 +21,8 @@
 #                  trixie-backports pin, no package that a trixie-matched
 #                  fragment names, no trixie isolation pin, and the forky
 #                  sandbox and extra trees (the product tree and the secure
-#                  contract copy too) after the trees they replace. The
+#                  contract copy too) after the trees they replace. Only the
+#                  product gets the Avahi stop override. The
 #                  forky default (sysext) summary has Release=forky in every
 #                  image, builds no image that the root trixie fragment
 #                  (mkosi.conf.d/trixie.conf) adds to Dependencies=, and its
@@ -453,8 +454,8 @@ check_forky_smoke() { # profile product-tree forky-tree
     fi
     local -a trixie_fragments=()
     mapfile -t trixie_fragments < <(suite_files trixie)
-    # 12 verdicts for the 2 images (base, main) of a product build.
-    run_verdicts "forky $profile smoke" 12 - "$root" "$json" "$profile" "$product_tree" "$forky_tree" \
+    # 14 verdicts for the 2 images (base, main) of a product build.
+    run_verdicts "forky $profile smoke" 14 - "$root" "$json" "$profile" "$product_tree" "$forky_tree" \
         ${trixie_fragments[@]+"${trixie_fragments[@]}"} <<<"$SMOKE_VERDICTS_PY"
 }
 
@@ -604,6 +605,21 @@ else:
         not_ok(f"main: {ours} comes before {secure}")
     else:
         ok("main: the forky secure contract tree comes after shared/bootc-secure/tree")
+
+avahi_tree = f"{suite}/avahi-tree"
+avahi_images = [i.get("Image") for i in images if avahi_tree in trees(i, "ExtraTrees")]
+if avahi_images != ["main"] or "avahi-daemon" not in (main or {}).get("Packages", []):
+    not_ok(f"Avahi stop override must ship with avahi-daemon in main only; tree in {avahi_images}")
+else:
+    ok("only main adds the Avahi stop override alongside avahi-daemon")
+
+avahi_dropin = f"{avahi_tree}/usr/lib/systemd/system/avahi-daemon.service.d/50-snosi-stop.conf"
+with open(avahi_dropin, encoding="utf-8") as unit:
+    directives = [line for raw in unit if (line := raw.strip()) and not line.startswith(("#", ";"))]
+if directives != ["[Service]", "ExecStop="]:
+    not_ok(f"the Avahi drop-in must only clear ExecStop=: {directives}")
+else:
+    ok("the Avahi drop-in only clears ExecStop=")
 
 # The trixie isolation pin (a low-priority forky source) is trixie-only: the
 # forky sandbox gives a forky build its sources.

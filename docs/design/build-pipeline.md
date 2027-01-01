@@ -290,6 +290,7 @@ when the forky fragments are cut out. The suite-specific content today:
 | --- | --- | --- |
 | bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.7 / 2026.8 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.7 / 2026.8 `~deb14`, `libgpgme45` |
 | Bootc host tools (`sg`, `newgrp`, `lsmem`, `script`, `renice`, `nmtui`) | `login`, `util-linux`, `bsdutils` and `network-manager` supply the commands | `shared/suite/forky/host-tools.conf` selects `util-linux-extra`, `bsdutils` and `network-manager-tui` in all four bootc products; `host-tools.finalize.chroot` checks the executables in each finished root |
+| Avahi stop | Debian's unit is unchanged | `shared/suite/forky/avahi.conf` adds an `avahi-daemon.service` drop-in that clears `ExecStop=` in all four bootc products |
 | Secure assembly contract (`/usr/lib/snosi/bootc-secure.json`) | `shared/bootc-secure/tree` | `shared/bootc-secure/suite/forky/tree`, added after the shared tree by `shared/bootc-secure/forky.conf` |
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
 | dracut TPM module list (`20-tpm-luks.conf`) | `systemd-pcrphase` (dracut 106) | `systemd-pcrextend` (dracut 112), in `shared/suite/forky/{base,floe,snow}-tree` |
