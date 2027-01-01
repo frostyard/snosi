@@ -361,6 +361,7 @@ required_coverage = {
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/preset-migration.service": "authentication",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/sysinit.target.wants/preset-migration.service": "authentication",
     "shared/snow/tree/usr/lib/systemd/system-preset/08-snow-ssh.preset": "authentication",
+    "shared/snow/tree/usr/lib/systemd/system-preset/09-snow-scanner.preset": "authentication",
     "shared/snow/tree/usr/lib/systemd/system/snow-ssh-first-boot.service": "authentication",
     "shared/snow/tree/usr/lib/systemd/system/multi-user.target.wants/snow-ssh-first-boot.service": "authentication",
     "shared/snow/tree/usr/lib/systemd/system/preset-migration.service.d/10-legacy-ssh.conf": "authentication",

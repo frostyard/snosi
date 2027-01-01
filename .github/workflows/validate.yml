@@ -163,6 +163,8 @@ jobs:
         run: ./test/xfs-healer-preset-test.sh
       - name: Validate Snow SSH defaults and installer key handling
         run: python3 ./test/snow-ssh-default-test.py
+      - name: Validate Snow scanner sharing defaults
+        run: python3 ./test/snow-scanner-preset-test.py
 
       - name: Validate the first-login trigger
         # Static guard (ADR-0028): Snow and Snowfield ship exactly one
