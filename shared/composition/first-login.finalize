@@ -6,10 +6,10 @@
 # /etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop, whose Exec is
 # exactly /usr/bin/chairlift-first-run, that program as an executable file
 # (a frostyard-chairlift without it gives the entry no target), and a valid
-# /usr/share/snow/first-run/apps.json with a ChairLift version that knows
-# about the Thunderbird ID change. Sundog and Floe ship no first-login
-# entry. Any other IMAGE_ID fails the build. first-login-check.py validates
-# the tree; test/first-login-trigger-test.sh exercises this whole guard.
+# /usr/share/snow/first-run/apps.json with a compatible ChairLift version.
+# Sundog and Floe ship no first-login entry. Any other IMAGE_ID fails the
+# build. first-login-check.py validates the tree; test/first-login-trigger-test.sh
+# exercises this whole guard.
 #
 # NON-chroot FinalizeScript: it runs on the host against $BUILDROOT.
 set -euo pipefail
@@ -20,10 +20,10 @@ set -euo pipefail
 
 python3 "$SRCDIR/shared/composition/first-login-check.py" image "$IMAGE_ID" "$BUILDROOT"
 
-# Keep selecting the newest APT candidate, but don't ship Thunderbird ESR
-# offers if the build fetched an older deb (or restored one from cache).
+# Select the newest APT candidate, but reject builds without the Welcome
+# fix for suggestions already installed in either Flatpak scope (chairlift#500).
 if [[ $IMAGE_ID == snow || $IMAGE_ID == snowfield ]]; then
-    readonly CHAIRLIFT_FLOOR=0.19.0
+    readonly CHAIRLIFT_FLOOR=0.23.0
     fail() {
         printf 'first-login: %s: %s\n' "$IMAGE_ID" "$*" >&2
         exit 1
@@ -34,7 +34,7 @@ if [[ $IMAGE_ID == snow || $IMAGE_ID == snowfield ]]; then
     read -r status version <<<"$package"
     [[ $status == installed && -n $version ]] || fail "$required"
     dpkg --compare-versions "$version" ge "$CHAIRLIFT_FLOOR" ||
-        fail "frostyard-chairlift $version is older than $CHAIRLIFT_FLOOR (needed for Thunderbird ID detection)"
+        fail "frostyard-chairlift $version is older than $CHAIRLIFT_FLOOR (needed to skip installed Welcome suggestions)"
     printf 'first-login: %s: frostyard-chairlift %s meets the %s floor\n' \
         "$IMAGE_ID" "$version" "$CHAIRLIFT_FLOOR"
 fi
