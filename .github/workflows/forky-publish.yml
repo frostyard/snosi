@@ -273,7 +273,7 @@ jobs:
 
       - name: Set up Node for Snow notes
         if: matrix.profile == 'snow' || matrix.profile == 'snowfield'
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: true
           install_args: node
@@ -296,7 +296,7 @@ jobs:
           echo "tag=forky-$version" >> "$GITHUB_OUTPUT"
 
       - name: setup-mkosi
-        uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
+        uses: systemd/mkosi@77918b9a881b669db5dfc2ea2105906037430206 # main 2026-11-26
 
       - name: Build Image
         timeout-minutes: 45
@@ -672,7 +672,7 @@ jobs:
 
       - name: Install ORAS
         if: steps.forward.outputs.eligible == 'true'
-        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
 
       - name: Login to GHCR with ORAS
         if: steps.forward.outputs.eligible == 'true'
