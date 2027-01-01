@@ -12,9 +12,9 @@ assert DROPIN.is_file(), f"missing {DROPIN.relative_to(ROOT)}"
 text = DROPIN.read_text()
 lines = text.splitlines()
 assert lines[0] == "[Unit]", "drop-in must add a user-unit condition"
-assert lines[1] == "# GDM greeters and initial setup share Debian-gdm, but ordinary users do not.", "drop-in comment must explain the group guard"
+assert lines[1] == "# GDM greeters use Debian-gdm; initial setup uses gnome-initial-setup; ordinary users use neither.", "drop-in comment must explain both group guards"
 conditions = [line for line in lines if line.startswith("ConditionGroup=")]
-assert conditions == ["ConditionGroup=!Debian-gdm"], "drop-in must exclude the GDM dynamic-account primary group"
+assert conditions == ["ConditionGroup=!Debian-gdm", "ConditionGroup=!gnome-initial-setup"], "drop-in must exclude both GDM dynamic-account primary groups"
 assert not any(line.startswith("ConditionUser=") for line in lines), "the drop-in must not pin account names or UIDs"
 
 fragment = SNOW_FRAGMENT.read_text()
@@ -22,4 +22,4 @@ assert "[Match]\nRelease=forky" in fragment
 assert "ExtraTrees=%D/shared/suite/forky/snow-tree" in fragment
 assert not TRIXIE_TREE.exists(), "Trixie must keep the packaged greeter condition"
 
-print("ok - the Forky Snow mpris-proxy drop-in excludes the Debian-gdm group and stays Forky-only")
+print("ok - the Forky Snow mpris-proxy drop-in excludes Debian-gdm and gnome-initial-setup and stays Forky-only")
