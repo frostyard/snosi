@@ -161,6 +161,8 @@ jobs:
         # and keep xfs_healer_start.service. systemctl --root preset-all on
         # scratch roots, with control runs. No root, network, or image build.
         run: ./test/xfs-healer-preset-test.sh
+      - name: Validate Snow SSH defaults and installer key handling
+        run: python3 ./test/snow-ssh-default-test.py
 
       - name: Validate the first-login trigger
         # Static guard (ADR-0028): Snow and Snowfield ship exactly one

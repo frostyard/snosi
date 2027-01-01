@@ -633,6 +633,37 @@ disk/VM helpers; `test/lib/secure-vm.sh` supports the secure feasibility
 fixtures. Optional bcvk is only a local insecure-firmware mechanics aid,
 not Secure Boot proof.
 
+## Snow SSH default
+
+`test/snow-ssh-default-test.py` uses a scratch root with the four product
+compositions' preset trees and Debian SSH unit install sections. It checks
+first-boot preset results, installer-key detection, the migration override
+and the enable-only preset behavior. It does not boot a guest or verify
+sign-in. The Snow build also checks the actual image's enablement manifest
+and remaining links. See [ADR-0081](../adr/0081-leave-ssh-off-on-new-snow-installs.md).
+
+Before merging, validate the candidate against the published image for each
+suite (Trixie and Forky), with the published Firn ISO:
+
+- Use the console on a new keyless Snow install. Check for no TCP listener
+  on port 22, then repeat after reboot and an OS update. Include Snowfield
+  as the second consumer of the Snow composition.
+- Install with only a root key and then with only a local user key. Check
+  real key sign-in on the first boot, then after a reboot. Interrupt a keyed
+  install's first boot before machine-ID commit and check sign-in on retry.
+- On a keyless install, use Settings → System → Secure Shell to turn SSH on.
+  Check a real password sign-in, reboot, update and roll back to the
+  deployment on which SSH was turned on. Turn SSH off again and check port 22.
+- Install from the currently published image, once with its default SSH
+  state and once after disabling both units. Update both to the candidate,
+  roll back and update again, checking unit state and port 22 at each hop.
+  Include a machine with only the legacy reconciliation records in `/var`.
+- Cross the old enablement-model boundary with SSH active on the older
+  deployment. Check the `migration` marker and SSH access after the migration
+  reboot. Check that the normal keyed VM harness and the himmelblau feature
+  setup still work; the Firn ISO's own SSH is not the installed system's SSH.
+- Spot-check that Floe and Sundog retain their previous defaults.
+
 ## Snow Files video and PDF thumbnail validation
 
 `test/snow-files-thumbnails.test.mjs` runs the repository-level contract: the

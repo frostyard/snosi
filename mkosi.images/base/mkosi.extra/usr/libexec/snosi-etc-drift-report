@@ -37,6 +37,10 @@ if [[ -s "$PRESET_REMOVALS" ]]; then
         # The wants links carried forward on upgrade are inert, not drift.
         [[ "$line" == 'user graphical-session-pre.target.wants/gnome-keyring-daemon.service' ||
            "$line" == 'user sockets.target.wants/gnome-keyring-daemon.socket' ]] && continue
+        # Snow changes the initial SSH default, not the existing enablement.
+        [[ "$line" == 'system multi-user.target.wants/ssh.service' ||
+           "$line" == 'system sockets.target.wants/ssh.socket' ||
+           "$line" == 'system sshd.service' ]] && continue
         [[ -n "$line" ]] && printf 'P\t%s\n' "$line" >> "$tmp"
     done < "$PRESET_REMOVALS"
 fi
