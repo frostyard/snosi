@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "changelog.d/both/",
+  "correction": "A descriptive slug alone does not publish an image note. The image notes collector only includes fragment filenames with the required eight hexadecimal digits before .md.",
+  "evidence": "scripts/whats-new.mjs uses the fragment name matcher; the strict changelog check validates changelog.d/both/optional-terminal-icons-c571d6eb.md.",
+  "promoted_to": "changelog.d/README.md"
+}
