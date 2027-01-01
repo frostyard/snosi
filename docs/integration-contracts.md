@@ -104,9 +104,26 @@ The updater reads `spec.image` plus booted/staged/rollback digests and
 checks the staged `imageDigest` against the Podman-pulled manifest digest.
 `bootc switch` to an identical spec can silently no-op, so a successful
 command exit is not a stage proof. The stager's strict update policy in `/usr`
-(`/usr/lib/snosi/containers/bootc-policy.json`) accepts narrowly scoped GHCR
-repositories, then allows already-verified local `containers-storage:` for
-bootc consumption.
+(`/usr/lib/snosi/containers/bootc-policy.json`) gates registry pulls to the
+signed GHCR product scopes. Bootc imports the verified image from local
+`containers-storage`.
+
+Managed pulls, temporary package-list containers, and dangling-image pruning
+use `/var/lib/snosi-bootc-transfer/storage`, with run state under
+`/run/snosi-bootc-transfer`. Bootc sees the same overlay store only for the
+local import. Both callers hold `/run/snosi/update-stage.lock` during the
+preflight and transfer. If the stager's read-only registry lookup matches
+the booted manifest, it skips the pull without setting or clearing the
+marker. This never authorizes staging. Before attempting a pull, write a
+durable marker. A successful transfer, a normal pull error, or the managed
+pull-stop handler syncs the private filesystem before removing the marker.
+The units send TERM to the service cgroup and allow 90 seconds to stop
+before escalating to KILL; they stop before unmounting `/var/lib`. The
+preflight unmounts leftover private mounts and resets a marked store before
+another pull. A failed reset stops before pull or stage. The default store
+is not repaired or pruned; only the legacy OS tag for the followed or
+target product stream is eligible for retirement.
+See [ADR-0079](adr/0079-isolate-the-os-download-store.md).
 
 The sole shipped stager writes key/value files under `/run/snosi/`:
 
@@ -132,9 +149,11 @@ boot. The stager does not stage or unlock an update when it sees this state,
 and removes `update-staged`. Reboot to apply the rollback unless bootc also
 reports an unlocked staged deployment (for example, from a manual upgrade),
 which applies instead. `snosi-update-status` reads live bootc state to report
-what will boot. The MOTD reports the last check without querying bootc at
-login; manual operations can make it stale until the next check. Running
-`bootc rollback` again cancels the queued rollback. A concurrent rollback that removes a staged deployment is
+what will boot. The terminal sign-in message (MOTD) reports recorded checks
+without querying bootc. Manual operations can make the record stale, so the
+message does not say what will happen on restart. When a check found the system
+up to date, the message uses the product's `NAME` from `/usr/lib/os-release`.
+Running `bootc rollback` again cancels the queued rollback. A concurrent rollback that removes a staged deployment is
 not a digest failure, including during unlock. `snosi-health` does not count
 this outcome as a failed update
 or use it to infer that the running image was rolled back.
@@ -163,13 +182,25 @@ tokens together with updex.
 The motd hook and desktop notifier consume these files; `snosi-update-status`
 uses `update-check` as history. Readers take keys by name, so they ignore keys
 they do not know. 🟢
+
+On Snow and Snowfield the timer-only dispatcher records a scheduled OS
+deferral with a separate presence marker,
+`/run/snosi-update-unmetered/bootc-update-stage/deferred`. It clears the
+marker when the next scheduled attempt proceeds, even if the subsequent
+check fails; reboot clears it as well. This is the last scheduled decision,
+not live network or deployment state. A manual update does not clear it.
+The MOTD and `snosi-update-status` read the marker; it is not an
+`update-check` outcome. Homebrew and feature deferrals are visible only
+in the journal. The Varlink and desktop notification contracts are unchanged.
 `error_class` ([ADR-0029](adr/0029-snosi-health-records-problems.md)) is the
 class of the stderr of the stager's podman and bootc calls, picked by fixed
 patterns; it never holds error text. `snosi-health` reads it for
 `update_stage_failed`; `test/bootc-container-policy-test.sh` pins 1 case for
 each class.
-The notifier acknowledges each staged digest once. Files under `/run` clear
-at reboot. `snosi-update-status --pkg-diff` resolves only an identity-matched
+The notifier uses the digest only to acknowledge each staged update once per
+user. The notice says the system update is ready and applies at the next
+restart, without showing the digest. Files under `/run` clear at reboot.
+`snosi-update-status --pkg-diff` resolves only an identity-matched
 write-once package sidecar through
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh`:
 
@@ -391,9 +422,9 @@ and [Forky's Linux 7.3.11](https://sources.debian.org/src/linux/7.3.11-1/)
 emit `erofs (device <id>): failed to read inode meta block (nid: <n>): <errno>`
 (`fs/erofs/inode.c`, `super.c`). For corruption an EROFS message can instead
 say `bogus i_mode (<mode>) @ nid <n>` without printing the returned
-`-EFSCORRUPTED` (`-EUCLEAN`). Bootc 1.17.5 and composefs-rs 0.10.0
-mount the file-backed EROFS metadata layer detached and pass it by fd to
-overlayfs. EROFS logs the lower layer's anonymous major:minor, not the
+`-EFSCORRUPTED` (`-EUCLEAN`). Bootc uses composefs-rs to mount the
+file-backed EROFS metadata layer detached and pass it by fd to overlayfs.
+EROFS logs the lower layer's anonymous major:minor, not the
 `composefs:<digest>` root overlay source that mountinfo exposes.
 A loop device such as `loop14p1` is not that file-backed layer. The
 overlayfs warning `lower file '<name>' has the wrong fs-verity digest`

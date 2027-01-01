@@ -1,0 +1,11 @@
+[Unit]
+Description=Save the previous dpkg file lists before creating the deployment link
+DefaultDependencies=no
+After=local-fs.target
+RequiresMountsFor=/var/lib/dpkg
+Before=systemd-tmpfiles-setup.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/snosi-dpkg-info-migrate

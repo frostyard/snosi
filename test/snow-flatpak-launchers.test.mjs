@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,14 +12,27 @@ const apps = [
   ['bazaar-helper', 'io.github.kolunmi.Bazaar', 'Bazaar'],
   ['distroshelf-helper', 'com.ranfdev.DistroShelf', 'DistroShelf'],
 ];
-const args = ['--example', 'argument with spaces'];
+const args = ['https://example.test/flatpak?from=snow&app=1', '/tmp/app info.flatpakref'];
 
-function launch(t, helper, app, state) {
+function launch(t, helper, app, { user = false, system = false, otherUser = false, state = 'success' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'snow-flatpak-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const userData = join(dir, 'current-user');
+  const otherData = join(dir, 'other-user');
+  mkdirSync(userData);
+  mkdirSync(otherData);
+  const listing = (installed) => `${installed ? app : `${app}.Similar`}\n`;
+  writeFileSync(join(userData, 'apps'), listing(user));
+  writeFileSync(join(otherData, 'apps'), listing(otherUser));
+  writeFileSync(join(dir, 'system-apps'), listing(system));
   writeFileSync(join(dir, 'flatpak'), `#!/bin/bash
 case "$1" in
-  list) if [[ "$STATE" == installed ]]; then echo "$APP"; else echo "$APP.Similar"; fi ;;
+  list)
+    case "$2" in
+      --user) cat "$XDG_DATA_HOME/apps" ;;
+      --system) cat "$DIR/system-apps" ;;
+      *) exit 99 ;;
+    esac ;;
   install)
     # A blocking install needs a dialog before it can finish.
     for (( i=0; i<100; i++ )); do
@@ -45,7 +58,7 @@ fi
   const events = join(dir, 'events');
   writeFileSync(events, '');
   const result = spawnSync(join(libexec, helper), args, {
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, STATE: state, APP: app, DIR: dir },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, STATE: state, DIR: dir, XDG_DATA_HOME: userData },
     timeout: 5000,
     encoding: 'utf8',
   });
@@ -58,19 +71,30 @@ for (const [helper, app, name] of apps) {
   const install = `install --system -y ${app}`;
   const run = ['run', app, ...args];
   test(`${name} presents progress before install completes, then opens`, (t) => {
-    assert.deepEqual(launch(t, helper, app, 'success'), {
+    assert.deepEqual(launch(t, helper, app), {
+      code: 0, events: [progress, install, 'closed', ...run],
+    });
+  });
+  test(`${name} installs system-wide if only another account has it`, (t) => {
+    assert.deepEqual(launch(t, helper, app, { otherUser: true }), {
       code: 0, events: [progress, install, 'closed', ...run],
     });
   });
   test(`${name} reports failure without opening`, (t) => {
-    assert.deepEqual(launch(t, helper, app, 'failure'), {
+    assert.deepEqual(launch(t, helper, app, { state: 'failure' }), {
       code: 1, events: [progress, install, 'closed', `--error --text=Could not install ${name}.`],
     });
   });
-  test(`${name} opens directly if already installed`, (t) => {
-    assert.deepEqual(launch(t, helper, app, 'installed'), { code: 0, events: run });
-  });
+  for (const [scope, options] of [
+    ['the current account only', { user: true }],
+    ['everyone only', { system: true }],
+    ['both', { user: true, system: true }],
+  ]) {
+    test(`${name} opens directly if installed for ${scope}`, (t) => {
+      assert.deepEqual(launch(t, helper, app, options), { code: 0, events: run });
+    });
+  }
   test(`${name} still opens after a successful install if the dialog exits early`, (t) => {
-    assert.deepEqual(launch(t, helper, app, 'dismissed'), { code: 0, events: [progress, install, ...run] });
+    assert.deepEqual(launch(t, helper, app, { state: 'dismissed' }), { code: 0, events: [progress, install, ...run] });
   });
 }

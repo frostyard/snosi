@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+[Unit]
+Description=Enable SSH for a key provisioned at install
+ConditionFirstBoot=yes
+ConditionPathIsReadWrite=/etc
+RequiresMountsFor=/var
+# Save install-key enablement before systemd commits the machine ID.
+Before=first-boot-complete.target preset-reconcile.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/snow-ssh-first-boot

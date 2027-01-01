@@ -335,6 +335,37 @@ if ! cmp -s "$legacy_dir/etc-drift.report" <(printf 'P\tuser %s\n' "$other_link"
     rc=1
 fi
 
+# Snow's new-install default removes exactly these three manifest lines,
+# without changing existing enablement or suppressing other SSH link removals.
+setup snow-ssh-default system
+ssh_links=(multi-user.target.wants/ssh.service sockets.target.wants/ssh.socket sshd.service)
+for target in multi-user.target sockets.target; do
+    cp "$vendor/system/default.target" "$vendor/system/$target"
+done
+unit ssh.service multi-user.target
+printf 'Alias=sshd.service\n' >> "$vendor/system/ssh.service"
+printf '[Socket]\nListenStream=22\n[Install]\nWantedBy=sockets.target\n' > "$vendor/system/ssh.socket"
+write_manifest "${ssh_links[@]}" other.target.wants/ssh.service
+ctl enable ssh.service ssh.socket
+run
+write_manifest other.target.wants/ssh.service
+run
+report_removals
+if [[ -e "$legacy_dir/etc-drift.report" || -e "$legacy_dir/etc-drift.hash" ]]; then
+    echo "not ok - $scenario/$scope: no drift report for the three obsolete manifest entries" >&2
+    rc=1
+fi
+expect_state ssh.service enabled
+expect_state ssh.socket enabled
+expect_state sshd.service alias
+: > "$manifest"
+run
+report_removals
+if ! cmp -s "$legacy_dir/etc-drift.report" <(printf 'P\tsystem other.target.wants/ssh.service\n'); then
+    echo "not ok - $scenario/$scope: other SSH link removals must still be reported" >&2
+    rc=1
+fi
+
 # A persistent failure must not block other units or the removal report,
 # nor re-enable a successfully preset unit after an administrator disables it.
 # The real preset creates the alias once the failure stops; the alias entry

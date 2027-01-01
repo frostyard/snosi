@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=How to get apps on Snow
+Exec=/usr/libexec/snow-app-install-help %f
+NoDisplay=true
+Terminal=false

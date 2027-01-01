@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "test/tests/05-firstboot-presets.sh",
+  "correction": "A VM check must not assert that Floe or Sundog has ModemManager merely to confirm it is disabled, because those images can correctly omit the unit and return not-found. An mmcli check is only proof of D-Bus reachability when mmcli exits successfully and reports either no modems or a modem object, not when it prints a bus error.",
+  "evidence": "Blocked review of 1132ce9a; test/tests/05-firstboot-presets.sh line 119 and mmcli -L output semantics.",
+  "promoted_to": "test/tests/05-firstboot-presets.sh"
+}

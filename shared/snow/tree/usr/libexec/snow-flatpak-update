@@ -1,0 +1,278 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: LGPL-2.1-or-later
+import grp
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+
+gi.require_version("Flatpak", "1.0")
+from gi.repository import Flatpak, Gio, GLib
+
+
+BAZAAR = "io.github.kolunmi.Bazaar"
+ACCESS_GROUPS = {"Context", "Session Bus Policy", "System Bus Policy",
+                 "Accessibility Bus Policy", "USB Devices", "X-DConf"}
+
+
+def desktop_session():
+    # The user manager itself is not in the graphical session scope. Ask
+    # logind for this account's display session, not for the worker's PID.
+    uid = str(os.getuid())
+
+    def query(command, *args):
+        return subprocess.check_output(
+            ["/usr/bin/loginctl", "--no-pager", command, *args],
+            text=True, timeout=5, stderr=subprocess.DEVNULL)
+
+    try:
+        display = query("show-user", "--property=Display", "--value", "--", uid).strip()
+        if not display:
+            return False
+        lines = query("show-session", "--property=Class", "--property=Type",
+                      "--property=User", "--", display).splitlines()
+        props = dict(line.split("=", 1) for line in lines)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return (props.get("User") == uid and props.get("Class") == "user"
+            and props.get("Type") in {"wayland", "x11"})
+
+
+def bazaar_opted_out(home):
+    # The Flathub build uses the sandbox's GLib keyfile backend. Read only
+    # the explicit value; an unset key used to default to false too.
+    path = home / ".var/app" / BAZAAR / "config/glib-2.0/settings/keyfile"
+    settings = GLib.KeyFile.new()
+    try:
+        settings.load_from_file(str(path), GLib.KeyFileFlags.NONE)
+        return not settings.get_boolean("io/github/kolunmi/Bazaar", "auto-update")
+    except GLib.Error as error:
+        if (error.matches(GLib.file_error_quark(), GLib.FileError.NOENT)
+                or error.matches(GLib.key_file_error_quark(), GLib.KeyFileError.GROUP_NOT_FOUND)
+                or error.matches(GLib.key_file_error_quark(), GLib.KeyFileError.KEY_NOT_FOUND)):
+            return False
+        raise
+
+
+def metered():
+    return subprocess.run(["/usr/libexec/snosi-network-is-metered"], check=False).returncode == 0
+
+
+def in_sudo_group():
+    # Debian's Flatpak policy allows noninteractive system installs for
+    # local active members of sudo. This is a conservative pre-check;
+    # the system helper still authorizes the operation.
+    try:
+        sudo_gid = grp.getgrnam("sudo").gr_gid
+    except KeyError:
+        return False
+    return sudo_gid == os.getegid() or sudo_gid in os.getgroups()
+
+
+def runtime_moves(operations):
+    moves = {}
+    for operation in operations:
+        if (operation.get_operation_type() != Flatpak.TransactionOperationType.UPDATE
+                or not operation.get_ref().startswith("app/")):
+            continue
+        old, new = operation.get_old_metadata(), operation.get_metadata()
+        if old is None or new is None:
+            continue
+        try:
+            previous = old.get_string("Application", "runtime")
+            runtime = new.get_string("Application", "runtime")
+        except GLib.Error:
+            continue
+        if previous != runtime:
+            moves[operation.get_ref()] = "runtime/" + runtime
+    return moves
+
+
+def approved(operation, moves=None):
+    op_type = operation.get_operation_type()
+    types = Flatpak.TransactionOperationType
+    try:
+        kind, _, _, _ = operation.get_ref().split("/")
+        identity = {"app": "Application", "runtime": "Runtime"}[kind]
+        if op_type == types.UNINSTALL:
+            # We only add updates. libflatpak queues newly unused runtimes
+            # after their consumers update; its unused check excludes pins.
+            return kind == "runtime"
+        if op_type == types.INSTALL and kind == "runtime" and moves:
+            destination = operation.get_ref() in moves.values()
+            related = operation.get_related_to_ops() or ()
+            if not destination and not any(op.get_ref() in moves or op.get_ref() in moves.values()
+                                           for op in related):
+                return False
+            new = operation.get_metadata()
+            return (new is not None and bool(new.get_string("Runtime", "name"))
+                    and (not destination or not access_metadata(new, kind)))
+        if op_type != types.UPDATE:
+            return False
+        old = operation.get_old_metadata()
+        new = operation.get_metadata()
+        if old is None or new is None:
+            return False
+        # A 32-bit extension can declare the same name as its 64-bit variant.
+        old_name = old.get_string(identity, "name")
+        return (bool(old_name) and old_name == new.get_string(identity, "name")
+                and access_metadata(old, kind) == access_metadata(new, kind))
+    except (GLib.Error, KeyError, ValueError):
+        return False
+
+
+def access_metadata(metadata, kind):
+    # Flatpak resets the runtime context before applying the app's. USB
+    # queries survive that reset (flatpak_context_reset_permissions);
+    # X-DConf comes from the app. Extensions are mounted as payload, not
+    # loaded into the sandbox context. For runtime updates still check USB
+    # in case a ref is used as a runtime rather than mounted as an extension.
+    def applies(group):
+        if kind == "runtime":
+            return group == "USB Devices"
+        return group in ACCESS_GROUPS or group.startswith("Policy ")
+
+    def value(group, key):
+        if group == "Context" and key in {"shared", "sockets", "devices", "features"}:
+            entries = metadata.get_string_list(group, key)
+            # Bare flags are independent. Denies and newer conditional
+            # forms can be order-sensitive; do not normalize those lists.
+            if all(re.fullmatch(r"[a-z][a-z0-9-]*", item) for item in entries):
+                return frozenset(entries)
+        return metadata.get_value(group, key)
+
+    return {(group, key): value(group, key)
+            for group in metadata.get_groups()[0] if applies(group)
+            for key in metadata.get_keys(group)[0]}
+
+
+def update(installation, label, held):
+    installation.set_no_interaction(True)
+    failed = False
+    for ref in installation.list_installed_refs_for_update():
+        if metered():
+            break
+        refname = ref.format_ref()
+        deferred = False
+
+        def review(transaction):
+            nonlocal deferred
+            if metered():
+                deferred = True
+                return False
+            operations = transaction.get_operations()
+            moves = runtime_moves(operations)
+            for operation in operations:
+                operation_ref = operation.get_ref()
+                needs_system_runtime = (
+                    label == "system" and operation_ref.startswith("runtime/")
+                    and operation.get_operation_type() == Flatpak.TransactionOperationType.INSTALL
+                )
+                if not approved(operation, moves) or (needs_system_runtime and not in_sudo_group()):
+                    # Stop before Flatpak pulls a platform or extension
+                    # that the signed-in account isn't expected to install.
+                    held.add((label, refname, operation_ref, operation.get_commit() or ""))
+                    deferred = True
+                    return False
+            return True
+
+        def operation_error(_transaction, operation, error, _details):
+            nonlocal deferred
+            operation_type = operation.get_operation_type()
+            operation_ref = operation.get_ref()
+            # Cleanup runs last and is best-effort. The system helper can
+            # authorize an app update but deny uninstalling its old runtime.
+            if (operation_type == Flatpak.TransactionOperationType.UNINSTALL
+                    and operation_ref.startswith("runtime/")):
+                print(f"{label}: {operation_ref}: runtime cleanup failed: {error.message}",
+                      file=sys.stderr)
+                return True
+            if (label == "system" and operation_type == Flatpak.TransactionOperationType.INSTALL
+                    and operation_ref.startswith("runtime/")
+                    and error.matches(Gio.dbus_error_quark(), Gio.DBusError.ACCESS_DENIED)):
+                # The helper can deny deployment of a new runtime even
+                # though the app update would be allowed. Stop this
+                # transaction, but direct the user to the manual update.
+                print(f"{label}: {operation_ref}: {error.message}", file=sys.stderr)
+                held.add((label, refname, operation_ref, operation.get_commit() or ""))
+                deferred = True
+            return False
+
+        try:
+            transaction = Flatpak.Transaction.new_for_installation(installation)
+            transaction.set_no_interaction(True)
+            # Like `flatpak update --user`, reuse system-wide runtimes.
+            transaction.add_default_dependency_sources()
+            # Keep libflatpak's normal newly-unused cleanup, not a sweep of
+            # already-unused refs. Do not request rebases or removals.
+            transaction.set_include_unused_uninstall_ops(False)
+            transaction.connect("ready-pre-auth", review)
+            transaction.connect("operation-error", operation_error)
+            try:
+                transaction.add_update(refname, None, None)
+            except GLib.Error as error:
+                # An earlier app update may have pruned a runtime in our
+                # candidate list. This does not mask a deployment error.
+                if (refname.startswith("runtime/")
+                        and error.matches(Flatpak.error_quark(), Flatpak.Error.NOT_INSTALLED)):
+                    continue
+                raise
+            transaction.run()
+        except GLib.Error as error:
+            if not deferred:
+                print(f"{label}: {refname}: {error.message}", file=sys.stderr)
+                failed = True
+    return not failed
+
+
+def notify_held(held, state_home):
+    if not held:
+        return
+    for label, ref in sorted({(item[0], item[1]) for item in held}):
+        print(f"{label}: {ref}: automatic update held for manual review")
+    marker = state_home / "snow-flatpak-update/last-notified.json"
+    # Compare resolved commits, not just app IDs: a different update to
+    # the same app may need a new notification. Keep the last notice when
+    # an offline check cannot see any pending updates.
+    current = json.dumps(sorted(held)) + "\n"
+    try:
+        if marker.read_text() == current:
+            return
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError) as error:
+        print(f"Could not read the last Flatpak update notice: {error}", file=sys.stderr)
+    try:
+        subprocess.run(["/usr/bin/notify-send", "Flatpak updates need review",
+                        "Open Bazaar to review and install these updates."], check=True, timeout=10)
+        marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        GLib.file_set_contents(str(marker), current.encode())
+    except (OSError, GLib.Error, subprocess.SubprocessError) as error:
+        print(f"Could not send or record the Flatpak update notice: {error}", file=sys.stderr)
+
+
+def main():
+    if not desktop_session() or bazaar_opted_out(Path.home()) or metered():
+        return 0
+    ok = True
+    held = set()
+    for label, open_installation in (("system", Flatpak.Installation.new_system),
+                                     ("user", Flatpak.Installation.new_user)):
+        if metered():
+            break
+        try:
+            if not update(open_installation(), label, held):
+                ok = False
+        except GLib.Error as error:
+            print(f"{label}: {error.message}", file=sys.stderr)
+            ok = False
+    notify_held(held, Path(GLib.get_user_state_dir()))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

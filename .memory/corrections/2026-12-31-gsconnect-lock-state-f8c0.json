@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow GSConnect activation guard",
+  "correction": "An inactive Shell extension is not necessarily opted out: GNOME deactivates GSConnect in unlock-dialog. An already-authorized image daemon can keep running through verified lock deactivation when keep-alive-when-locked is on, but real opt-out and unverifiable state still close it.",
+  "evidence": "Blocked review of c8d57566 and the lock, unlock, opt-out and Shell-loss cases in test/snow-gsconnect-test.py.",
+  "promoted_to": "docs/design/build-pipeline.md"
+}

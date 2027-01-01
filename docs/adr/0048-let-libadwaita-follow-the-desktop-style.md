@@ -1,6 +1,6 @@
 # 0048 — Let libadwaita follow the desktop style
 
-- **Status:** Accepted
+- **Status:** Accepted; Forky amendment in [ADR-0068](0068-restore-snow-blue-in-forky-dark-style.md)
 - **Date:** 2026-12-27
 
 ## Context

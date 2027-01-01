@@ -1,6 +1,7 @@
 name = "Paseo"
 summary = "Run coding assistants and review their changes"
 description = "Work with coding assistants and review their file changes in one workspace. Choose this if you want to run several coding tasks in parallel and inspect the results in the same app."
+programs = ["Paseo"]
 
 [links]
 project = "https://paseo.sh"

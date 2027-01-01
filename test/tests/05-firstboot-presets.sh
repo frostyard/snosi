@@ -100,4 +100,30 @@ fi
 # SSH host keys were generated on first boot (sshd-keygen path gate).
 check "SSH host keys exist" bash -c 'ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1'
 
+# Mobile broadband starts without a hand-enabled service on Snow images.
+# A VM has no real modem, so `mmcli -L` may answer "No modems were found";
+# it must exit successfully and prove that it reached ModemManager over D-Bus,
+# rather than merely printing an arbitrary or bus-error string.
+mmcli_reaches_modemmanager() {
+    command -v mmcli >/dev/null 2>&1 || return 1
+    local out
+    out=$(mmcli -L 2>&1) || return 1
+    [[ $out == *"No modems were found"* || $out == *"/org/freedesktop/ModemManager1/Modem/"* ]] || return 1
+}
+
+IMAGE_ID=""
+if [[ -r /usr/lib/os-release ]]; then
+    # shellcheck disable=SC1091
+    source /usr/lib/os-release
+fi
+case "${IMAGE_ID:-}" in
+    snow|snowfield)
+        check "Snow ModemManager unit is enabled" bash -c 'test "$(systemctl is-enabled ModemManager.service)" = enabled'
+        check "Snow ModemManager unit is active" bash -c 'test "$(systemctl is-active ModemManager.service)" = active'
+        check "Snow ModemManager D-Bus alias is enabled" \
+            bash -c 'test -L /etc/systemd/system/dbus-org.freedesktop.ModemManager1.service'
+        check "Snow mmcli reaches ModemManager with or without a modem" mmcli_reaches_modemmanager
+        ;;
+esac
+
 print_summary

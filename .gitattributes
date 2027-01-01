@@ -1,0 +1,2 @@
+# Keep Debian's intentional blank line between the banner and the login prompt.
+shared/outformat/image/tree/etc/issue whitespace=-blank-at-eof

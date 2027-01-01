@@ -9,12 +9,20 @@
 #     held to avoid automatically switching to the rollback deployment.
 SEM=/run/snosi/update-staged
 CHECK=/run/snosi/update-check
+DEFERRED=/run/snosi-update-unmetered/bootc-update-stage/deferred
 
 # PAM runs this on login. Report recorded history only: bootc status can be
 # slow and a manual rollback or upgrade can change what will actually boot.
 show_status_command() {
     printf 'Run `sudo snosi-update-status` to see what will boot.\n'
 }
+
+if [ -f "$DEFERRED" ]; then
+    printf '\nThe last scheduled OS update run was deferred on a metered connection.\n'
+    printf 'Use an unmetered connection for a scheduled run, or check manually:\n'
+    printf '  sudo systemctl start bootc-update-stage.service\n'
+    printf 'Homebrew and feature update deferrals appear only in the journal.\n'
+fi
 
 outcome=
 if [ -s "$CHECK" ]; then
@@ -28,16 +36,26 @@ fi
 
 if [ -s "$SEM" ]; then
     digest=$(sed -n 's/^digest=sha256:\(.\{12\}\).*/\1/p' "$SEM")
-    printf '\nAn earlier OS update check staged an update (%s).\n' "${digest:-unknown}"
+    printf '\nAt an earlier OS update check, an update was ready (%s).\n' "${digest:-unknown}"
     show_status_command
     [ "$outcome" = failed ] || exit 0
 fi
 
 case "$outcome" in
 current)
+    # A previous successful check does not tell us if an update is now due.
+    [ ! -f "$DEFERRED" ] || exit 0
     checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
     running=$(sed -n 's/^running_version=//p' "$CHECK")
-    printf '\nsnosi %s is up to date (checked %s).\n' "${running:-unknown}" "${checked_at:-unknown}"
+    product=$(
+        NAME=
+        if [ -r /usr/lib/os-release ]; then
+            # shellcheck source=/dev/null
+            . /usr/lib/os-release
+        fi
+        printf '%s' "${NAME:-The system}"
+    )
+    printf '\n%s %s is up to date (checked %s).\n' "$product" "${running:-unknown}" "${checked_at:-unknown}"
     ;;
 failed)
     checked_at=$(sed -n 's/^checked_at=//p' "$CHECK")
@@ -45,8 +63,7 @@ failed)
     printf 'See: journalctl -u bootc-update-stage.service\n'
     ;;
 held-rollback)
-    printf '\nThe last OS update check found an image that matches the rollback deployment;\n'
-    printf 'it was not staged.\n'
+    printf '\nThe last OS update check skipped an update that matches the OS image kept for rollback.\n'
     show_status_command
     ;;
 esac

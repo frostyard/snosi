@@ -224,8 +224,10 @@ Once you are connected, install with Firn:
 4. Set the hostname, locale, time zone, and first user and groups. If your
    installer offers the keyboard layout picker on a later page instead of
    **Welcome**, choose your layout there. Add SSH keys and system Flatpaks
-   if you want them. On the graphical installer's **Region** page, type a
-   city name in **Time zone** and pick a match.
+   if you want them. On Snow and Snowfield, adding an SSH key also turns on
+   SSH; without a key, SSH stays off until you turn it on in **Settings → System → Secure Shell**.
+   On the graphical installer's **Region** page, type a city name in **Time zone**
+   and pick a match.
 5. Review the generated recipe. Confirm erasure by typing the exact target-disk
    path; a mismatch aborts before destructive work.
 6. Wait for payload verification and installation to finish. If Firn displays
@@ -307,9 +309,33 @@ sudo snosi-stream
 systemctl list-timers bootc-update-stage.timer
 ```
 
-Published bootc images check for updates hourly, stage an available deployment,
-and apply it at the next natural reboot. They do not force a reboot. To return
-to the previous deployment:
+The OS update timer runs hourly. It stages an available deployment for the
+next natural reboot; it never forces a reboot.
+
+On Snow and Snowfield, scheduled OS, Homebrew and feature (sysext) updates
+skip a connection that NetworkManager reports as metered. They check again
+at the next scheduled run. If a scheduled OS update run was deferred, the login
+message (MOTD) and `sudo snosi-update-status` say so until a later
+scheduled run proceeds or the system reboots. Homebrew and feature deferrals
+appear only in the journal. There is no new desktop notification. To find the
+deferrals:
+
+```bash
+journalctl -u snosi-update-unmetered@bootc-update-stage.service
+journalctl -u snosi-update-unmetered@brew-update.service -u snosi-update-unmetered@brew-upgrade.service
+journalctl -u snosi-update-unmetered@updex-update.service
+```
+
+To stage an OS update now, use Snow Manager or run
+`sudo systemctl start bootc-update-stage.service`. Manual `brew update`
+and `brew upgrade` also still work. To update features now, use Snow Manager
+or run `sudo updex features update`. Manual updates can use metered data.
+If the connection is always marked metered, use manual updates or switch
+to an unmetered connection; these timers will not force downloads. This is
+not a system-wide data limit: firmware metadata refresh still runs, and
+Snow Manager fetches Homebrew's list when opened.
+
+To return to the previous deployment:
 
 ```bash
 sudo bootc rollback
@@ -341,6 +367,49 @@ or wallet.
 Enrollment data is stored on the device or in `/var/lib/fprint`, depending on
 the reader, and is not part of the image. Check the device's behavior before
 disposing of it or transferring it to another user.
+
+### Printers
+
+Add a printer from the desktop's printer settings. Driverless (IPP Everywhere)
+printers need no driver. Snow and Snowfield also include the Brother laser
+(brlaser), Epson ESC/P-R and foo2zjs drivers for printers that need one.
+Printers that need downloaded firmware (HP LaserJet 1000, 1005, 1018, 1020,
+P1005-P1008, P1505) don't work on Snow.
+
+### Pair a phone on Snow
+
+Snow and Snowfield include GSConnect. To turn it on for your account, run
+`gnome-extensions enable gsconnect@andyholmes.github.io` in your GNOME session.
+Then open **GSConnect → Mobile Settings** in Quick Settings. Open KDE Connect on
+your phone on the same local network, select your computer, and accept the
+pairing request. If you have disabled extensions globally, turn them back on
+first. If the GSConnect tile is off, turn it on too.
+
+Mobile Settings may still show **Browser Add-Ons** links. Ignore them: Snow
+does not ship the browser helper those add-ons need. Phone pairing does not
+require a browser add-on.
+
+While on, GSConnect normally binds UDP and TCP port **1716**. If the TCP port is
+busy it can use TCP **1717–1764**; transfers can listen on TCP **1739–1764**.
+Snow does not configure a firewall for this. Turn the tile off or run
+`gnome-extensions disable gsconnect@andyholmes.github.io` to close the image
+service and its listeners without signing out. While GSConnect is on, it stays
+connected when you lock the screen by default. Turn off the keep-alive setting
+in Mobile Settings to disconnect on lock instead.
+
+The image does not register GSConnect as an `sms:` or `tel:` handler or add a
+GSConnect entry to Files or the app grid. A link goes to another installed
+handler if there is one; otherwise the calling app reports no handler or offers
+an app chooser. A previously saved choice for GSConnect may fail to open while
+it is off; pick another handler if needed.
+
+Upgrades do not remove copies installed into your home directory, their
+activation files, or saved extension settings. A saved GSConnect enable choice
+can still take effect; a user copy or its leftover activation files can also
+override the image's copy. The off/listener guarantee applies only to the
+image-provided service. To switch from a manual install, disable and remove
+that copy and its leftover user activation files, then sign out and back in
+before enabling the image copy.
 
 ## Try the next Debian release (forky)
 
@@ -383,10 +452,9 @@ again; `journalctl -k -g fs-verity` shows the kernel side. When a
 download-only deployment was left staged, it names
 `bootc-update-stage.service` as the repair.
 
-If `snosi-stream` is not on your image yet, do the same by hand. Pull the
-image with Podman under the strict update policy first, then switch from local
-storage, as `bootc-update-stage` does: a direct `bootc switch` from the
-registry fails on these images (see
+On older images without `snosi-stream`, pull the image with Podman under
+the strict update policy first, then switch from local storage. A direct
+`bootc switch` from the registry fails on these images (see
 [NBC to bootc migration](nbc-to-bootc-migration.md#7-how-updates-behave-after-migration)),
 and it would read the system policy, which root overrides can replace
 ([ADR-0025](adr/0025-scope-strict-container-policy-to-bootc-updates.md)):
@@ -413,9 +481,9 @@ with `_14_` on forky and `_13_` on trixie. `sunshine` and `himmelblau`
 (Microsoft Entra ID login) are built only on trixie, so on forky these features
 have no image. Do not switch a machine that needs `himmelblau` to log in.
 
-The publication of a new forky image moves the `:forky` tag to it when the checks
-that a trixie image must pass have passed, unless main has moved on or the tag is
-held ([ADR-0051](adr/0051-move-the-forky-tag-automatically.md)). These checks do
+Forky publishes only when the build advances the source commit or refreshes the
+same source with a newer image version. It moves `:forky` after trixie's checks
+pass, unless a maintainer has held it ([ADR-0076](adr/0076-advance-forky-without-waiting-for-main.md)). These checks do
 not boot the image, so an image can pass them and still fail on your machine. Do
 not follow a `forky-<timestamp>` tag: it always names the same image. A maintainer
 can move `:forky` back to an earlier image. That does not repair a machine that
@@ -432,7 +500,7 @@ To return to the trixie stream later, run `sudo snosi-stream trixie`. It runs
 `bootc rollback` itself when the pulled image is still the rollback deployment,
 because bootc refuses that switch, and otherwise it switches to `:latest`.
 
-By hand, first look at `sudo bootc status`. If
+On older images without `snosi-stream`, first look at `sudo bootc status`. If
 the trixie image you want is still the rollback deployment, use the
 `bootc rollback` above: bootc refuses to switch to an image with the same
 fs-verity digest as the rollback deployment. In every other case, pull and

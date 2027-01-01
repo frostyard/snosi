@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Snow and Snowfield: no SSH listener on a fresh install by default.
+disable ssh.service
+disable ssh.socket

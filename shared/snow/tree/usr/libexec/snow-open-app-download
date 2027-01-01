@@ -1,0 +1,117 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Offer Snow's help or hand off to an eligible app for the download."""
+
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+DEB = "application/vnd.debian.binary-package"
+WINDOWS = "application/x-msdownload"
+WINDOWS_TEXT = {"application/x-bat", "application/x-mswinurl"}
+WINDOWS_OTHER = WINDOWS_TEXT | {"application/x-ms-shortcut"}
+BOTTLES = "com.usebottles.bottles.desktop"
+WINE = {"wine.desktop", "org.winehq.Wine.desktop"}
+HELP = "/usr/libexec/snow-app-install-help"
+DOWNLOAD = "org.frostyard.Snow.AppDownload.desktop"
+ROLLER = "org.gnome.FileRoller.desktop"
+HELP_WINDOWS = "SNOW_APP_INSTALL_HELP_WINDOWS"
+
+
+def windows_file(content_type):
+    # Batch files and Internet shortcuts are text. They can reach help only
+    # when no text app is available, so do not label them as programs.
+    if content_type in WINDOWS_TEXT:
+        return False
+    return content_type == "application/x-ms-shortcut" or Gio.content_type_is_a(content_type, WINDOWS)
+
+
+def handlers(content_type, file):
+    native = file.is_native()
+    if content_type in WINDOWS_OTHER or Gio.content_type_is_a(content_type, WINDOWS):
+        # Wine's desktop entry executes on open. Only Bottles is known to ask
+        # first. For batch files and Internet shortcuts, a text/plain claim
+        # alone does not make Bottles a handler for the Windows type.
+        if content_type in WINDOWS_TEXT:
+            candidates = Gio.AppInfo.get_recommended_for_type(content_type)
+        else:
+            candidates = Gio.AppInfo.get_all_for_type(content_type)
+        for app in candidates:
+            if app.get_id() == BOTTLES and (native or app.supports_uris()):
+                yield app
+                break
+
+        if content_type in WINDOWS_TEXT:
+            # Restore the normal text/plain fallback without letting an exact
+            # Wine association outrank it. Do not redispatch the Windows MIME
+            # type or invoke a Wine loader registered as the text default.
+            app = Gio.AppInfo.get_default_for_type("text/plain", not native)
+            if app is not None and app.get_id() not in WINE | {DOWNLOAD, BOTTLES}:
+                yield app
+        return
+
+    if content_type == DEB:
+        # Respect GIO's exact-type association order and removals without
+        # reapplying the system default that brought us here.
+        for app in Gio.AppInfo.get_recommended_for_type(DEB):
+            if app.get_id() not in {DOWNLOAD, ROLLER} and (native or app.supports_uris()):
+                yield app
+                return
+
+
+class ForwardedActivation(Gio.AppLaunchContext):
+    def do_get_startup_notify_id(self, _info, _files):
+        # GIO uses one ID for both Open platform-data fields, just as when
+        # Files launches the target directly. Prefer the Wayland token.
+        return os.environ.get("XDG_ACTIVATION_TOKEN") or os.environ.get("DESKTOP_STARTUP_ID") or None
+
+
+def launch(app, file):
+    # Wait for the D-Bus Open reply before exiting, including cold activation.
+    loop = GLib.MainLoop()
+    result = None
+
+    def launched(_app, launch_result):
+        nonlocal result
+        result = launch_result
+        loop.quit()
+
+    # Exec entries already inherit both variables unchanged. A D-Bus app
+    # instead needs a launch context; it cannot see the opener's environment.
+    context = ForwardedActivation() if app.get_boolean("DBusActivatable") else None
+    app.launch_uris_async([file.get_uri()], context, None, launched)
+    loop.run()
+    return app.launch_uris_finish(result)
+
+
+def main():
+    windows = False
+    if len(sys.argv) == 2:
+        file = Gio.File.new_for_commandline_arg(sys.argv[1])
+        try:
+            info = file.query_info("standard::content-type", Gio.FileQueryInfoFlags.NONE, None)
+        except GLib.Error:
+            pass
+        else:
+            content_type = info.get_content_type()
+            windows = windows_file(content_type)
+            for app in handlers(content_type, file):
+                # Preserve the desktop entry's normal file/URI and Flatpak
+                # forwarding semantics. Never build a shell command from a file.
+                try:
+                    if launch(app, file):
+                        return
+                except GLib.Error as error:
+                    print(f"snow-open-app-download: {error}", file=sys.stderr)
+
+    env = dict(os.environ)
+    if windows:
+        env[HELP_WINDOWS] = "1"
+    else:
+        env.pop(HELP_WINDOWS, None)
+    os.execve(HELP, [HELP], env)
+
+
+if __name__ == "__main__":
+    main()

@@ -25,6 +25,7 @@ base-hardware-utils-test.sh	ci	validate.yml
 bitwarden-asset-name-test.sh	ci	validate.yml
 bootc-bootloader-reconcile-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
 bootc-container-policy-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
+bootc-finalize-durable-guard-test.sh	ci	validate.yml
 bootc-install-test.sh	ci	test-install.yml
 bootc-migration-test.sh	unwired	-
 bootc-publication-guard-test.sh	ci	bootc-secure-nightly.yml,test-bootc-secure.yml,validate.yml
@@ -58,9 +59,11 @@ check-profile-dependencies-local-mkosi-test.sh	ci	validate.yml
 coder-sysext-test.sh	ci	validate.yml
 copilot-automation-secret-test.py	ci	validate.yml
 core-flatpaks-test.sh	ci	validate.yml
+console-issue-test.py	ci	validate.yml
 coredump-guard-test.sh	ci	validate.yml
 cosign-format-test.py	ci	validate.yml
 debian-kernel-test.py	ci	validate.yml
+debian-leftovers-test.py	ci	validate.yml
 default-apps-test.sh	ci	validate.yml
 dps-luks-cleanup-test.sh	unwired	-
 duplicate-packages-test.sh	ci	validate.yml
@@ -93,6 +96,7 @@ kernel-initramfs-retry-test.sh	ci	validate.yml
 latest-apt-version-test.sh	ci	validate.yml
 lemonade-sysext-test.sh	ci	validate.yml
 localsend-relocate-test.sh	ci	validate.yml
+metered-updates-test.py	ci	validate.yml
 native-iso-boot-smoke-test.sh	ci	build-installer-iso.yml
 nix-client-group-test.py	ci	validate.yml
 nix-state-ownership-test.py	ci	validate.yml
@@ -107,6 +111,7 @@ podman-socket-policy-test.py	ci	validate.yml
 policy-as-code-test.py	ci	validate.yml
 preset-reconcile-test.sh	ci	validate.yml
 preset-vendor-pin-test.sh	ci	validate.yml
+modemmanager-preset-test.sh	ci	validate.yml
 publication-guards.bats	ci	validate.yml
 required-by-guard-test.sh	ci	validate.yml
 retired-pilothouse-wiring-test.sh	ci	validate.yml
@@ -123,8 +128,12 @@ snosi-health-timer-guard-test.sh	ci	validate.yml
 snosi-kargs-test.sh	ci	validate.yml
 snosi-deployments-test.sh	nested	bootc-container-policy-test.sh
 snosi-stream-test.sh	ci	validate.yml
+snow-app-folders-test.py	ci	validate.yml
 snow-avatar-test.py	ci	validate.yml
+snow-desktop-defaults-test.py	ci	validate.yml
 snow-greeter-branding-test.py	ci	validate.yml
+snow-flatpak-update-test.py	ci	ci.yml
+snow-gsconnect-test.py	ci	validate.yml
 snow-gtk-theme-test.py	ci	validate.yml
 snow-keyring-mask-test.py	ci	validate.yml
 socat-package-test.sh	ci	validate.yml

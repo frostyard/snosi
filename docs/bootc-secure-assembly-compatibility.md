@@ -12,7 +12,8 @@ The chunk-before-seal ordering this contract pins is decided in
 
 ## Pinned behavior
 
-The adapter relies on all of the following observed behavior:
+The adapter requires the behavior below. The dated evidence applies only
+to the versions and roots tested.
 
 1. A pristine OCI image can be chunked with the pinned chunkah operation before
    it runs the hidden command
@@ -109,23 +110,22 @@ profile. `shared/packages/bootc/mkosi.conf` includes the two suite fragments,
 and the fragment of the build's suite applies (ADR-0037). The shared fragment
 holds no bootc, libostree-1-1 or libgpgme entry.
 
-Both suites pin bootc 1.17.5 / libostree 2026.7 from the
-[frostyard/bootc-debian release `bootc-1.17.5-ostree-2026.7-202611241429`](https://github.com/frostyard/bootc-debian/releases/tag/bootc-1.17.5-ostree-2026.7-202611241429)
-(source `7592fab7e6d0fdd1e54f8d3160e46531dd44a622`), each its own
-`~deb13`/`~deb14` build, read from the `image` component of each suite's
-index at repository.frostyard.org on 2026-12-13.
+Both suites select bootc 1.17.7 / libostree 2026.8 from the
+[frostyard/bootc-debian release `bootc-1.17.7-ostree-2026.8-202612311056`](https://github.com/frostyard/bootc-debian/releases/tag/bootc-1.17.7-ostree-2026.8-202612311056),
+published on 2026-12-31 from
+[`3339cccf`](https://github.com/frostyard/bootc-debian/commit/3339cccf85b3dd532093e23e807cf13c0e99cc6b).
 `shared/packages/bootc/trixie.conf` selects:
 
-- `bootc=1.17.5-frostyard202611241429~deb13`
-- `libostree-1-1=2026.7-frostyard202611241429~deb13`
+- `bootc=1.17.7-frostyard202612311056~deb13`
+- `libostree-1-1=2026.8-frostyard202612311056~deb13`
 - `libgpgme11t64`
 
 Its contract is `shared/bootc-secure/tree/usr/lib/snosi/bootc-secure.json`.
 
 Forky pins its own pair. `shared/packages/bootc/forky.conf` selects:
 
-- `bootc=1.17.5-frostyard202611241429~deb14`
-- `libostree-1-1=2026.7-frostyard202611241429~deb14`
+- `bootc=1.17.7-frostyard202612311056~deb14`
+- `libostree-1-1=2026.8-frostyard202612311056~deb14`
 - `libgpgme45` (the forky name of `libgpgme11t64`; the forky libostree
   depends on it)
 
@@ -135,9 +135,9 @@ Forky has its own contract copy,
 `shared/bootc-secure/tree`, so the forky file replaces the trixie file in a
 forky image. The copy now equals the trixie contract in all fields. The
 copy and its 3 movable fields stay so the suites can diverge again:
-`assembly.bootc_version` (`1.17.5`), `assembly.compatibility`
-(`bootc-1.17.5-storage-digest-v1`) and `installer.minimum_versions.bootc`
-(`1.17.5`). Host-side secure assembly reads the contract of the suite that
+`assembly.bootc_version` (`1.17.7`), `assembly.compatibility`
+(`bootc-1.17.7-storage-digest-v1`) and `installer.minimum_versions.bootc`
+(`1.17.7`). Host-side secure assembly reads the contract of the suite that
 `SNOSI_BOOTC_SECURE_SUITE` selects (unset is trixie;
 [ADR-0038](adr/0038-publish-signed-forky-test-images.md)):
 `assemble-uki.sh`, `buildah-package.sh` and `ci/verify-published-image.sh`
@@ -190,6 +190,32 @@ runs it against stubs, and rejects a pinned libostree below that floor. The
 guard shows that the fixed library is in the image. It does not run a
 static-delta Flatpak update; that needs a booted image and a remote that
 serves static deltas, which is lab work.
+
+### Pair evidence: 1.17.7 / 2026.8 (2026-12-31)
+
+Package availability was checked against the signed `InRelease` files at
+<https://repository.frostyard.org/debian/>: `gpgv` with the build sandbox's
+Frostyard key, SHA-256 verification of `image/binary-amd64/Packages.gz` for
+both suites, then SHA-256 and `dpkg-deb -f` checks on the four listed debs.
+This verifies the published package versions, not the assembled image.
+
+- **Live Snow, reported by the delivery desk on 2026-12-31:** on Trixie and
+  Forky, images built at snosi `11c8954d` passed with Secure Boot on and test
+  keys: update through Snow's updater, rollback to the older deployment and
+  back, TPM unlock on every test boot, recovery-key unlock, fresh install
+  and a real Flatpak delta update. On the encrypted test installs, `/boot`
+  had an automount with 1.17.7 but not with 1.17.5.
+- **Installer, separately reported:** the Firn ISO from
+  [run 52954758706](https://github.com/frostyard/snosi/actions/runs/52954758706)
+  (2026-12-31, snosi `baeccff9`) installed published Trixie Snow. The run
+  built the ISO; the lab reported the install. This is not a
+  release-signed update to the new pair.
+- **Limits:** the update started from older Snow rebuilt with test keys,
+  not from published Snow. Release-key signing, TPM unlock across a
+  release-signed update, and live validation on the newer main base
+  (`3f8d4ac1`) were not shown. These results do not report the full Task 1–3
+  rootfs and Task 5 artifact/negative check results. The mandatory checks
+  below and the separate release-key artifact check still apply.
 
 ### Pair evidence: 1.17.5 / 2026.7 (2026-12-14)
 
@@ -460,16 +486,21 @@ Forky secure assembly path: `.github/workflows/forky-publish.yml` (main
 only) builds the forky products (Floe, Snow, Snowfield and Sundog on an
 automatic run, 1 of them on a dispatch) with `SNOSI_BOOTC_SECURE_SUITE=forky`,
 assembles and validates the secure artifact against the forky contract, and
-publishes it under an immutable `forky-<version>` test tag (ADR-0038, ADR-0039,
-ADR-0050). It then moves `:forky` of the product to that image, unless a
-check fails, the tag is held or main has moved on; a `promote=true` dispatch can
-move it back (ADR-0051).
+publishes it under an immutable `forky-<version>` test tag if it advances the
+published commit or refreshes the same source with a newer version (ADR-0076).
+It moves `:forky` after the pushed image passes its checks, unless the tag is
+held. A `promote=true` dispatch can move it back (ADR-0051).
 
 The forky-publish runs listed above (2026-11-17) were the secure-assembly
-and publication evidence for 1.17.4/2026.6. A lab install, update and rollback
-on forky is not recorded here.
+and publication evidence for 1.17.4/2026.6. There is no lab install, update
+or rollback record for that pair on Forky here.
 
 Previous pins (history):
+
+- Both suites `bootc=1.17.5-frostyard202611241429~deb13`/`~deb14` with
+  `libostree-1-1=2026.7-frostyard202611241429~deb13`/`~deb14`, from the
+  [frostyard/bootc-debian release `bootc-1.17.5-ostree-2026.7-202611241429`](https://github.com/frostyard/bootc-debian/releases/tag/bootc-1.17.5-ostree-2026.7-202611241429)
+  (source `7592fab7e6d0fdd1e54f8d3160e46531dd44a622`; 2026-12-14 evidence above).
 
 - Both suites `bootc=1.17.4-frostyard202611180102~deb13`/`~deb14` with
   `libostree-1-1=2026.7-frostyard202611180102~deb13`/`~deb14`, from the

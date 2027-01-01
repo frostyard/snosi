@@ -6,6 +6,8 @@ x-scheme-handler/mailto=org.mozilla.thunderbird_esr.desktop
 x-scheme-handler/appstream=io.github.kolunmi.Bazaar.desktop
 application/vnd.flatpak.ref=io.github.kolunmi.Bazaar.desktop
 application/vnd.flatpak=io.github.kolunmi.Bazaar.desktop
+audio/flac=org.gnome.Decibels.desktop
+audio/x-flac=org.gnome.Decibels.desktop
 application/zip=org.gnome.FileRoller.desktop
 application/x-7z-compressed=org.gnome.FileRoller.desktop
 application/vnd.rar=org.gnome.FileRoller.desktop
@@ -22,3 +24,12 @@ application/x-tarz=org.gnome.FileRoller.desktop
 application/x-tzo=org.gnome.FileRoller.desktop
 application/x-xz-compressed-tar=org.gnome.FileRoller.desktop
 application/x-zstd-compressed-tar=org.gnome.FileRoller.desktop
+# Offer Debian package help before gnome-session-common's File Roller default.
+application/vnd.debian.binary-package=org.frostyard.Snow.AppDownload.desktop;
+# PE, DOS and NE inherit the Windows executable parent default. Route Wine's
+# other types through the opener too, except MSI. For .bat and .url the
+# opener preserves the text/plain fallback without using Wine.
+application/x-msdownload=org.frostyard.Snow.AppDownload.desktop;
+application/x-bat=org.frostyard.Snow.AppDownload.desktop;
+application/x-ms-shortcut=org.frostyard.Snow.AppDownload.desktop;
+application/x-mswinurl=org.frostyard.Snow.AppDownload.desktop;

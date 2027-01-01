@@ -15,7 +15,78 @@ B4 of core's repository baseline, ADR-0071). It needs no root and no
 credentials. `cosign-format-test.py` downloads the pinned Cosign through
 `verified_download()`, so the gate needs the network and x86_64 Linux;
 `mise install` provides the Node and ShellCheck releases that
-`mise.toml` and `mise.lock` pin. `make verify` runs
+`mise.toml` and `mise.lock` pin. The gate also needs `python3`.
+
+`test/snow-app-folders-test.py` and `test/snow-desktop-defaults-test.py` use
+`dconf compile` from `dconf-cli` and `glib-compile-schemas` and `gsettings`
+from `libglib2.0-bin`. They read schema XML from
+`/usr/share/glib-2.0/schemas`, supplied by `gnome-shell-common`,
+`gsettings-desktop-schemas`, `libgtk-3-common` and `libgtk-4-common`. Use
+GNOME 47 or later: strict compilation of Snow's schema override needs the
+`org.gnome.desktop.interface` schema's `accent-color` key.
+
+The app-folder test compiles Snow's defaults in a temporary directory, checks
+the folder layout and the Bazaar and Calculator search-provider defaults, and
+verifies that higher-priority folder and provider lists win. It does not start
+GNOME, Bazaar, or either search provider, and it does not build Bazaar's caches
+or prove live result availability or freshness.
+
+The desktop-defaults test strict-compiles the override against the real GTK 3
+and GTK 4 schemas, compiles the shared and per-suite dconf keyfiles for both
+suites, and checks the single terminal shortcut, folders-first defaults and
+higher-priority user shortcut and sort choices. It also checks that GTK 4
+retains its stock `true` default without a redundant override. On first start,
+Files copies the GTK 3 value into GTK 4; accounts that already opened Files
+keep their stored GTK 4 value. The desktop-defaults test does not start GNOME
+or perform that copy.
+
+The separate live VM proof must record the new-account before/after behavior:
+Bazaar store apps appear only after Bazaar's window has been opened once and
+has finished loading, while Calculator answers work immediately. In the VM
+proof, closing the window after about 2 seconds left search empty and loading
+took about 19 seconds on Forky; wait for loading to finish rather than using a
+fixed delay. Bazaar results are as old as the store's last refresh, so record
+that refresh time when checking result age. The proof must also confirm that
+store apps still appear after sign-out and restart without reopening Bazaar.
+Those are live checks, not claims of the compiled fixture.
+
+The Snow extension fixtures also use `gjs`, `glib-compile-schemas`, and
+`msgfmt` and `msgunfmt` from `gettext`.
+
+`test/snow-brew-completion.test.mjs` uses Bash with a stand-in for the
+Debian completion loader to check the startup guards, lazy compatibility
+fallback, and user precedence. It does not open a graphical terminal.
+
+`test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
+`flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
+NetworkManager decision, and uses a disposable Flatpak remote and loopback
+HTTP server to verify that a per-user app with a system-wide runtime updates
+when only extra-data checksums, sizes and URLs change. A second app with the
+same payload changes and a new network permission is held. Losing access to
+the remote leaves both apps installed and the ordinary update can be retried.
+Runtime-move cases install a platform with KDE-like context and bus policy,
+its own extension, and a runtime-versioned extension of the app. They
+verify app permissions still gate updates, USB declarations on a new
+platform are held, and reordering bare context flags alone is not a
+permission change. They check cleanup of a newly unused end-of-life
+runtime, retention of a pinned one, and an update that succeeds despite a
+filesystem refusal to remove its old runtime. They check that the old app
+and runtime remain after a failed payload download or an OSTree space
+reservation failure, and that a retry deploys the new commit. The non-root fixture
+opens the system installation to test permission holds but uses a writable
+view of its path for deployments. The non-admin system cases hold a move
+before any operation starts when either the platform or an app extension
+is missing. In each case the same account can retry successfully after
+the missing dependency is installed.
+A fixture injects the system helper's access-denied error for a new
+runtime and checks the Bazaar notice; a disk
+space error still fails without a notice. The end-of-life runtime case
+queues a runtime update behind the app that prunes it. The test also
+exercises logind responses for high-UID users and greeters,
+unknown sessions, and notice deduplication. It does not start a graphical
+session or exercise Polkit. See the [VM checklist](#automatic-flatpak-updates-vm-check).
+
+`make verify` runs
 `scripts/check-template.mjs` (the agent symlinks, the `docs/README.md` index,
 the risk-path list and caller, the record files in `.memory/corrections/`
 and the two hash-pinned copies of core scripts), `scripts/shellcheck.sh`
@@ -28,8 +99,8 @@ and `node --test test/*.test.mjs`. It runs the policy tests
 `build-workflow-permissions-test.py`, `workflow-pins-test.py`,
 `forky-publish-workflow-test.py`, and `retirement-plan-test.py`. The fixture
 suite includes `bootc-secure-forky-promotion-test.sh`, `snosi-stream-test.sh`,
-`snow-boot-menu-name-test.sh`, `preset-vendor-pin-test.sh`, and
-`snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
+`bootc-finalize-durable-guard-test.sh`, `snow-boot-menu-name-test.sh`,
+`preset-vendor-pin-test.sh`, and `snow-greeter-branding-test.py`. `docs-firn-install-test.py` runs the
 download-and-verify and USB-write blocks in `docs/installing.md` with
 simulated downloads, signature results, and disk writes. The gate also runs `cosign-format-test.py`
 and `docs-bootc-switch-test.py`. The latter requires every documented
@@ -78,15 +149,17 @@ suites below.
 
 ## Test registry and static gates
 
-`test/registry.tsv` records whether each test runs in CI (`ci`), is invoked
-by another test (`nested`), is a helper, or remains `unwired`.
-`test/test-registry-test.sh` verifies tracked entries against the workflow
-references and runs in `validate.yml`, so a dropped wiring step fails CI.
-New tests should be registered alongside their workflow or parent; `unwired`
-describes a known coverage gap, not a passing test. Three tests remain
-`unwired`: `bootc-migration-test.sh` and `bootc-update-test.sh`, which need
-image references, and `dps-luks-cleanup-test.sh`, which needs root. The
-shared `scripts/shellcheck.sh` discovers scripts by extension and shebang.
+`test/registry.tsv` records direct workflow references (`ci`), tests invoked
+by another test (`nested`), helpers, and known CI gaps (`unwired`).
+`test/test-registry-test.sh` runs in `validate.yml` and checks direct
+references; it does not follow calls through Make targets. The
+`debian-leftovers-test.py` fixture runs in both `make verify` (and thus
+`make ci`) and `validate.yml`, which names the test directly. It runs the
+Snow finalizer against a scratch tree, not a live GNOME session.
+Three tests remain `unwired`: `bootc-migration-test.sh` and
+`bootc-update-test.sh`, which need image references, and
+`dps-luks-cleanup-test.sh`, which needs root. The shared
+`scripts/shellcheck.sh` discovers scripts by extension and shebang.
 Runtime `/etc` deletion, `RequiredBy=`, `Upholds=`, publication, sysext and profile
 dependency guards have fixture suites.
 `test/preset-vendor-pin-test.sh` runs in `validate.yml`
@@ -173,8 +246,12 @@ deployment staged it names `bootc-update-stage.service` as the repair; with an
 unlocked deployment staged it reports that a deployment is staged that is not
 download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
-command's source: one `readonly BOOTC_POLICY=` line, `--signature-policy` on
-every pull, no `--policy` and no `POLICY:-`.
+command's source: one `readonly BOOTC_POLICY=` line, no `--policy` and no
+`POLICY:-`.
+`test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
+fixture trees and checks the vendor drop-in directives and profile wiring
+for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
+It does not prove disk durability or systemd shutdown ordering.
 `test/ghostty-terminfo-test.sh` checks that base compiles the shipped
 `xterm-ghostty` terminfo (Debian ships only `ghostty`) into `/usr/share/terminfo`.
 `test/firn-catalog-test.sh` checks the
@@ -258,6 +335,12 @@ following the links and directory used by GDM's `generate-config` script.
 first-boot tmpfiles rule to verify that a new home receives its own snowflake
 and that populated homes keep their avatar state. Pass `--desktop-base-deb`
 for each suite to use Debian's packaged skeleton instead of the fixture.
+`test/modemmanager-preset-test.sh` uses real `systemctl --root` preset-all
+fixtures to prove Snow and Snowfield enable ModemManager and recreate the
+D-Bus alias, while base, Floe and Sundog keep it disabled and a host mask wins.
+It also checks the Snow composition and package list, plus the manifest entries
+that first boot and preset reconciliation consume; live modem and VM evidence
+stay in the separate VM suites.
 `test/xfs-healer-preset-test.sh` keeps the root instance of forky's
 `xfs_healer@.service` disabled
 ([#1326](https://github.com/frostyard/snosi/issues/1326)): its
@@ -270,28 +353,65 @@ does (base, then each `shared/*/tree` with presets, file over file), runs
 and stub units, and checks that `xfs_healer_start.service` stays enabled. Two
 control runs make it fail on purpose: no snosi presets, and a product tree file
 that replaces a base file with the line.
-`test/system-monitor-launcher-test.sh` keeps the Logomenu System Monitor
-item on a shipped program: `shared/packages/snow/mkosi.conf` must install
-`gnome-system-monitor` (no `RemovePackages=` may name it),
-`/usr/libexec/missioncenter-helper` must exec `/usr/bin/gnome-system-monitor`
-and call no Flatpak, and outside `docs/`, `.memory/`, `test/` and `*.md` no
-tracked file may name the removed `io.missioncenter.MissionCenter` Flatpak.
+`test/snow-gnome-extensions.test.mjs` runs Snow's build guard from the
+make gate and `validate.yml`, with compiled factory defaults and extension
+metadata fixtures for Trixie and Forky. It also checks that the guard names a
+missing extension or Shell major. The fixtures need no image build and do not
+resolve current APT candidates.
+`test/snow-gsconnect-test.py` drives the package patcher and runs the actual GJS
+gate on a private session bus with a Shell stub and a Unix-domain socket
+listener. It checks delayed setting visibility after Shell activation, no
+listener while waiting, and no startup if the settings never agree or Shell
+deactivates during the wait. It also covers closure on opt-out or Shell exit,
+lock keep-alive, no cold start while locked, and unreadable lock state. It
+does not test the real GSConnect daemon, desktop activation or pairing.
+
+On both Debian suites, boot fresh and upgraded Snow accounts with no prior
+GSConnect opt-in. Before enabling, verify no daemon or GSConnect-owned TCP or UDP
+socket after sign-in, opening Files, following SMS/telephone links, requesting
+Mobile Settings, and a direct session-bus activation request. Enable GSConnect
+and pair with a KDE Connect phone on the same network. Repeat enablement from
+both the command line and the tile, including under disk load, and check that
+the daemon actually starts. Switch off the tile,
+disable the extension, and repeat with the global extensions switch: verify
+the listener closes each time and a subsequent activation request stays off.
+With a paired phone, lock and unlock with keep-alive both on and off, and
+verify the listeners stay open only when keep-alive is on.
+Check a user copy separately; do not report the image guard as controlling it.
+`test/snow-extension-build.test.mjs` verifies that the Logo Menu build
+installs a freshly compiled local schema from the archive XML and compiles
+the archive's `po/*.po` files into the extension's locale tree.
+`test/igloo-terminal.test.mjs` checks Forky's compiled Igloo default,
+unchanged menu code, and Ptyxis compatibility alias. Neither test runs a
+GNOME session. In a desktop smoke test on both suites, open **All Apps** from
+the snowflake to reach GNOME's app grid and check **Terminal** opens the suite's
+default terminal.
+`test/system-monitor-launcher-test.sh` keeps GNOME System Monitor installed
+and its legacy helper working even though it is no longer a Logo Menu entry:
+`shared/packages/snow/mkosi.conf` must install `gnome-system-monitor` (no
+`RemovePackages=` may name it), `/usr/libexec/missioncenter-helper` must exec
+`/usr/bin/gnome-system-monitor` and call no Flatpak, and outside `docs/`,
+`.memory/`, `test/` and `*.md` no tracked file may name the removed
+`io.missioncenter.MissionCenter` Flatpak.
 `test/snow-gtk-theme-test.py` guards the Snow GTK theme
 ([ADR-0034](../adr/0034-snow-gtk-theme.md),
-[ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md)). It checks the
+[ADR-0048](../adr/0048-let-libadwaita-follow-the-desktop-style.md),
+[ADR-0068](../adr/0068-restore-snow-blue-in-forky-dark-style.md)). It checks the
 sha256 pin of `test/fixtures/frostyard-design/colors.css`, the byte copy of
-core's design tokens. Every hex or `rgb()` colour in the theme's stylesheets
-must be one of those tokens; only the alpha may differ. The legacy libadwaita import target
-must exist without applying any CSS, and `/etc/skel` must not ship a GTK 4
-user stylesheet. The gschema override must name `Snow` and the dark scheme,
-and its font must have its package in the Snow package list.
+core's design tokens. Every hex or `rgb()` colour in the checked stylesheets
+must be one of those tokens; only the alpha may differ. Trixie must keep the
+inert import target and ship no GTK 4 user stylesheet in skel. Forky must
+seed only the one-line import and keep every override inside the
+normal-contrast dark query, with no accent definitions. The gschema override
+must name `Snow` and the dark scheme, and its font must have its package in
+the Snow package list.
 On trixie, `Snow-light` must import GTK's light stylesheet and Snow's GTK 3 one.
 The test runs the `snow-gtk-style` program from start to stop signal against a
 stand-in for GSettings and dconf's service: the theme at the start, after each
 style change or administrator's lock and after the stop. The program must keep
 the session's dconf profile and write only its own database. The test also checks
 the database order of the `user` profile, the unit's ordering, the mode and
-`python3-gi`. Forky must import GTK's own stylesheet and
+`python3-gi` in the shared Snow package list. Forky must import GTK's own stylesheet and
 ship no part of the service
 ([ADR-0049](../adr/0049-switch-the-gtk-theme-with-the-desktop-style.md)). Real
 dconf, systemd and GTK were checked in a VM, not in CI.
@@ -300,10 +420,12 @@ must be the current output of
 `artwork/wallpaper/generate_snow_wallpaper.py --check`, paint only tokens
 (a named colour such as `white` fails), and be the pair that `snow.xml`,
 `picture-uri` and `picture-uri-dark` name. The palette, cascade and
-wallpaper paint checks also run on bad fixtures. The test needs no GTK. The
-stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
-Broadway, and the wallpapers were loaded through GdkPixbuf, when they were
-written; CI does not repeat any of that.
+wallpaper paint checks also run on bad fixtures. The test needs no GTK and
+checks the Forky media query's structure, not GTK's parser or rendering. The
+original stylesheets were parsed with GTK 3.24 and 4.18 and rendered through
+Broadway, and the wallpapers were loaded through GdkPixbuf; CI does not repeat
+that. For visual evidence of the Forky palette, exercise the native apps in
+light, dark and high contrast and switch styles while windows are open.
 
 `test/snow-flatpak-gtk-themes-test.sh` uses real tmpfiles and disposable
 Flatpak installations. It checks that an existing architecture directory
@@ -428,24 +550,23 @@ directly before the publish.
 [ADR-0038](../adr/0038-publish-signed-forky-test-images.md) and
 [ADR-0039](../adr/0039-publish-forky-test-images-of-every-product.md): the
 required `profile` choice input with exactly the 4 products, a `select` job
-(main gate, a token that only reads, no action, no secret) whose fixed table equals
+(main gate, no token, action or secret) whose fixed table equals
 the `secure-build` matrix and that outputs exactly 1 entry on a dispatch and all
-4 on an automatic run, none when main has moved on, and fails on any
-other value (the self-test runs both scripts of the job), no
-`inputs.` reference outside a fixed list of lines (step `env:`, the concurrency
-group, conditions),
+4 on an automatic run, and fails on any other profile (the self-test runs the
+select script), no `inputs.` reference outside a fixed list of lines (step
+`env:` and job conditions),
 the triggers of
 [ADR-0050](../adr/0050-publish-forky-images-automatically.md) with a push filter
 that ignores no path that starts `build-images.yml`, main only in `native-build`, `SNOSI_BOOTC_SECURE_SUITE: forky` for the job, no
 `latest`, R2, release or artifact step, `mkosi --release forky`, the
 `forky-<version>` tag on every push and verification, the suite passed through
 each `sudo` call of a suite-aware script, and the step list and action pins of
-`build-images.yml` `secure-build` minus the omitted steps, with the check
-of the head of main, the move of `:forky` and the trace of a hold in the place
-of the move of `latest`, held to their exact text and to the default success
-gate of the checks before them ([ADR-0051](../adr/0051-move-the-forky-tag-automatically.md)); a shared step outside
-the test's short list of forky-specific steps must be byte-identical, apart from
-the condition on the head of main. For
+`build-images.yml` `secure-build` minus the omitted steps, with registry login
+and the ancestry check before the immutable push, and the move of `:forky`
+and hold trace in the place of the move of `latest`. The push and the checks
+after it require the ancestry check's eligibility output and the default
+success gate. Shared steps outside the test's short list of forky-specific
+steps must otherwise be byte-identical. For
 [ADR-0040](../adr/0040-move-the-forky-tag-to-a-verified-forky-image-by-dispatch.md)
 it also checks the boolean `promote` input (default false) and the
 `source_tag` input, the refusal of a `source_tag` without `promote` in
@@ -458,23 +579,24 @@ as its only registry write, and no `latest` in its steps. It also holds the
 product, the same for publish and promote, with `cancel-in-progress: false`
 ([ADR-0041](../adr/0041-queue-forky-publish-dispatches-per-product-and-mode.md),
 ADR-0051),
-the groups in which automatic runs, and promotions of 1 product, take turns,
-`queue: max` on each of them, `fail-fast: false`, `max-parallel: 2` and the time
-limits of the build. The 4 steps that read the head of main must come first in the
-job, directly before the signing keys are written, before the push and before
-the move, with their exact text, and every step after one of them up to the last
-signature check must have the condition that the commit is the head
-([ADR-0066](../adr/0066-build-only-what-a-change-needs-in-ci.md)); only the
-removal of the signing keys always runs. The self-test runs that script. It holds the
+the replaceable pending slot for fresh automatic runs, `queue: max` for
+writing jobs, `fail-fast: false`, `max-parallel: 2` and the build time limits.
+The pre-push guard is exercised with a real Git commit graph and stub registry
+and GitHub responses: advancing while main moves, refreshing the same source,
+skipping older and unrelated commits, reruns after rollback, and failing closed
+on unreadable registry or Git state ([ADR-0076](../adr/0076-advance-forky-without-waiting-for-main.md)).
+Signing-key removal and the final disk-space report still run on failure.
+The test holds the
 `forky-freshness` job of `nightly-compliance.yml` to its text and runs
 `check-forky-freshness.sh` against recorded answers: a rerun of an old run, a
-second page of runs, a run that failed for 1 product, runs in which main moved
+second page of runs, a run that failed for 1 product, historical runs in which main moved
 on, a move back today, a dispatch that moved nothing, a promotion from
 before ADR-0051, a hold. The scripts that
 write the run summaries run for each reason why `:forky` stays.
 Its self-test mutates the workflow and requires each mutation to fail; the
-mutations include a waiting run that can be replaced, a group without the
-product, separate groups for publish and promote, a move without the check of the head of main and `cancel-in-progress: true`. It also checks that in
+mutations include an accumulating automatic queue, a group without the
+product, separate groups for publish and promote, a push without the registry
+guard and `cancel-in-progress: true`. It also checks that in
 `build-images.yml` the steps from the immutable push through `latest` promotion use
 Actions' default success gate, with validation and attestation before
 promotion ([ADR-0045](../adr/0045-sign-sbom-before-promoting-latest.md)).
@@ -510,6 +632,72 @@ signed production lifecycle run. `test/lib/vm.sh` provides shared bootc
 disk/VM helpers; `test/lib/secure-vm.sh` supports the secure feasibility
 fixtures. Optional bcvk is only a local insecure-firmware mechanics aid,
 not Secure Boot proof.
+
+## Snow SSH default
+
+`test/snow-ssh-default-test.py` uses a scratch root with the four product
+compositions' preset trees and Debian SSH unit install sections. It checks
+first-boot preset results, installer-key detection, the migration override
+and the enable-only preset behavior. It does not boot a guest or verify
+sign-in. The Snow build also checks the actual image's enablement manifest
+and remaining links. See [ADR-0081](../adr/0081-leave-ssh-off-on-new-snow-installs.md).
+
+Before merging, validate the candidate against the published image for each
+suite (Trixie and Forky), with the published Firn ISO:
+
+- Use the console on a new keyless Snow install. Check for no TCP listener
+  on port 22, then repeat after reboot and an OS update. Include Snowfield
+  as the second consumer of the Snow composition.
+- Install with only a root key and then with only a local user key. Check
+  real key sign-in on the first boot, then after a reboot. Interrupt a keyed
+  install's first boot before machine-ID commit and check sign-in on retry.
+- On a keyless install, use Settings → System → Secure Shell to turn SSH on.
+  Check a real password sign-in, reboot, update and roll back to the
+  deployment on which SSH was turned on. Turn SSH off again and check port 22.
+- Install from the currently published image, once with its default SSH
+  state and once after disabling both units. Update both to the candidate,
+  roll back and update again, checking unit state and port 22 at each hop.
+  Include a machine with only the legacy reconciliation records in `/var`.
+- Cross the old enablement-model boundary with SSH active on the older
+  deployment. Check the `migration` marker and SSH access after the migration
+  reboot. Check that the normal keyed VM harness and the himmelblau feature
+  setup still work; the Firn ISO's own SSH is not the installed system's SSH.
+- Spot-check that Floe and Sundog retain their previous defaults.
+
+## Snow Files video and PDF thumbnail validation
+
+`test/snow-files-thumbnails.test.mjs` runs the repository-level contract: the
+small Debian packages are selected, no native document viewer is selected, the
+MIME provider is bound to the bounded workers, successful decodes publish a
+file, failed decodes publish nothing, and oversized files never start either
+decoder. The image post-install hook repeats the payload check during a real
+build.
+
+The static check is not a rendered-preview result. Before labelling a build,
+run Snow (not only Snowfield) on both Trixie and Forky with networking
+available for the normal desktop session and then repeat the local-folder
+checks with an updated account and a newly created account. Clear
+`~/.cache/thumbnails` for the new account. For the updated account, browse the
+samples before updating, retain the existing cache across the update, and check
+that the newly installed providers render the same files without a manual
+cache reset. Open Files and place a valid MP4, MOV, WebM and PDF in the same
+local folder as a PNG and JPEG. All six files
+must show content previews rather than generic or application icons. Space
+must still open the existing Sushi preview.
+
+Add a zero-length or otherwise broken file of each handled type plus sparse
+inputs just above the documented 1 GiB video and 128 MiB PDF limits. Each must
+stay a plain icon while Files navigation, refresh, selection and opening the
+valid files remain responsive; no decoder may run for the oversized samples.
+Check the account's Files `show-image-thumbnails` choice before and after the
+run and leave its remote-folder behavior unchanged. The application overview
+must show the existing Flatpak viewer/player set only: no native `Document
+Viewer`, `Papers`, or FFmpeg player entry. Record both a grid view showing the
+valid previews and a responsive Files view with the broken and oversized
+icons, one picture from each suite and account type if the sessions differ.
+
+Keep the pictures with the VM results and apply the proven label only after
+all checks pass on both suites and both account types.
 
 ## Sundog desktop package validation
 
@@ -608,3 +796,118 @@ publisher fixture, bootc publication guards, sysext signatures and runtime
 `/etc` policy without credentials or live artifacts. See [CI/CD](ci-cd.md)
 for the workflow boundaries and [build pipeline](build-pipeline.md) for
 runtime update state.
+
+## Automatic Flatpak updates: VM check
+
+On current Snow images built from the change, boot one Trixie VM and one
+Forky VM. Record image and Flatpak/Bazaar versions; use a test remote and
+record the deployed commits before and after each check. The local fixture
+is not evidence for these checks:
+
+1. Install older test apps into the default system and per-user installations,
+   including a per-user app whose runtime is only installed system-wide.
+   Publish an update that changes the extra-data URL, checksum and size but
+   leaves sandbox access unchanged. At the GDM greeter, verify a timer
+   firing in the greeter account makes no requests to the Flatpak remote,
+   including with Forky's dynamic greeter. Log into GNOME as a regular
+   desktop user, leave Bazaar closed, and let `snow-flatpak-update.timer`
+   fire. Both scopes should update without a password prompt. Keep an app
+   open through the update and verify that it remains usable; a new launch
+   should use the new deployment. Check both a clean install and a bootc
+   upgrade from a previous image where Bazaar's auto-update key was unset.
+2. Publish another update that adds a sandbox permission (such as network
+   access). Check that its old commit remains active after the timer, a
+   review notification appears, and an unrelated update still deploys.
+   Open Bazaar and verify that its manual update shows the added access:
+   decline it and check the commit is unchanged, then accept it and check the
+   new commit. Check manual update in Snow Manager separately.
+3. Turn on NetworkManager's metered setting and verify the timer makes no
+   requests to the remote. Verify manual update still works on that link.
+   Repeat on an unmetered link and check the timer resumes. Also try an
+   unknown metered status and an unavailable NetworkManager query.
+4. Go offline or fail the remote mid-update. Check the installed app remains
+   usable and the next scheduled check succeeds after connectivity returns.
+5. On separate upgraded accounts, set an explicit Bazaar opt-out before
+   upgrading and mask `snow-flatpak-update.timer` after upgrading. Verify
+   each account stays opted out across sign-outs and another deployment,
+   with manual updates still available. Run opt-out tests without another
+   desktop account concurrently updating the shared installation.
+6. On a build with the runtime-move change, reproduce a real Flathub
+   runtime move. Record the image and Flatpak versions, scope, app refs and
+   old and new commits and runtime refs. Start with the old app deployment
+   and with the destination runtime absent. Confirm the app's sandbox
+   permissions are unchanged. Leave Bazaar closed and let Snow's timer
+   run in an unmetered graphical user session, with no manual update or
+   preinstallation of the new runtime. Verify the app commit and new
+   runtime (and required extensions) deploy in the same scope without a
+   prompt and the app launches against that runtime. Check a per-user
+   install and a default system install, recording what happens to the
+   old runtime and any Polkit refusal; a user-view fixture does not test the
+   system helper. For system installs, record the desktop account's role
+   and whether existing policy authorizes the runtime install and cleanup.
+   For an account outside the `sudo` group, check a system app move with a
+   missing runtime and one where the runtime is present but an app
+   extension is missing. Each leaves the old app deployed, sends the
+   review notice, and starts no payload downloads, including on a second
+   check. Remote metadata requests are expected. Install the missing
+   dependencies as an administrator, then verify the same non-admin
+   account can update the app automatically.
+
+## Snow app downloads
+
+[ADR-0074](../adr/0074-offer-download-help-for-debian-packages.md) covers the
+`.deb` system default. `test/default-apps-test.sh` uses isolated XDG
+directories, real GIO MIME lookup and launch, and stub desktop commands. It
+models the relevant default lines from Trixie and Forky's
+`gnome-session-common`. It checks help, handoff to installed package viewers,
+and saved-choice precedence. For Windows downloads
+([ADR-0077](../adr/0077-offer-download-help-for-windows-programs.md)) it opens
+inert PE, NE, DOS and generic MZ samples with `.exe`, `.scr`, `.com` and no
+suffix, plus `.dll`, `.sys`, `.efi`, `.bat`, `.url`, `.lnk` and `.msi`. It
+exercises Wine's claims in system and user locations, checks the Bottles
+handoff, and verifies that `.bat` and `.url` open in Text Editor or a saved
+`text/plain` default when Bottles does not claim them. Without a text handler
+those files show help. It checks that the Windows program and shortcut help
+says the file is made for Windows and Snow did not run it, while `.deb`,
+AppImage and `.bat`/`.url` fallback help keeps the original text, and that no
+file path or content enters the window. The fixture compares MSI and ordinary
+file defaults before and after the override. A synthetic Files launch context
+checks both `Open` platform-data fields on a warm D-Bus editor for `.bat` and `.url`,
+and both environment variables on a stub Bottles `Exec`. A cold D-Bus
+package viewer also checks the startup-ID fallback. These checks do not
+exercise Files, the real apps, or compositor focus in a live session.
+
+Run the following on **each** of Trixie and Forky Snow, with the core Flatpaks
+present. Log in after deploying the image so the user environment generator
+has run. Use a disposable user and an inert Debian package.
+
+1. With no saved default and no package viewer, double-click the `.deb` in
+   Files. It shows **How to get apps on Snow** instead of opening File Roller,
+   with no sentence about Windows. Close dismisses the window; Open App Store
+   opens Bazaar without the file. File Roller is still offered in **Open With**.
+2. Install a package viewer that registers the Debian package MIME type but
+   do not set it as the default. Double-click the same `.deb`. The viewer
+   gets the file without showing Snow's help. Do not install the package.
+3. While the viewer is installed, open the package once with File Roller
+   from **Open With**, then set File Roller as the default and open it again.
+   Both opens go straight to File Roller. Clear the saved choice and verify
+   that the viewer gets the file again.
+
+Then use inert Windows samples on each suite:
+
+1. With no saved default and no Wine or Bottles, double-click recognized
+   `.exe`, `.scr`, `.com`, `.dll`, `.sys`, `.efi` and extensionless Windows
+   executable samples and an inert `.lnk`. Expect Snow's help saying the file
+   is made for Windows, so Snow did not run it. Double-click `.bat` and
+   `.url`; expect Text Editor. Leave it running, put Files in front, and open
+   each again. Verify that Text Editor comes forward with the file, as on
+   stock Snow. Change the default for `text/plain` and verify both open in the
+   newly selected app. If no text app is installed, `.bat` and `.url` show
+   help without the Windows sentence.
+2. Repeat with Wine installed in each supported scope. The same files still
+   show help or open in the text app as above; none goes to Wine. Check that
+   Wine and File Roller remain in **Open With** where they claim the type.
+3. With Bottles installed and set up, open samples of the types it claims.
+   Check that it asks for a bottle; do not choose one. Verify that MSI
+   still opens as before, and that saving a default for a file's own type
+   bypasses Snow's opener.

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "test/console-issue-test.py",
+  "correction": "The non-root make gate must find agetty even when PATH omits the system administration directories. Look on PATH first, then in /usr/sbin and /sbin.",
+  "evidence": "Review of fa6eedb4; env PATH=/usr/bin:/bin /usr/bin/python3 test/console-issue-test.py reproduced FileNotFoundError before the fix and passed afterward.",
+  "promoted_to": ""
+}

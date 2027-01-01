@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Forky publish ADR evidence",
+  "correction": "For a queued matrix workflow, name the timing boundary and use job timestamps for build duration, not workflow timestamps. A skipped move illustrates the main-tip gate only if its earlier push and validation steps passed; a failed SBOM signature is a different cause.",
+  "evidence": "Review of e32e22d4 compared the job and workflow timestamps of 52890740798 and found that 52962246124 stopped at Sign SBOM for Snow.",
+  "promoted_to": ""
+}

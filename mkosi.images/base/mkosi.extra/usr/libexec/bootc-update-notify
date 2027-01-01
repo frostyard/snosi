@@ -22,8 +22,7 @@ digest=$(sed -n 's/^digest=//p' "$SEM")
 
 command -v notify-send >/dev/null || exit 0
 
-short="${digest#sha256:}"
-body="An update (${short:0:12}) is staged and will apply the next time you reboot."
+body="It will apply the next time you restart."
 # The login-time run (static graphical-session.target.wants/ link on the
 # service) races the session's notification daemon: graphical-session.target
 # can be reached before the shell's org.freedesktop.Notifications provider is

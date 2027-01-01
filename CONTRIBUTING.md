@@ -36,8 +36,16 @@ just snowfield
 just floe
 ```
 
-`make verify` is the baseline gate (it needs Node.js from `mise install` and
-`python3`; no root). `make ci` is what `.github/workflows/ci.yml` runs.
+`make verify` is the [baseline gate](docs/design/testing.md#make-gate) and
+runs without root. It needs Node.js and ShellCheck from `mise install`, plus
+`python3` and the packages for the Snow desktop and extension fixtures:
+`dconf-cli`, `gettext`, `gjs`, `libglib2.0-bin`, `gnome-shell-common`,
+`gsettings-desktop-schemas`, `libgtk-3-common` and `libgtk-4-common` (use
+GNOME 47 or later for the schema packages).
+The Flatpak update fixture also needs `/usr/bin/python3`, `flatpak`,
+`python3-gi` and `gir1.2-flatpak-1.0`.
+`make ci` is what
+`.github/workflows/ci.yml` runs.
 The full static suite is in `test/` and `.github/workflows/validate.yml`.
 Run targeted tests for your changes instead of running unrelated full-system builds.
 
