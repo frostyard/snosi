@@ -184,7 +184,7 @@ for (const shell of ['bash', 'zsh', 'fish']) {
 
 // Run the helper logic with isolated settings and font inventories. The
 // bubblewrap stub checks that the real helper requests a read-only mount.
-test('terminal-nerd-font checks the terminal, settings and exact monospace family', t => {
+test('terminal-nerd-font checks the terminal, settings and installed Nerd Font family', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'snow-nerd-font-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const readSettings = join(dir, 'gsettings');
@@ -213,7 +213,10 @@ exit "\${FONT_EXIT:-0}"
     ['Forky, Igloo schema only', {}, 0],
     ['fractional size', { MONO: `${font} 13.5` }, 0],
     ['family without a size', { MONO: font }, 0],
-    ['unmatched trailing word is not a size', { MONO: `${font} Other` }, 1],
+    ['Pango Semi-Bold', { MONO: `${font} Semi-Bold 11` }, 0],
+    ['Pango Bold with overlapping families', { MONO: 'X Nerd Font Mono Bold 11', FAMILIES: 'X Nerd Font\nX Nerd Font Mono' }, 0],
+    ['prefix must end at a space', { MONO: 'X Nerd FontMono Bold 11', FAMILIES: 'X Nerd Font' }, 1],
+    ['non-Nerd family prefix', { FAMILIES: 'FiraCode' }, 1],
     ['Trixie, Ptyxis schema only', { PTYXIS: 'true', IGLOO: '' }, 0],
     ['one terminal overrides its font', { PTYXIS: 'false' }, 1],
     ['no terminal schemas', { IGLOO: '' }, 1],
@@ -222,8 +225,10 @@ exit "\${FONT_EXIT:-0}"
     ['font scan fails after a matching entry', { FONT_EXIT: '1' }, 1],
     ['only a similar font is installed', { FAMILIES: `${font} Other` }, 1],
   ]) {
-    const result = spawnSync(helper, { env: { ...defaults, ...overrides }, encoding: 'utf8', timeout: 5000 });
-    assert.equal(result.error, undefined, name);
-    assert.equal(result.status, status, `${name}: ${result.stderr}`);
+    await t.test(name, () => {
+      const result = spawnSync(helper, { env: { ...defaults, ...overrides }, encoding: 'utf8', timeout: 5000 });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, status, result.stderr);
+    });
   }
 });

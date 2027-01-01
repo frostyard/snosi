@@ -20,16 +20,22 @@ esac
 # Fontconfig can populate caches even for a list operation. Give it a
 # read-only filesystem view (including the user's real font directories).
 fonts=$(/usr/bin/bwrap --ro-bind / / -- /usr/bin/fc-list --format='%{family}\n' ':spacing=100' 2>/dev/null) || exit 1
-# Snow Manager writes family and size. Strip a numeric size, not an
-# arbitrary trailing word that could itself be part of the family.
+# After stripping the size, match the longest Nerd Font family so a
+# space-delimited style suffix does not prevent a match.
 printf '%s\n' "$fonts" | font="$font" /usr/bin/awk -F, '
     BEGIN {
-        family = ENVIRON["font"]
-        if (match(family, / [0-9]+([.][0-9]+)?$/)) {
-            size = substr(family, RSTART) + 0
-            if (size > 0 && size <= 200) family = substr(family, 1, RSTART - 1)
+        description = ENVIRON["font"]
+        if (match(description, / [0-9]+([.][0-9]+)?$/)) {
+            size = substr(description, RSTART) + 0
+            if (size > 0 && size <= 200) description = substr(description, 1, RSTART - 1)
         }
     }
-    { for (i = 1; i <= NF; i++) if ($i == family) found = 1 }
-    END { exit !found }
+    {
+        for (i = 1; i <= NF; i++) {
+            family = $i
+            if (!index(family, " Nerd Font") || length(family) <= length(longest)) continue
+            if (description == family || index(description, family " ") == 1) longest = family
+        }
+    }
+    END { exit (longest == "") }
 '
