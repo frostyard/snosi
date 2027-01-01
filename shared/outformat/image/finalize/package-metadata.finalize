@@ -7,7 +7,7 @@ set -euo pipefail
 : "${SRCDIR:?SRCDIR must name the source tree}"
 db="$BUILDROOT/var/lib/dpkg"
 snapshot="$BUILDROOT/usr/lib/sysimage/dpkg"
-[[ -f "$db/status" && -d "$db/info" && -d "$db/triggers" ]] || {
+[[ -f "$db/status" && -d "$db/info" && ! -L "$db/info" && -d "$db/triggers" ]] || {
     echo "package-metadata: missing installed dpkg database" >&2
     exit 1
 }
@@ -17,9 +17,9 @@ snapshot="$BUILDROOT/usr/lib/sysimage/dpkg"
 }
 mkdir -p "$(dirname "$snapshot")"
 cp -a "$db" "$snapshot"
-# mkosi runs tmpfiles before finalizers. Install the identity links only now,
-# after the snapshot exists, so neither the base nor product package build
-# root is redirected during installation or inventory generation.
+# mkosi runs tmpfiles before finalizers. Install the product rules after
+# the snapshot so the build uses the normal database for package installation
+# and manifest generation.
 # Intentionally replace the base dpkg.conf: a separate filename would leave
 # competing d and L+ rules for /var/lib/dpkg/triggers; tmpfiles ignores one.
 install -D -m 0644 "$SRCDIR/shared/outformat/image/dpkg.conf" \
@@ -45,3 +45,8 @@ systemd-tmpfiles --root="$BUILDROOT" --cat-config | awk '
         exit bad
     }
 ' "$BUILDROOT/usr/lib/tmpfiles.d/dpkg.conf" -
+
+# The factory file lists are already in the snapshot. Seed the same link as
+# tmpfiles instead of letting the boot migration save a second copy.
+rm -rf --one-file-system -- "$db/info"
+ln -sT -- /usr/lib/sysimage/dpkg/info "$db/info"

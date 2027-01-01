@@ -50,10 +50,8 @@ ln -sf /dev/null /etc/systemd/system/systemd-sysupdate.timer
 ln -sf /dev/null /etc/systemd/system/systemd-sysupdate-reboot.timer
 ln -sf /dev/null /etc/systemd/system/systemd-sysupdate-update.timer
 
-# package-metadata.finalize snapshots dpkg into /usr/lib/sysimage/dpkg
-# after this script. Base tmpfiles links only the identity entries to that
-# snapshot at boot. Keep the parent /var/lib/dpkg directory and mutable state
-# (especially update-alternatives) in place on existing installations.
+# package-metadata.finalize snapshots dpkg later, after the private-key guard.
+# Keep the build-time database intact here for dpkg -L below.
 
 # Ship no unit enablement symlinks in /etc. mkosi ran `systemctl preset-all`
 # (and `--global preset-all`) just before this script; PID 1 re-applies the

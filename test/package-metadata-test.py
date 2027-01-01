@@ -19,6 +19,7 @@ apt_rule = "usr/lib/tmpfiles.d/apt.conf"
 base = repo / "mkosi.images/base/mkosi.extra"
 image_tree = repo / "shared/outformat/image/tree"
 migration = "usr/libexec/snosi-dpkg-info-migrate"
+finalizer = "shared/outformat/image/finalize/package-metadata.finalize"
 units = image_tree / "usr/lib/systemd/system"
 migration_unit = "snosi-dpkg-info-migrate.service"
 assert os.readlink(units / "systemd-tmpfiles-setup.service.wants" / migration_unit) == f"../{migration_unit}"
@@ -102,12 +103,12 @@ def check_queries(root, version):
 
 
 def finalize(root):
-    return subprocess.run([str(repo / "shared/outformat/image/finalize/package-metadata.finalize")],
+    return subprocess.run([str(repo / finalizer)],
                           env=dict(env, BUILDROOT=str(root), SRCDIR=str(repo)),
                           text=True, capture_output=True)
 
 
-def make_image(root, version, tree):
+def prepare_image(root, version, tree):
     for binary in ("dpkg-query", "dpkg", "dpkg-divert", "update-alternatives", "apt", "apt-cache", "cat",
                    "mv", "mktemp"):
         install_binary(root, f"/usr/bin/{binary}")
@@ -159,14 +160,31 @@ def make_image(root, version, tree):
     assert not (db / "info").is_symlink()
     assert (db / "status").read_text() == status(version)
     assert query(root, "/usr/bin/dpkg-query", "-W", "-f=${Version}", "fixture") == version
+    return root
+
+
+def make_image(root, version, tree):
+    prepare_image(root, version, tree)
+    db = root / "var/lib/dpkg"
+    query(root, "/usr/bin/update-alternatives", "--install", "/usr/bin/editor",
+          "editor", "/usr/bin/nano", "20")
     before = (root / "usr/bin/dpkg-query").read_bytes()
+    info_files = {path.name: path.read_bytes() for path in (db / "info").iterdir()}
+    other_entries = {path.relative_to(db): path.stat().st_ino for path in db.rglob("*")
+                     if path.relative_to(db).parts[0] != "info"}
     result = finalize(root)
     assert result.returncode == 0, result.stderr
     assert (root / "usr/bin/dpkg-query").read_bytes() == before
     assert not (root / "usr/libexec/snosi/dpkg-query").exists()
     assert not (root / "etc/dpkg/dpkg.cfg.d/00-snosi-image").exists()
     assert (db / "status").read_text() == status(version)
-    assert not (db / "info").is_symlink(), "build root must remain writable"
+    assert (db / "info").is_symlink(), "finished image must ship the info link"
+    assert os.readlink(db / "info") == "/usr/lib/sysimage/dpkg/info"
+    assert {path.relative_to(db): path.stat().st_ino for path in db.rglob("*")
+            if path.relative_to(db).parts[0] != "info"} == other_entries
+    snapshot_info = root / "usr/lib/sysimage/dpkg/info"
+    assert snapshot_info.is_dir() and not snapshot_info.is_symlink()
+    assert {path.name: path.read_bytes() for path in snapshot_info.iterdir()} == info_files
     return root
 
 
@@ -174,9 +192,10 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     images = [make_image(work / version, version, tree)
               for version, tree in (("1.0", "snow"), ("2.0", "floe"), ("3.0", None))]
+    unfinished = prepare_image(work / "unfinished", "1.0", "snow")
     for path in ("/var/lib/dpkg", "/var/lib/dpkg/alternatives", "/var/lib/dpkg/parts", "/var/lib/dpkg/info"):
         duplicate = work / "duplicate"
-        shutil.copytree(images[0], duplicate, symlinks=True, ignore=shutil.ignore_patterns("sysimage"))
+        shutil.copytree(unfinished, duplicate, symlinks=True)
         with (duplicate / apt_rule).open("a") as config:
             config.write(f"d {path} 0755 root root - -\n")
         result = finalize(duplicate)
@@ -184,7 +203,18 @@ with tempfile.TemporaryDirectory() as tmp:
         assert f"expected one tmpfiles rule for {path}, found 2" in result.stderr, result.stderr
         shutil.rmtree(duplicate)
     print("PASS: finished-root guard rejects each former duplicate")
-    fresh = work / "fresh"
+    # Keep the shipped /var seed, rather than hiding a duplicate info with an
+    # artificially empty /var. The migration must not create a backup.
+    fresh = work / "fresh-seeded"
+    shutil.copytree(images[0], fresh, symlinks=True)
+    apply_links(fresh)
+    apply_links(fresh)
+    assert not list((fresh / "var/lib/dpkg").glob("info.saved.*"))
+    check_queries(fresh, "1.0")
+    assert query(fresh, "/usr/bin/update-alternatives", "--list", "editor") == "/usr/bin/nano\n"
+    print("PASS: shipped /var seed needs no info backup and keeps seeded alternatives")
+
+    fresh = work / "fresh-empty"
     shutil.copytree(images[0], fresh, symlinks=True)
     shutil.rmtree(fresh / "var/lib/dpkg")
     apply_links(fresh)
@@ -197,6 +227,8 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(images[0], live, symlinks=True)
     db = live / "var/lib/dpkg"
     (db / "status").write_text(status("0.9"))
+    (db / "info").unlink()
+    shutil.copytree(unfinished / "var/lib/dpkg/info", db / "info")
     (db / "info/local-note").write_text("keep this local file\n")
     (db / "info/dpkg.list").unlink()
     old_info_inode = (db / "info").stat().st_ino
@@ -274,7 +306,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result.returncode != 0 and "Read-only file system" in result.stderr, result.stderr
     print("PASS: dpkg configuration fails on read-only deployment metadata")
 
-    # A pre-fix rollback has no snapshot. Capture the documented transition
+    # An image predating ADR-0021 has no snapshot. Capture that rollback
     # limitation, then prove rolling forward restores ordinary queries.
     old_snapshot = work / "saved-snapshot"
     snapshot.rename(old_snapshot)
@@ -284,4 +316,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "fixture/" not in query(live, "/usr/bin/apt", "list", "--installed")
     old_snapshot.rename(snapshot)
     check_queries(live, "1.0")
-    print("PASS: pre-fix rollback caveat and roll-forward recovery")
+    print("PASS: pre-snapshot rollback caveat and roll-forward recovery")
+
+# The host-side private-key guard needs the real directory; the /var audit
+# must instead describe the shipped tree, including the link.
+for composition in ("snow", "floe", "sundog"):
+    config = (repo / f"shared/composition/{composition}/mkosi.conf").read_text().splitlines()
+    order = [config.index(f"FinalizeScripts=%D/{script}") for script in (
+        "shared/security/no-private-keys.finalize", finalizer, "shared/composition/var-audit.finalize")]
+    assert order[0] < order[1] < order[2], (composition, order)
+print("PASS: all product compositions link info after the private-key guard and before the /var audit")
