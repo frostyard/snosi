@@ -235,7 +235,7 @@ defined in the [shell setup contract](../specs/shell-setup.md) and
 share them; they require one marked line in the user's shell startup file
 and exact per-tool links. An image update does not add the line. When the
 line is present, extra links can add Nerd Font icons to Snow's own Starship
-fallback and eza alias ([ADR-0073](../adr/0073-offer-opt-in-terminal-icons.md)).
+fallback and eza alias ([ADR-0082](../adr/0082-offer-opt-in-terminal-icons.md)).
 
 ## Linux machines with nsl
 

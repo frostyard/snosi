@@ -91,4 +91,4 @@ setup without Snow's icons. Open a fresh terminal after changing the
 font or icon choices. The image snippets do not install or select fonts,
 change terminal profiles, or edit startup files.
 
-See [ADR-0073](../adr/0073-offer-opt-in-terminal-icons.md).
+See [ADR-0082](../adr/0082-offer-opt-in-terminal-icons.md).

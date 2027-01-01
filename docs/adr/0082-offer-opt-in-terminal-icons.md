@@ -1,4 +1,4 @@
-# 0073 — Offer opt-in terminal icons
+# 0082 — Offer opt-in terminal icons
 
 - **Status:** Proposed
 - **Date:** 2026-12-31
