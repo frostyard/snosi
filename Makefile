@@ -61,6 +61,7 @@ verify:
 	python3 ./test/snow-app-folders-test.py
 	python3 ./test/snow-desktop-defaults-test.py
 	/usr/bin/python3 ./test/snow-flatpak-update-test.py
+	/usr/bin/python3 ./test/mpris-proxy-greeter-test.py
 	/usr/bin/python3 ./test/snow-gsconnect-test.py
 	python3 ./test/debian-leftovers-test.py
 	python3 ./test/retirement-plan-test.py

@@ -154,6 +154,9 @@ jobs:
         # network, or image build.
         run: ./test/gdm-autologin-scope-test.sh
 
+      - name: Validate the Forky mpris-proxy greeter drop-in
+        run: python3 ./test/mpris-proxy-greeter-test.py
+
       - name: Validate the xfs_healer root instance stays disabled
         # Static guard (#1326): forky's xfs_healer@.service fails on the
         # composefs overlay root, so the presets of every product (base
