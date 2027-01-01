@@ -533,10 +533,9 @@ local `/etc` changes into the new deployment, but a rollback boots the older
 deployment's `/etc`, without the changes you made after the switch. Back up
 your configuration before you switch or roll back.
 
-After a switch to forky, the notice "System configuration has drifted from the
-image" can appear although you changed nothing. Read
-`/var/lib/snosi/etc-drift.report`: if it lists nothing that you changed, you can
-close the notice.
+After a switch to forky, the notice "Some system settings differ from Snow's defaults"
+can appear even if you changed nothing. Read `/var/lib/snosi/etc-drift.report`.
+If it lists nothing that you changed, you can close the notice.
 
 Known issue: an upstream btrfs fs-verity defect can log `FILE CORRUPTED`
 lines that a re-read corrects ([#1130](https://github.com/frostyard/snosi/issues/1130)).

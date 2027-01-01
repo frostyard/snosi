@@ -292,6 +292,147 @@ else
     record_fail "a successful empty diff clears the old report and hash"
 fi
 
+echo "# snosi-etc-drift-report filters only the two exact no-ops"
+LIVE="$DRIFT/live"
+PRISTINE="$DRIFT/image"
+mkdir -p "$DRIFT/bin" "$LIVE"/{tuned,systemd/system} "$PRISTINE"/{tuned,systemd/system}
+export SNOSI_ETC_DIFF_LIVE_ETC="$LIVE" SNOSI_ETC_DIFF_PRISTINE_ETC="$PRISTINE"
+export SNOSI_TEST_DRIFT="$DRIFT"
+# Use the shipped ignore rules, not the host's (which may be absent).
+sed "s|/usr/lib/snosi/etc-diff.ignore|${SCRIPT%/bin/*}/lib/snosi/etc-diff.ignore|" "$SCRIPT" > "$DRIFT/fixture-diff"
+export SNOSI_TEST_DIFF="$DRIFT/fixture-diff"
+
+# Simulate the non-recursive mount and two deployments' directory ownership
+# without mounting anything or chowning files on the test host.
+sed -e "s| /etc \&\& continue| \"$LIVE\" \&\& continue|" \
+    -e "s|/run/snosi-etc-drift\.XXXXXX|$DRIFT/mount.XXXXXX|" "$DRIFT/report" > "$DRIFT/filter-report"
+grep -Fq "$DRIFT/mount.XXXXXX" "$DRIFT/filter-report"
+cat > "$DRIFT/bin/mount" <<'EOF'
+#!/bin/bash
+[[ $# -eq 5 && $* == "--bind -o ro / $SNOSI_TEST_DRIFT/mount."* ]] || exit 2
+[[ ${FAIL_BIND:-0} == 0 ]] || exit 1
+ln -s "$SNOSI_ETC_DIFF_PRISTINE_ETC" "$5/etc"
+EOF
+cat > "$DRIFT/bin/umount" <<'EOF'
+#!/bin/bash
+[[ $# -eq 1 && $1 == "$SNOSI_TEST_DRIFT/mount."* ]] || exit 2
+[[ ! -L "$1/etc" ]] || rm -- "$1/etc"
+EOF
+cat > "$DRIFT/bin/stat" <<'EOF'
+#!/bin/bash
+set -e
+meta=$(/usr/bin/stat "$@")
+if [[ ${!#} == "$SNOSI_ETC_DIFF_LIVE_ETC/tuned/bootcmdline" && -n ${LIVE_TUNED_IDS:-} ]]; then
+    meta=${meta%:*:*}:$LIVE_TUNED_IDS
+fi
+# For the renumbering fixture, spoof IDs only on the directory itself.
+if [[ ! -L ${!#} && -d ${!#} ]]; then
+    case "${!#}" in
+        "$SNOSI_TEST_DRIFT"/mount.*/etc/gnome-remote-desktop|"$SNOSI_ETC_DIFF_PRISTINE_ETC/gnome-remote-desktop")
+            meta=${meta%:*:*}:970:970 ;;
+        "$SNOSI_ETC_DIFF_LIVE_ETC/gnome-remote-desktop")
+            meta=${meta%:*:*}:${LIVE_DIR_IDS:-971:971} ;;
+    esac
+fi
+printf '%s\n' "$meta"
+EOF
+cat > "$DRIFT/diff" <<'EOF'
+#!/bin/bash
+exec bash "$SNOSI_TEST_DIFF" "$@"
+EOF
+chmod +x "$DRIFT/bin/"*
+
+report_filter() {
+    PATH="$DRIFT/bin:$PATH" bash "$DRIFT/filter-report" >/dev/null || { echo 'report failed'; return 1; }
+    if [[ -f "$DRIFT/state/etc-drift.report" ]]; then
+        cat "$DRIFT/state/etc-drift.report"
+    elif [[ -e "$DRIFT/state/etc-drift.hash" ]]; then
+        echo 'stale report hash'
+    fi
+}
+
+image_cmdline=$'# TuneD settings\nTUNED_BOOT_CMDLINE=\nTUNED_BOOT_INITRD_ADD=\n'
+live_cmdline=${image_cmdline/TUNED_BOOT_CMDLINE=/TUNED_BOOT_CMDLINE=\"\"}
+printf '%s' "$image_cmdline" > "$PRISTINE/tuned/bootcmdline"
+printf '%s' "$live_cmdline" > "$LIVE/tuned/bootcmdline"
+assert_eq 'report skips the exact TuneD quoting rewrite' "$(report_filter)" ''
+mkdir "$LIVE/gnome-remote-desktop" "$PRISTINE/gnome-remote-desktop"
+printf 'gnome-remote-desktop:x:970:970::/nonexistent:/usr/sbin/nologin\n' > "$PRISTINE/passwd"
+printf 'gnome-remote-desktop:x:970:\n' > "$PRISTINE/group"
+sed 's/970/971/g' "$PRISTINE/passwd" > "$LIVE/passwd"
+sed 's/970/971/g' "$PRISTINE/group" > "$LIVE/group"
+assert_eq 'report skips an ID-only change mapped to the same owner and group' "$(report_filter)" ''
+raw=$(PATH="$DRIFT/bin:$PATH" "$DRIFT/diff" --machine)
+assert_contains 'manual diff still reports TuneD quoting' "$raw" $'M\ttuned/bootcmdline'
+assert_contains 'manual diff still reports directory renumbering' "$raw" $'M\tgnome-remote-desktop'
+assert_eq 'report retains the raw diff if the comparison bind fails' \
+    "$(FAIL_BIND=1 report_filter 2>"$DRIFT/bind.err")" $'M\tgnome-remote-desktop\nM\ttuned/bootcmdline'
+assert_eq 'comparison leaves no mount directories on success or failure' \
+    "$(find "$DRIFT" -maxdepth 1 -name 'mount.*' -print)" ''
+
+assert_eq 'report keeps an owner change alongside TuneD quoting' \
+    "$(LIVE_TUNED_IDS=970:970 report_filter)" $'M\ttuned/bootcmdline'
+chmod 600 "$LIVE/tuned/bootcmdline"
+assert_eq 'report keeps a mode change alongside TuneD quoting' "$(report_filter)" $'M\ttuned/bootcmdline'
+chmod 644 "$LIVE/tuned/bootcmdline"
+printf '%s' "${live_cmdline%$'\n'}" > "$LIVE/tuned/bootcmdline"
+assert_eq 'report keeps a newline change alongside TuneD quoting' "$(report_filter)" $'M\ttuned/bootcmdline'
+printf '%s' "${live_cmdline/TUNED_BOOT_INITRD_ADD=/TUNED_BOOT_INITRD_ADD=extra}" > "$LIVE/tuned/bootcmdline"
+assert_eq 'report keeps a content edit alongside TuneD quoting' "$(report_filter)" $'M\ttuned/bootcmdline'
+mv "$LIVE/tuned/bootcmdline" "$DRIFT/saved-cmdline"
+ln -s "$DRIFT/saved-cmdline" "$LIVE/tuned/bootcmdline"
+assert_eq 'report keeps a symlink in place of the TuneD file' "$(report_filter)" $'M\ttuned/bootcmdline'
+rm "$LIVE/tuned/bootcmdline"
+ln -s /dev/null "$PRISTINE/systemd/system/shipped-mask.service"
+assert_eq 'report keeps TuneD deletion and removal of a shipped mask' "$(report_filter)" \
+    $'D\tsystemd/system/shipped-mask.service\nD\ttuned/bootcmdline'
+printf '%s' "$live_cmdline" > "$LIVE/tuned/bootcmdline"
+rm "$PRISTINE/systemd/system/shipped-mask.service"
+
+chmod 700 "$LIVE/gnome-remote-desktop"
+assert_eq 'report keeps a mode change alongside renumbering' "$(report_filter)" $'M\tgnome-remote-desktop'
+chmod 755 "$LIVE/gnome-remote-desktop"
+assert_eq 'report keeps a directory owner not mapped to the expected name' \
+    "$(LIVE_DIR_IDS=1000:971 report_filter)" $'M\tgnome-remote-desktop'
+sed -i 's/^gnome-remote-desktop:/other-group:/' "$PRISTINE/group"
+assert_eq 'report keeps a directory group mapped to a different name in the image' \
+    "$(report_filter)" $'M\tgnome-remote-desktop'
+sed -i 's/^other-group:/gnome-remote-desktop:/' "$PRISTINE/group"
+printf 'other-group:x:971:\n' >> "$LIVE/group"
+assert_eq 'report keeps a directory group whose ID has two names' "$(report_filter)" $'M\tgnome-remote-desktop'
+sed -i '/^other-group:/d' "$LIVE/group"
+printf 'image\n' > "$PRISTINE/gnome-remote-desktop/policy.conf"
+printf 'edited\n' > "$LIVE/gnome-remote-desktop/policy.conf"
+assert_eq 'report keeps an edit inside the renumbered directory' "$(report_filter)" $'M\tgnome-remote-desktop/policy.conf'
+rm "$LIVE/gnome-remote-desktop/policy.conf"
+rmdir "$LIVE/gnome-remote-desktop"
+assert_eq 'report keeps a deleted directory and its deleted child' "$(report_filter)" \
+    $'D\tgnome-remote-desktop\nD\tgnome-remote-desktop/policy.conf'
+ln -s "$PRISTINE/gnome-remote-desktop" "$LIVE/gnome-remote-desktop"
+assert_eq 'report keeps a symlink in place of the directory' "$(report_filter)" \
+    $'D\tgnome-remote-desktop/policy.conf\nM\tgnome-remote-desktop'
+
+echo '# snosi-etc-drift-notify uses the new title with the existing summary and hash gate'
+sed "s|^REPORT=/var/lib/snosi/|REPORT=$DRIFT/state/|;s|^HASH_FILE=/var/lib/snosi/|HASH_FILE=$DRIFT/state/|" \
+    "${PROJECT_ROOT}/mkosi.images/base/mkosi.extra/usr/libexec/snosi-etc-drift-notify" > "$DRIFT/notify"
+cat > "$DRIFT/bin/notify-send" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$@"
+EOF
+chmod +x "$DRIFT/bin/notify-send"
+run_notify() { XDG_STATE_HOME="$DRIFT/user" PATH="$DRIFT/bin:$PATH" bash "$DRIFT/notify"; }
+rm "$DRIFT/state/etc-drift.report" "$DRIFT/state/etc-drift.hash"
+assert_eq 'no notification without a report' "$(run_notify)" ''
+printf 'M\tedited.conf\nD\tsystemd/system/shipped-mask.service\nP\tsystem default.target.wants/old.service\n' \
+    > "$DRIFT/state/etc-drift.report"
+printf 'hash\n' > "$DRIFT/state/etc-drift.hash"
+assert_eq 'notifier sends the revised title and unchanged body' "$(run_notify)" \
+    "$(printf '%s\n' '--app-name=Snow Linux' '--icon=dialog-information' "Some system settings differ from Snow's defaults" \
+        "1 locally modified;1 deleted;1 enablement policy changes. Run 'sudo snosi-etc-diff' to review; see /var/lib/snosi/etc-drift.report for details.")"
+assert_eq 'notifier skips the already acknowledged report' "$(run_notify)" ''
+
+unset SNOSI_ETC_DIFF_LIVE_ETC SNOSI_ETC_DIFF_PRISTINE_ETC
+
 echo "# snosi-etc-diff resolve_pristine cleanup contract (real bootc bind-mount branch)"
 
 # Unlike everything above, this drives the REAL bootc code path (no test
