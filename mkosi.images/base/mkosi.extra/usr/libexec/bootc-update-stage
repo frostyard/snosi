@@ -26,6 +26,7 @@ RUN_DIR=${SNOSI_RUN_DIR:-/run/snosi}
 source "${BASH_SOURCE[0]%/*}/../lib/snosi/bootc-transfer.sh"
 transfer_paths
 CHECK="$RUN_DIR/update-check"
+NOTICE="$RUN_DIR/update-staged"
 check_status=null
 downloaded=false
 confirmed_unlocked=false
@@ -211,8 +212,37 @@ read_stage_status() { # status
     check_status=$1
 }
 
+write_staged_semaphore() {
+    mkdir -p "$RUN_DIR"
+    printf 'image=%s\ndigest=%s\nstaged_at=%s\n' \
+        "$image" "$1" "$(date --iso-8601=seconds)" >"$NOTICE"
+}
+
+reconcile_staged_notice() { # eligible digest
+    # Unlike the display flag in update-check, an omitted lock flag is unknown.
+    if [[ -n $1 && $staged == "$1" ]] &&
+            jq -e '.status.staged.downloadOnly == false' <<<"$check_status" >/dev/null; then
+        write_staged_semaphore "$staged"
+    else
+        rm -f -- "$NOTICE"
+    fi
+}
+
+staging_started=false
+previous_notice=""
+withdraw_staged_notice() {
+    if [[ -n $staged && $staged_locked == false ]] &&
+            grep -Fqx "digest=$staged" "$NOTICE" 2>/dev/null; then
+        previous_notice=$staged
+    fi
+    # Withdraw before bootc can replace the stage, including on a path that
+    # gets interrupted and never reaches the recovery status read.
+    rm -f -- "$NOTICE" || return 1
+    staging_started=true
+}
+
 record_queued_rollback() {
-    rm -f "$RUN_DIR/update-staged" || return 1
+    rm -f -- "$NOTICE" || return 1
     write_check rollback-queued || return 1
 }
 
@@ -256,7 +286,7 @@ pkg_notes=()
 interrupted=false
 transfer_failed=false
 finish() {
-    local rc=$? error_class latest_status
+    local rc=$? error_class latest_status eligible_notice
     if (( rc != 0 )) && [[ $interrupted == false ]]; then
         error_class=$(classify_error)
     fi
@@ -277,6 +307,12 @@ finish() {
         if [[ $transfer_failed == false && $rollback_queued == true ]] && record_queued_rollback; then
             print_result going-back "$rollback_message"
             exit 0
+        fi
+        if [[ $staging_started == true ]]; then
+            eligible_notice=$previous_notice
+            [[ $confirmed_unlocked != true ]] || eligible_notice=$pulled
+            [[ $rollback_queued != true ]] || eligible_notice=""
+            reconcile_staged_notice "$eligible_notice" || true
         fi
         write_check failed "$error_class"
     elif [[ -n $run_result ]]; then
@@ -306,12 +342,6 @@ transport=$(jq -r '.spec.image.transport // empty' <<<"$status")
 
 booted=$(jq -r '.status.booted.image.imageDigest // empty' <<<"$status")
 rollback=$(jq -r '.status.rollback.image.imageDigest // empty' <<<"$status")
-
-write_staged_semaphore() {
-    mkdir -p "$RUN_DIR"
-    printf 'image=%s\ndigest=%s\nstaged_at=%s\n' \
-        "$image" "$1" "$(date --iso-8601=seconds)" >"$RUN_DIR/update-staged"
-}
 
 # unlock_staged DIGEST -- unlock the locked deployment that was just staged and
 # prove the result: `bootc upgrade --from-downloaded` performs no new fetch and
@@ -368,12 +398,7 @@ else
         exit 1
     fi
     refresh_stage_status || true # If status is unavailable, keep the last observation.
-    # Use the explicit bootc flag, not staged_locked's default for omitted flags.
-    if [[ -n "$staged" ]] && jq -e '.status.staged.downloadOnly == false' <<<"$check_status" >/dev/null; then
-        write_staged_semaphore "$staged"
-    else
-        rm -f "$RUN_DIR/update-staged"
-    fi
+    reconcile_staged_notice "$staged"
     exit 1
 fi
 # An operator can queue a rollback while the pull runs. Give that intent
@@ -443,6 +468,7 @@ if [[ "$pulled" == "$staged" ]]; then
     was_locked=$staged_locked
     if [[ "$was_locked" == true ]]; then
         echo "Unlocking the download-only deployment already staged for $image."
+        withdraw_staged_notice
         if ! unlock_staged "$pulled"; then
             exit 1
         fi
@@ -476,6 +502,7 @@ fi
 # after package capture and the tag check, as close to the mutation as possible.
 refresh_stage_status
 echo "Staging update: $image ($pulled), locked until verified"
+withdraw_staged_notice
 if [[ "$transport" == "containers-storage" ]]; then
     # The spec already follows containers-storage:<image> — the steady state
     # after the FIRST staged update flips the transport. `bootc switch` to an
