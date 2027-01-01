@@ -501,7 +501,7 @@ To return to the trixie stream later, run `sudo snosi-stream trixie`. It runs
 because bootc refuses that switch, and otherwise it switches to `:latest`.
 If `snosi-stream` says the rollback is set but writes to disk could not be
 confirmed, restart normally; do not force the computer off
-([ADR-0082](adr/0082-flush-the-boot-partition-after-a-stream-rollback.md)).
+([ADR-0083](adr/0083-flush-the-boot-partition-after-a-stream-rollback.md)).
 
 On older images without `snosi-stream`, first look at `sudo bootc status`. If
 the trixie image you want is still the rollback deployment, use the

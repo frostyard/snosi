@@ -83,7 +83,7 @@ states intent; the categories below hold the record.
 - [adr/0081-leave-ssh-off-on-new-snow-installs.md](adr/0081-leave-ssh-off-on-new-snow-installs.md) — **Accepted:** Snow and Snowfield use a new-install SSH preset with an opt-in for installer keys
 - [adr/0070-render-files-video-and-pdf-thumbnails.md](adr/0070-render-files-video-and-pdf-thumbnails.md) — **Accepted:** use Debian headless video and PDF renderers with bounded Files workers, preserving image thumbnails and the remote-folder policy without adding another visible viewer
 - [adr/0072-flush-bootc-deployment-writes.md](adr/0072-flush-bootc-deployment-writes.md) — **Accepted:** flush bootc deployment writes after shutdown finalization
-- [adr/0082-flush-the-boot-partition-after-a-stream-rollback.md](adr/0082-flush-the-boot-partition-after-a-stream-rollback.md) — **Proposed:** sync and flush the boot device before reporting a stream rollback complete
+- [adr/0083-flush-the-boot-partition-after-a-stream-rollback.md](adr/0083-flush-the-boot-partition-after-a-stream-rollback.md) — **Proposed:** sync and flush the boot device before reporting a stream rollback complete
 - [adr/0053-stop-distributing-the-notesd-sysext.md](adr/0053-stop-distributing-the-notesd-sysext.md) — **Accepted:** finishes ADR-0044 by removing the notesd sysext from builds and the base catalog, without touching installed state
 - [org-adrs.md](org-adrs.md) — the frostyard/core ADRs that bind this repo
 - [adr/0052-start-the-graphical-installer-by-default.md](adr/0052-start-the-graphical-installer-by-default.md) — **Accepted:** the ordinary graphical entry is first and the timed GRUB default; console and speech remain available

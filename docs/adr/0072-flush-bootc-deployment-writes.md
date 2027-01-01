@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
-- **Later update:** [ADR-0082](0082-flush-the-boot-partition-after-a-stream-rollback.md)
+- **Later update:** [ADR-0083](0083-flush-the-boot-partition-after-a-stream-rollback.md)
   adds a flush to `snosi-stream` rollback only; the shutdown hook and manual
   `bootc rollback` are unchanged.
 

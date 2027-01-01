@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Later update:** [ADR-0079](0079-isolate-the-os-download-store.md) moves
   the managed pull, prune and local import to the private download store.
-- **Later update:** [ADR-0082](0082-flush-the-boot-partition-after-a-stream-rollback.md)
+- **Later update:** [ADR-0083](0083-flush-the-boot-partition-after-a-stream-rollback.md)
   adds a boot device flush before rollback completion.
 
 ## Context

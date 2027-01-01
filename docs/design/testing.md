@@ -250,7 +250,7 @@ command's source: one `readonly BOOTC_POLICY=` line, no `--policy` and no
 `POLICY:-`. In the rollback branch it checks full sync before the device
 flush, and both before completion output or reboot. It covers a missing or
 invalid boot identity and a failed sync. The stub test does not exercise a
-real boot device ([ADR-0082](../adr/0082-flush-the-boot-partition-after-a-stream-rollback.md)).
+real boot device ([ADR-0083](../adr/0083-flush-the-boot-partition-after-a-stream-rollback.md)).
 `test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
 fixture trees and checks the vendor drop-in directives and profile wiring
 for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).

@@ -1,4 +1,4 @@
-# 0082 — Flush the boot partition after a stream rollback
+# 0083 — Flush the boot partition after a stream rollback
 
 - **Status:** Proposed
 - **Date:** 2027-01-01
