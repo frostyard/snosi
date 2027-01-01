@@ -54,18 +54,16 @@ def compose(root, product, suite):
 with tempfile.TemporaryDirectory(prefix="snow-scanner-preset-") as tmp:
     for suite in ("trixie", "forky"):
         for product in ("snow", "snowfield", "floe", "sundog"):
-            state = "disabled" if product in ("snow", "snowfield") else "enabled"
             name = f"{product}/{suite}"
             root = Path(tmp) / name
             compose(root, product, suite)
             ctl(root, "preset-all")
-            assert ctl(root, "is-enabled", SOCKET, check=False) == state, name
-            assert (root / LINK).is_symlink() == (state == "enabled"), name
-            if state == "disabled":
-                # Check the enablement half of enable --now; there's no PID 1 in this fixture.
-                ctl(root, "enable", SOCKET)
-                assert (root / LINK).is_symlink(), name
-                # Reconciliation is enable-only, even if asked to preset this socket.
-                ctl(root, "--preset-mode=enable-only", "preset", SOCKET)
-                assert ctl(root, "is-enabled", SOCKET) == "enabled", name
-            print(f"ok - {name}: fresh-install scanner preset ({state})")
+            assert ctl(root, "is-enabled", SOCKET, check=False) == "disabled", name
+            assert not (root / LINK).is_symlink(), name
+            # Check the enablement half of enable --now; there's no PID 1 in this fixture.
+            ctl(root, "enable", SOCKET)
+            assert (root / LINK).is_symlink(), name
+            # Reconciliation is enable-only, even if asked to preset this socket.
+            ctl(root, "--preset-mode=enable-only", "preset", SOCKET)
+            assert ctl(root, "is-enabled", SOCKET) == "enabled", name
+            print(f"ok - {name}: scanner socket disabled by preset; manual enablement works")
