@@ -11,9 +11,10 @@ Decisions: [ADR-0001](../adr/0001-var-factory-state-outcome-maps.md)
 
 ## Deployment package metadata
 
-The product `package-metadata.finalize` runs after package installation and
-the main image finalize. It copies the full dpkg database into
-`/usr/lib/sysimage/dpkg`, then installs `shared/outformat/image/dpkg.conf` as
+The product `package-metadata.finalize` runs after package installation, the
+main image finalize and the private-key guard, which reads the real dpkg
+`info` directory. It copies the full dpkg database into `/usr/lib/sysimage/dpkg`,
+then installs `shared/outformat/image/dpkg.conf` as
 `/usr/lib/tmpfiles.d/dpkg.conf`. Installing this rule after the snapshot is
 essential: mkosi runs tmpfiles before finalizers, when base and product roots
 still need a normal writable database. The shipped config uses `L+` for `status`,
@@ -24,9 +25,11 @@ it sorts first. The finalizer rejects a second rule for any of those paths.
 See [ADR-0021](../adr/0021-query-deployment-package-metadata.md) and its
 [`info` migration amendment](../adr/0080-preserve-old-dpkg-file-lists.md).
 
-The vendor wants link for `systemd-tmpfiles-setup.service` pulls in
-`snosi-dpkg-info-migrate.service` before tmpfiles. Its helper renames any
-real `/var/lib/dpkg/info` directory to `/var/lib/dpkg/info.saved.XXXXXXXX/info`
+Before the `/var` audit, the finalizer replaces the factory `/var/lib/dpkg/info`
+with the same link as the `L` rule. The vendor wants link for
+`systemd-tmpfiles-setup.service` pulls in `snosi-dpkg-info-migrate.service`
+before tmpfiles. Its helper skips links and renames any real
+`/var/lib/dpkg/info` directory to `/var/lib/dpkg/info.saved.XXXXXXXX/info`
 (the randomly named parent is root-only). It leaves existing backups alone
 and has no copy-and-delete fallback. The `L` rule does not remove a directory
 if the migration fails or is skipped.
@@ -41,10 +44,9 @@ choices remain writable and persist across updates.
 Mutable host package changes remain unsupported. In particular,
 `dpkg-divert --add` can replace the `diversions` link with a local file;
 the next tmpfiles run restores the link, discarding those local metadata
-changes. Rollback between fixed images selects the earlier snapshot.
-**Rollback to a pre-fix image leaves dangling links** because it lacks the
-snapshot: dpkg-query reports no packages and apt lists none until rolling
-forward. This is the one rollback across the transition.
+changes. Rollback between images with snapshots selects the earlier snapshot.
+**Rollback to an image without the snapshot leaves dangling links**:
+dpkg-query reports no packages and apt lists none until rolling forward.
 
 The frozen `/usr/share/frostyard/<image>.packages.txt` API is unchanged.
 Run `python3 test/live/package-metadata.py` after a fresh installation, two
@@ -54,7 +56,9 @@ the link layout. For the `info` migration, also capture `dpkg -S` stdout,
 stderr and exit status before and after updating from a published image with
 a stale real `info` directory. Query a file listed by the new deployment and
 check that the old directory's contents and administrator state survive.
-Repeat on trixie and forky and check the link and lookup on a fresh install.
+Repeat on trixie and forky. On a fresh install, check the link, file lookup
+and absence of `info.saved.*`; also check queries after rollback to a previous
+image with a snapshot that did not ship the `info` link.
 `test/package-metadata-test.py` exercises scratch roots, not live boot ordering.
 
 

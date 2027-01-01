@@ -17,6 +17,8 @@ real `info` directory into a private backup under `/var/lib/dpkg` without
 copying or deleting its contents. Use a non-replacing `L` rule for `info`
 so a failed or skipped migration cannot remove the directory. Keep the
 other identity links and administrator-state paths from ADR-0021 unchanged.
+Seed the `info` link in the finished image after snapshotting the build
+database, so the factory file lists need not be migrated on first boot.
 
 ## Consequences
 
