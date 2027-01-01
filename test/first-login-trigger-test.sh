@@ -311,7 +311,7 @@ make_image() { # name with_trigger(yes|no) -> root path
         printf '#!/bin/sh\nexit 0\n' >"$dest/usr/bin/chairlift-first-run"
         chmod 0755 "$dest/usr/bin/chairlift-first-run"
         cp "$apps" "$dest/usr/share/snow/first-run/apps.json"
-        chairlift_status "$dest" 0.19.0
+        chairlift_status "$dest" 0.23.0
     fi
     printf '%s\n' "$dest"
 }
@@ -341,16 +341,16 @@ printf '\n[Desktop Action Settings]\nName=Settings\nExec=/usr/bin/chairlift\n' >
 expect "a [Desktop Action] Exec beside the right entry Exec" pass snow "$dir"
 
 dir=$(make_image older-chairlift yes)
-chairlift_status "$dir" 0.18.2
-expect "Snow with older ChairLift" reject snow "$dir" "frostyard-chairlift 0.18.2 is older than 0.19.0"
-chairlift_status "$dir" '0.19.0~rc1'
-expect "Snowfield with pre-release ChairLift" reject snowfield "$dir" "frostyard-chairlift 0.19.0~rc1 is older than 0.19.0"
-chairlift_status "$dir" 0.20.0
+chairlift_status "$dir" 0.22.0
+expect "Snow with older ChairLift" reject snow "$dir" "frostyard-chairlift 0.22.0 is older than 0.23.0"
+chairlift_status "$dir" '0.23.0~rc1'
+expect "Snowfield with pre-release ChairLift" reject snowfield "$dir" "frostyard-chairlift 0.23.0~rc1 is older than 0.23.0"
+chairlift_status "$dir" 0.23.1
 expect "Snowfield with newer ChairLift" pass snowfield "$dir"
-chairlift_status "$dir" 0.20.0 'deinstall ok config-files'
-expect "Snow with only residual ChairLift config" reject snow "$dir" "requires installed frostyard-chairlift >= 0.19.0"
+chairlift_status "$dir" 0.23.1 'deinstall ok config-files'
+expect "Snow with only residual ChairLift config" reject snow "$dir" "requires installed frostyard-chairlift >= 0.23.0"
 : >"$dir/var/lib/dpkg/status"
-expect "Snow with no installed ChairLift package record" reject snow "$dir" "requires installed frostyard-chairlift >= 0.19.0"
+expect "Snow with no installed ChairLift package record" reject snow "$dir" "requires installed frostyard-chairlift >= 0.23.0"
 
 dir=$(make_image no-binary yes)
 rm "$dir/usr/bin/chairlift-first-run"

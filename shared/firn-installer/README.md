@@ -244,8 +244,8 @@ install time. This is how it gets one.
 
 `tools/build-iso.sh` packs the **entire** installer rootfs as the
 kernel's initramfs (cpio+zstd), unpacked wholesale into tmpfs at boot —
-it all lives in RAM. The seed is the 23 core desktop apps from
-Snow's list **plus their GNOME/freedesktop runtimes** — several GiB. Put
+it all lives in RAM. The seed is the core desktop apps from Snow's list
+**plus their GNOME/freedesktop runtimes** — several GiB. Put
 inside the rootfs it would blow the RAM budget the ISO test tracks.
 
 So the seed rides the ISO as a **data area outside the initramfs**: a
@@ -316,7 +316,7 @@ the ISO carries no core list of its own: the former
 Snow's set, is gone, and `test/firn-installer-iso-test.sh --static`
 keeps it off the medium.
 
-The optional seed reads the app IDs directly from `flatpaks/snow.json`.
-
+The optional seed reads the app IDs directly from `flatpaks/snow.json`,
+including Firefox. Rebuild an older seed to add Firefox.
 The seed is Snow's set only: Firn copies the whole seeded installation,
 so seeding other products' sets would put them on every install.

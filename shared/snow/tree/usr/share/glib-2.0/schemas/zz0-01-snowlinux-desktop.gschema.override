@@ -1,6 +1,6 @@
 [org.gnome.shell] 
 enabled-extensions=['logomenu@aryan_k', 'ubuntu-appindicators@ubuntu.com', 'hotedge@jonathan.jdoda.ca', 'bazaar-integration@kolunmi.github.io', 'intuneme@frostyard.org']
-# Firefox comes from ChairLift setup; Edge comes from the optional sysext.
+# Firefox is a core Flatpak, with a first-run fallback; Edge is an optional sysext.
 # GNOME shows each favorite only when its launcher exists.
 favorite-apps=['org.mozilla.firefox.desktop', 'microsoft-edge.desktop', 'com.microsoft.VSCode.desktop', 'org.gnome.TextEditor.desktop', 'io.github.kolunmi.Bazaar.desktop', 'org.frostyard.ChairLift.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Nautilus.desktop']
 

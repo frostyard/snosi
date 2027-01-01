@@ -481,13 +481,12 @@ enabled and its choice remains visible until you select **Manual**. Snow
 respects a saved **Manual** choice. The background updater does not change
 Bazaar's settings.
 
-Snow Manager 0.22.0 has no switch for these checks. On an image with
-Snow's timer, **Update apps automatically** under **Updates → Flatpak**
-requires a newer Snow Manager that includes
-[ChairLift #504](https://github.com/frostyard/chairlift/pull/504). With that
-version, use the switch to pause or resume your account's checks without
-signing out. After you confirm turning it on, Snow Manager clears any saved
-Bazaar **Manual** choice without enabling Bazaar's own updater.
+Snow Manager 0.23.0 added **Update apps automatically** under
+**Updates → Flatpak** on images with Snow's timer
+([ChairLift #504](https://github.com/frostyard/chairlift/pull/504)). Use the
+switch to pause or resume your account's checks without signing out. After
+you confirm turning it on, Snow Manager clears any saved Bazaar **Manual**
+choice without enabling Bazaar's own updater.
 
 If you do not have the switch, stop future Snow checks from a terminal:
 
@@ -524,12 +523,14 @@ markers. `shared/snow/tree/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.de
 runs `/usr/bin/chairlift-first-run` (from `frostyard-chairlift`), which exits
 at once when the user finished the first run or SNOW First Setup before it.
 The app picker reads `shared/snow/tree/usr/share/snow/first-run/apps.json`.
-The list offers `org.mozilla.thunderbird_esr`, not the retired
-`org.mozilla.Thunderbird` ID. Changing the list does not migrate existing
-installs; ChairLift owns installed-app detection. Snow and Snowfield select
-the newest `frostyard-chairlift` APT candidate. The first-login finalizer
-checks the assembled image's dpkg database and rejects releases older than
-0.19.0, which lack detection for an installed copy under the retired ID.
+Firefox is in the [core Flatpak set](../integration-contracts.md#core-flatpak-sets)
+and stays in the picker list as a fallback. The list also offers
+`org.mozilla.thunderbird_esr`, not the retired `org.mozilla.Thunderbird` ID.
+Changing the list does not migrate existing installs. Snow and Snowfield
+select the newest `frostyard-chairlift` APT candidate. The first-login
+finalizer checks the assembled image's dpkg database and requires 0.23.0 or
+later for Welcome's installed-app detection
+([ChairLift #500](https://github.com/frostyard/chairlift/pull/500)).
 Sundog and Floe have no first-login app. `shared/composition/first-login.finalize`
 fails a build with zero or two first-login entries on Snow or Snowfield, any
 on Sundog or Floe, a different `Exec`, or no executable

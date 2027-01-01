@@ -76,9 +76,11 @@ from APT, so a revert needs a republication first, ADR-0031).
 `test/first-login-trigger-test.sh` enforce this; base's
 `/etc/profile.d/snosi-brew.sh` must stay guarded and skip root.
 The starter list offers `org.mozilla.thunderbird_esr` instead of the retired
-`org.mozilla.Thunderbird` ID. Snow and Snowfield still select the newest APT
-candidate for `frostyard-chairlift`; `first-login.finalize` rejects a package
-older than 0.19.0, the first release that recognizes both Thunderbird IDs.
+`org.mozilla.Thunderbird` ID. Keep Firefox in both `flatpaks/snow.json` and
+`apps.json` so Welcome can offer it when core apps were skipped. Snow and
+Snowfield select the newest APT candidate for `frostyard-chairlift`;
+`first-login.finalize` requires at least 0.23.0 for Welcome's detection of
+installed suggestions ([chairlift#500](https://github.com/frostyard/chairlift/pull/500)).
 The first-login trigger test checks the shipped list and package floor, not
 ChairLift's installed-app detection.
 On Forky only, Snow and Snowfield ship native Igloo

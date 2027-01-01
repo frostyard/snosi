@@ -88,7 +88,7 @@ Exec=$exec %u
 MimeType=$mime
 EOF
 }
-for executable in thunderbird firefox bazaar warehouse file-roller nautilus decibels; do
+for executable in thunderbird firefox bazaar warehouse file-roller nautilus decibels other-browser; do
     printf '#!/bin/sh\nexit 0\n' > "$bin/$executable"
     chmod +x "$bin/$executable"
 done
@@ -97,7 +97,7 @@ make_desktop io.github.kolunmi.Bazaar bazaar 'x-scheme-handler/appstream;applica
 # Relevant Flatpak declarations: Firefox claims canonical audio/flac;
 # Audio Player claims audio/mpeg and the audio/x-flac alias instead.
 make_desktop org.gnome.Decibels decibels 'audio/mpeg;audio/x-flac;audio/x-mp3;audio/x-mpeg;'
-make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;audio/flac;'
+make_desktop org.mozilla.firefox firefox 'x-scheme-handler/mailto;audio/flac;x-scheme-handler/http;x-scheme-handler/https;'
 make_desktop io.github.flattool.Warehouse warehouse 'application/vnd.flatpak.ref;application/vnd.flatpak;x-scheme-handler/appstream'
 make_desktop org.gnome.FileRoller file-roller 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
 make_desktop org.gnome.Nautilus nautilus 'application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar'
@@ -217,6 +217,8 @@ rm -f "$apps/org.mozilla.thunderbird_esr.desktop" \
 cat > "$apps/mimeinfo.cache" <<'EOF'
 [MIME Cache]
 x-scheme-handler/mailto=org.mozilla.firefox.desktop;
+x-scheme-handler/http=org.mozilla.firefox.desktop;
+x-scheme-handler/https=org.mozilla.firefox.desktop;
 application/zip=org.gnome.Nautilus.desktop;
 application/x-7z-compressed=org.gnome.Nautilus.desktop;
 application/vnd.rar=org.gnome.Nautilus.desktop;
@@ -233,8 +235,27 @@ expect_mime application/x-tar org.gnome.Nautilus.desktop
 expect_no_mime application/vnd.flatpak.repo
 pass 'GIO native/core fallback with no system list or user choice'
 
-# Model the Flatpak generator's output and run our own generator against it.
 cp "$list" "$system_config/gnome-mimeapps.list"
+# With the Firefox fixture as the only web handler, check GIO's lookup
+# with Snow's MIME defaults, then with a different browser chosen by the user.
+expect_mime x-scheme-handler/http org.mozilla.firefox.desktop
+expect_mime x-scheme-handler/https org.mozilla.firefox.desktop
+pass 'GIO finds the Firefox web handler without a user choice'
+
+# An explicit choice of another browser still wins over Firefox.
+make_desktop org.example.Browser other-browser 'x-scheme-handler/http;x-scheme-handler/https;'
+cat > "$config/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=org.example.Browser.desktop
+x-scheme-handler/https=org.example.Browser.desktop
+EOF
+expect_mime x-scheme-handler/http org.example.Browser.desktop
+expect_mime x-scheme-handler/https org.example.Browser.desktop
+pass 'GIO web links respect the user browser choice'
+rm -f "$apps/org.example.Browser.desktop"
+rm -f "$config/mimeapps.list"
+
+# Model the Flatpak generator's output and run our own generator against it.
 user_exports="$work/home/.local/share/flatpak/exports/share"
 system_exports="$work/var/lib/flatpak/exports/share"
 existing_dirs="$user_exports:$system_exports:$work/usr/local/share:$data"

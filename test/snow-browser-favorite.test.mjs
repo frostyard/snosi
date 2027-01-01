@@ -11,12 +11,16 @@ function favoriteIds() {
     return [...favorites.matchAll(/'([^']+)'/g)].map(match => match[1]);
 }
 
-test('Snow puts the ChairLift default browser before optional Edge in the dash', () => {
+test('Snow lists Firefox in the core set and offers it as a first-run fallback', () => {
+    const firefox = 'org.mozilla.firefox';
+    const core = JSON.parse(readFileSync(new URL('../flatpaks/snow.json', import.meta.url), 'utf8'));
+    assert.deepEqual(core.flatpaks.filter(app => app.id === firefox), [{id: firefox, name: 'Firefox'}]);
+
     const apps = JSON.parse(readFileSync(new URL('snow/first-run/apps.json', share), 'utf8'));
     const defaults = apps.browsers.filter(browser => browser.active !== false);
-    assert.deepEqual(defaults.map(browser => browser.id), ['org.mozilla.firefox']);
+    assert.deepEqual(defaults.map(browser => browser.id), [firefox]);
 
-    assert.deepEqual(favoriteIds().slice(0, 2), [`${defaults[0].id}.desktop`, 'microsoft-edge.desktop']);
+    assert.deepEqual(favoriteIds().slice(0, 2), [`${firefox}.desktop`, 'microsoft-edge.desktop']);
 });
 
 test('Snow pins the main ChairLift launcher directly after Bazaar', () => {
