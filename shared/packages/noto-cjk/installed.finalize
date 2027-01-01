@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+: "${BUILDROOT:?BUILDROOT must name the assembled image}"
+
+if ! status=$(dpkg-query --admindir="$BUILDROOT/var/lib/dpkg" -W \
+    -f='${db:Status-Status}' fonts-noto-cjk 2>/dev/null) || [[ $status != installed ]]; then
+    echo 'noto-cjk: requires installed fonts-noto-cjk' >&2
+    exit 1
+fi
