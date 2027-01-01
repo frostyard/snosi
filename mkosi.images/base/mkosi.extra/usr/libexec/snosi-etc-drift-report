@@ -3,19 +3,76 @@
 # Build the boot-time /etc drift report consumed by the desktop
 # notification (snosi-etc-drift-notify, user scope) and the motd hook.
 #
-# Contents: M/D entries from snosi-etc-diff (local drift vs the booted
-# image) plus, if preset-reconcile recorded any, enablement-manifest
+# Contents: M/D entries from snosi-etc-diff after filtering known no-ops,
+# plus, if preset-reconcile recorded any, enablement-manifest
 # entries the new image no longer enables (notify-only; never
 # auto-disabled). The report hash gates notifications: users are notified
 # once per CHANGE of the report, not once per boot.
-#
-# Pristine-tree resolution is entirely delegated to snosi-etc-diff.
 set -euo pipefail
 
 STATE_DIR=/var/lib/snosi
 REPORT="$STATE_DIR/etc-drift.report"
 HASH_FILE="$STATE_DIR/etc-drift.hash"
 PRESET_REMOVALS=/etc/snosi/preset-reconcile/preset-removals
+
+tuned_only_quotes_empty_cmdline() {
+    local image="$1/tuned/bootcmdline" live="$2/tuned/bootcmdline" image_meta live_meta assignments
+    [[ ! -L "$1/tuned" && ! -L "$2/tuned" && ! -L "$image" && ! -L "$live" &&
+       -f "$image" && -f "$live" ]] || return 1
+    image_meta=$(stat -c '%f:%u:%g' -- "$image") || return 1
+    live_meta=$(stat -c '%f:%u:%g' -- "$live") || return 1
+    [[ "$image_meta" == "$live_meta" ]] || return 1
+    # Compare every byte after quoting just the one empty assignment.
+    assignments=$(LC_ALL=C grep -aFxc 'TUNED_BOOT_CMDLINE=' -- "$image") || return 1
+    [[ "$assignments" == 1 ]] || return 1
+    LC_ALL=C sed 's/^TUNED_BOOT_CMDLINE=$/TUNED_BOOT_CMDLINE=""/' -- "$image" | cmp -s -- "$live" -
+}
+
+is_remote_desktop_id() {
+    local db="$1" id="$2"
+    [[ -f "$db" && ! -L "$db" ]] || return 1
+    # Use this tree's on-disk IDs, not the live NSS view for both trees.
+    LC_ALL=C awk -F: -v id="$id" '
+        $1 == "gnome-remote-desktop" { names++ }
+        $3 ~ /^[0-9]+$/ && $3 + 0 == id {
+            ids++
+            if ($1 == "gnome-remote-desktop") match_id = 1
+        }
+        END { exit !(names == 1 && ids == 1 && match_id) }
+    ' "$db"
+}
+
+remote_desktop_only_renumbered() {
+    local image="$1/gnome-remote-desktop" live="$2/gnome-remote-desktop"
+    local image_meta live_meta image_mode live_mode image_uid live_uid image_gid live_gid
+    [[ ! -L "$image" && ! -L "$live" && -d "$image" && -d "$live" ]] || return 1
+    image_meta=$(stat -c '%f:%u:%g' -- "$image") || return 1
+    live_meta=$(stat -c '%f:%u:%g' -- "$live") || return 1
+    IFS=: read -r image_mode image_uid image_gid <<< "$image_meta"
+    IFS=: read -r live_mode live_uid live_gid <<< "$live_meta"
+    [[ "$image_mode" == "$live_mode" && "$image_meta" != "$live_meta" ]] || return 1
+    is_remote_desktop_id "$1/passwd" "$image_uid" && is_remote_desktop_id "$1/group" "$image_gid" &&
+        is_remote_desktop_id "$2/passwd" "$live_uid" && is_remote_desktop_id "$2/group" "$live_gid"
+}
+
+filter_expected_drift() (
+    filtered=$(mktemp) || exit 1
+    mnt=
+    trap 'if [[ -n "$mnt" ]]; then umount "$mnt" 2>/dev/null || true; rmdir "$mnt"; fi; rm -f "$filtered"' EXIT
+    mnt=$(mktemp -d /run/snosi-etc-drift.XXXXXX) || exit 1
+    # As in snosi-etc-diff, the image /etc is behind the live /etc submount.
+    mount --bind -o ro / "$mnt" || exit 1
+    while IFS= read -r line; do
+        case "$line" in
+            $'M\ttuned/bootcmdline')
+                tuned_only_quotes_empty_cmdline "$mnt/etc" /etc && continue ;;
+            $'M\tgnome-remote-desktop')
+                remote_desktop_only_renumbered "$mnt/etc" /etc && continue ;;
+        esac
+        printf '%s\n' "$line" || exit 1
+    done < "$tmp" > "$filtered" || exit 1
+    mv -- "$filtered" "$tmp"
+)
 
 mkdir -p "$STATE_DIR"
 
@@ -25,6 +82,11 @@ trap 'rm -f "$tmp"' EXIT
 # A failed diff (even one with partial output) is not a clean scan. The
 # EXIT trap discards it without touching the previous report or hash.
 /usr/bin/snosi-etc-diff --machine > "$tmp"
+
+if grep -Fxq -e $'M\ttuned/bootcmdline' -e $'M\tgnome-remote-desktop' "$tmp"; then
+    # Keep the unfiltered diff if the extra comparison cannot run.
+    filter_expected_drift || echo 'could not filter expected /etc drift' >&2
+fi
 
 if [[ -s "$PRESET_REMOVALS" ]]; then
     while IFS= read -r line; do

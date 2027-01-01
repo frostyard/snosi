@@ -27,7 +27,7 @@ parts=()
 summary=$(IFS='; '; echo "${parts[*]}")
 
 notify-send --app-name="Snow Linux" --icon=dialog-information \
-    "System configuration has drifted from the image" \
+    "Some system settings differ from Snow's defaults" \
     "$summary. Run 'sudo snosi-etc-diff' to review; see /var/lib/snosi/etc-drift.report for details."
 
 mkdir -p "$STATE_DIR"
