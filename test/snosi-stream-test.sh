@@ -9,8 +9,8 @@
 # while locked and only then unlocked. Every failure must stop the command,
 # and no failure may reboot.
 #
-# PATH stubs for `bootc`, `podman` and `systemctl` record their full argv (1
-# call per line) and serve fixture `bootc status --format json` documents, so
+# PATH stubs record deployment commands and rollback flushes (one call per
+# line) and serve fixture `bootc status --format json` documents, so
 # the status can change after a switch or an upgrade call. The fixture
 # os-release sits behind the paired test hook SNOSI_STREAM_TEST_HOOKS=1 and
 # SNOSI_STREAM_OS_RELEASE. No root, network, image build or real deployment.
@@ -30,6 +30,8 @@ manifest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 other_manifest=sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 DEFAULT_ID=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 OTHER_ID=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+BOOT_UUID=01234567-89ab-cdef-0123-456789abcdef
+BOOT_DEVICE=/dev/disk/by-partuuid/$BOOT_UUID
 
 failures=0
 
@@ -96,8 +98,9 @@ switch | upgrade)
 rollback)
     if [[ ${FAIL_BOOTC_STEP:-none} == rollback ]]; then
         echo 'error: rollback failed' >&2
-        exit 1
+        exit "${FAIL_BOOTC_RC:-1}"
     fi
+    echo 'Next boot: rollback deployment'
     ;;
 *)
     echo "bootc stub: unsupported call: $*" >&2
@@ -158,7 +161,48 @@ printf '%s\n' "$*" >>"$FIXTURE_STATE/systemctl-calls"
 printf 'systemctl %s\n' "$*" >>"$FIXTURE_STATE/all-calls"
 STUB
 
-chmod +x "$bin/bootc" "$bin/podman" "$bin/systemctl"
+cat >"$bin/od" <<'STUB'
+#!/bin/bash
+if [[ ${!#} == /sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]]; then
+    command -p od "${@:1:$#-1}" "$FIXTURE_STATE/loader-partuuid"
+else
+    command -p od "$@"
+fi
+STUB
+
+cat >"$bin/stat" <<'STUB'
+#!/bin/bash
+if [[ $* == "-Lc %F -- $BOOT_DEVICE" ]]; then
+    printf '%s\n' "${DEVICE_TYPE:-block special file}"
+else
+    command -p stat "$@"
+fi
+STUB
+
+cat >"$bin/sync" <<'STUB'
+#!/bin/bash
+case ${!#} in
+"$SNOSI_TRANSFER_TEST_ROOT"|"$SNOSI_TRANSFER_TEST_ROOT/"*)
+    # Only the transfer fixture may use real sync on files.
+    command -p sync "$@"
+    exit $?
+    ;;
+esac
+if grep -Eq '^Next boot:|^The new deployment|^Reboot to apply:' "$FIXTURE_STATE/../output"; then
+    echo 'completion printed before flush' >>"$FIXTURE_STATE/all-calls"
+fi
+printf 'sync%s\n' "${*:+ $*}" >>"$FIXTURE_STATE/all-calls"
+if (( $# == 0 )); then
+    [[ ${FAIL_FULL_SYNC:-0} == 0 ]]
+elif [[ $* == "-- $BOOT_DEVICE" ]]; then
+    [[ ${FAIL_DEVICE_SYNC:-0} == 0 ]]
+else
+    echo "sync stub: unsupported call: $*" >&2
+    exit 1
+fi
+STUB
+
+chmod +x "$bin/bootc" "$bin/podman" "$bin/systemctl" "$bin/od" "$bin/stat" "$bin/sync"
 
 # A PATH with no bootc at all: "not a bootc-managed system".
 no_bootc_bin="$tmp_root/no-bootc-bin"
@@ -228,6 +272,7 @@ stream_run() {
         "FIXTURE_STATE=$work/state"
         "DEFAULT_ID=$DEFAULT_ID"
         "DEFAULT_DIGEST=$manifest"
+        "BOOT_DEVICE=$BOOT_DEVICE"
     )
     [[ $omit_os_release -eq 1 ]] || env_args+=("SNOSI_STREAM_OS_RELEASE=$os_release")
     [[ -n $hooks_value ]] && env_args+=("SNOSI_STREAM_TEST_HOOKS=$hooks_value")
@@ -359,8 +404,9 @@ check_stage_calls() { # description expected-line...
 }
 
 # check_order DESCRIPTION EXPECTED... -- every call of every stub except
-# `bootc status`, across commands, in order and exactly: the pull comes before
-# the switch, and a reboot only after the unlock or the rollback.
+# `bootc status` and the transfer fixture's own syncs, across commands, in
+# order and exactly: the pull comes before the switch, and a reboot only after
+# the unlock or the rollback flush.
 check_order() { # description expected-line...
     local description=$1
     shift
@@ -786,34 +832,86 @@ check_stage_calls "a failed switch with no spec image makes only one staging cal
 
 # --- the rollback branch ----------------------------------------------------
 
-new_work
-status "$TARGET_FORKY" '' false "$TARGET_TRIXIE" "$manifest" false \
-    >"$work/state/status-before"
+rollback_work() {
+    new_work
+    status "$TARGET_FORKY" '' false "$TARGET_TRIXIE" "$manifest" false \
+        >"$work/state/status-before"
+    # Four attribute bytes and NUL-terminated UTF-16LE, including uppercase hex.
+    {
+        printf '\x07\0\0\0'
+        printf '%s\0' "${BOOT_UUID^^}" | iconv -f UTF-8 -t UTF-16LE
+    } >"$work/state/loader-partuuid"
+}
+
+rollback_order=(
+    'podman image prune -f'
+    "podman pull --quiet --signature-policy $POLICY_PATH $TARGET_TRIXIE"
+    "podman image inspect --format {{.Digest}} $DEFAULT_ID"
+    'bootc rollback'
+)
+
+rollback_work
 stream_run trixie
 check_rc 0 "the way back to trixie rolls back when the pulled image is the rollback deployment"
-check_stage_calls "the rollback branch runs bootc rollback and never a switch" \
-    'rollback'
-check_no_reboot "a rollback without --reboot does not reboot"
+check_order "rollback syncs all filesystems then the boot device before reporting completion" \
+    "${rollback_order[@]}" 'sync' "sync -- $BOOT_DEVICE"
+check_stdout 'Next boot: rollback deployment' "the bootc next-boot message is printed after syncing"
 check_stdout 'Reboot to apply: sudo systemctl reboot' "a rollback prints the reboot step"
 
-new_work
-status "$TARGET_FORKY" '' false "$TARGET_TRIXIE" "$manifest" false \
-    >"$work/state/status-before"
+rollback_work
 stream_run trixie --reboot
 check_rc 0 "a rollback with --reboot succeeds"
-check_stage_calls "a rollback with --reboot runs bootc rollback and never a switch" \
-    'rollback'
-check_order "the rollback branch pulls, rolls back, then reboots" \
-    'podman image prune -f' \
-    "podman pull --quiet --signature-policy $POLICY_PATH $TARGET_TRIXIE" \
-    "podman image inspect --format {{.Digest}} $DEFAULT_ID" \
-    'bootc rollback' \
-    'systemctl reboot'
-if [[ $(tail -n1 "$work/state/systemctl-calls") == reboot ]]; then
-    pass "--reboot reboots after the rollback"
-else
-    fail "--reboot reboots after the rollback (calls: $(tr '\n' '|' <"$work/state/systemctl-calls"))"
-fi
+check_order "rollback syncs all filesystems then the boot device before rebooting" \
+    "${rollback_order[@]}" 'sync' "sync -- $BOOT_DEVICE" 'systemctl reboot'
+check_stdout "The new deployment ($manifest) applies at the next reboot." \
+    "a synced rollback with --reboot reports completion"
+
+rollback_work
+rm -- "$work/state/loader-partuuid"
+stream_run trixie --reboot
+check_rc 0 "a missing boot identity does not fail the rollback"
+check_order "a missing boot identity still does a full sync and honors --reboot" \
+    "${rollback_order[@]}" 'sync' 'systemctl reboot'
+check_stderr 'device cache flush skipped' "a missing boot identity is reported"
+
+rollback_work
+printf '\0' >>"$work/state/loader-partuuid"
+stream_run trixie
+check_rc 0 "a malformed boot identity does not fail the rollback"
+check_order "a malformed boot identity is not used to flush a device" \
+    "${rollback_order[@]}" 'sync'
+check_stderr 'device cache flush skipped' "a malformed boot identity is reported"
+
+rollback_work
+env_extra=('DEVICE_TYPE=regular file')
+stream_run trixie
+check_rc 0 "a PARTUUID link to a non-device does not fail the rollback"
+check_order "a PARTUUID link to a non-device is not flushed" \
+    "${rollback_order[@]}" 'sync'
+check_stderr 'device cache flush skipped' "an unresolved boot device is reported"
+
+for failing_sync in FAIL_DEVICE_SYNC FAIL_FULL_SYNC; do
+    rollback_work
+    env_extra=("$failing_sync=1")
+    stream_run trixie --reboot
+    expected_order=("${rollback_order[@]}" 'sync')
+    if [[ $failing_sync == FAIL_DEVICE_SYNC ]]; then
+        expected_order+=("sync -- $BOOT_DEVICE")
+    fi
+    check_rc 1 "$failing_sync: a flush failure exits 1"
+    check_order "$failing_sync: a flush failure does not reboot" "${expected_order[@]}"
+    check_stderr 'rollback is set' "$failing_sync: the failure says rollback is set"
+    check_stderr 'It may not survive a power cut' "$failing_sync: the failure warns about power loss"
+    check_stderr 'Restart normally' "$failing_sync: the failure advises a normal restart"
+    check_stdout_not 'Next boot:' "$failing_sync: the failure does not relay bootc's success"
+    check_stdout_not 'applies at the next reboot' "$failing_sync: the failure does not report success"
+done
+
+rollback_work
+env_extra=(FAIL_BOOTC_STEP=rollback FAIL_BOOTC_RC=5)
+stream_run trixie --reboot
+check_rc 5 "a bootc rollback failure keeps bootc's exit status"
+check_order "a failed bootc rollback does not sync or reboot" "${rollback_order[@]}"
 
 # The pulled digest is the rollback deployment's, but that deployment
 # follows another reference: a rollback would leave the machine off-stream.
