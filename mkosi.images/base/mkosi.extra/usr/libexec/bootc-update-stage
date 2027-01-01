@@ -360,8 +360,6 @@ if ! transfer_begin; then
     exit 1
 fi
 
-# A failed pull does not invalidate a real deployment staged earlier. Reassert
-# it when bootc reports one; otherwise remove a stale runtime semaphore.
 if cap transfer_pull "$BOOTC_POLICY" "$image"; then
     pulled_id=$(<"$transfer_run/pull-id")
 else
@@ -369,8 +367,9 @@ else
         transfer_failed=true
         exit 1
     fi
-    refresh_stage_status || true # If status is unavailable, use the last known stage.
-    if [[ -n "$staged" ]]; then
+    refresh_stage_status || true # If status is unavailable, keep the last observation.
+    # Use the explicit bootc flag, not staged_locked's default for omitted flags.
+    if [[ -n "$staged" ]] && jq -e '.status.staged.downloadOnly == false' <<<"$check_status" >/dev/null; then
         write_staged_semaphore "$staged"
     else
         rm -f "$RUN_DIR/update-staged"

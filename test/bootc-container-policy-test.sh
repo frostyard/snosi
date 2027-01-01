@@ -342,45 +342,70 @@ else
     fail "updater takes its run lock before the trap and the first bootc status (lock=${lock_line:-none} trap=${trap_line:-none} status=${first_status_line:-none})"
 fi
 
-run_updater_fixture() { # staged digest or empty
-    local staged=$1 work status rc
+run_updater_fixture() { # staged digest, initial lock flag, post-pull lock flag, expected notice, description
+    local staged=$1 initial=$2 after=$3 announce=$4 description=$5 work status after_status='' rc
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     mkdir "$work/bin" "$work/run"
     cat >"$work/bin/bootc" <<'EOF'
 #!/bin/bash
-[[ $1 == status ]] && printf '%s\n' "$BOOTC_STATUS"
+if [[ $1 != status ]]; then
+    touch "$SNOSI_RUN_DIR/unexpected-bootc-command"
+    exit 1
+fi
+if [[ -e $SNOSI_RUN_DIR/pull-failed ]]; then
+    [[ -n $BOOTC_STATUS_AFTER ]] || exit 1
+    printf '%s\n' "$BOOTC_STATUS_AFTER"
+else
+    printf '%s\n' "$BOOTC_STATUS"
+fi
 EOF
     cat >"$work/bin/podman" <<'EOF'
 #!/bin/bash
 [[ $1 == image ]] && exit 0
+[[ $1 == pull ]] || exit 1
+touch "$SNOSI_RUN_DIR/pull-failed"
 echo 'Source image rejected: A signature was required, but no signature exists' >&2
 exit 1
 EOF
     chmod +x "$work/bin/bootc" "$work/bin/podman"
-    if [[ -n "$staged" ]]; then
-        status=$(jq -nc --arg staged "$staged" '{spec:{image:{image:"ghcr.io/frostyard/floe:latest",transport:"containers-storage"}},status:{booted:{image:{imageDigest:"sha256:booted"}},staged:{image:{imageDigest:$staged}},rollback:{image:{}}}}')
-    else
-        status=$(jq -nc '{spec:{image:{image:"ghcr.io/frostyard/floe:latest",transport:"containers-storage"}},status:{booted:{image:{imageDigest:"sha256:booted"}},staged:{},rollback:{image:{}}}}')
-    fi
+    status=$(jq -nc --arg staged "$staged" --argjson locked "$initial" '
+        {spec: {image: {image: "ghcr.io/frostyard/floe:latest", transport: "containers-storage"}},
+         status: {booted: {image: {imageDigest: "sha256:booted"}},
+                  staged: (if $staged == "" then {} else {image: {imageDigest: $staged}} end),
+                  rollback: {image: {}}}}
+        | if $staged != "" and $locked != null then .status.staged.downloadOnly = $locked else . end')
+    case $after in
+        same) after_status=$status ;;
+        unavailable) ;;
+        *) after_status=$(jq --argjson locked "$after" '.status.staged.downloadOnly = $locked' <<<"$status") ;;
+    esac
     printf 'stale=yes\n' >"$work/run/update-staged"
     set +e
     bootc_transfer_fixture "$work/run"
-    PATH="$work/bin:$PATH" BOOTC_STATUS="$status" SNOSI_RUN_DIR="$work/run" SNOSI_TRANSFER_TEST_ROOT="$work/run/transfer-fixture" "$UPDATER" >/dev/null 2>&1
+    PATH="$work/bin:$PATH" BOOTC_STATUS="$status" BOOTC_STATUS_AFTER="$after_status" \
+        SNOSI_RUN_DIR="$work/run" SNOSI_TRANSFER_TEST_ROOT="$work/run/transfer-fixture" "$UPDATER" >"$work/output" 2>&1
     rc=$?
     set -e
-    if [[ $rc -eq 0 ]] || ! grep -Fqx 'outcome=failed' "$work/run/update-check"; then
-        fail "updater records failed pull"
+    if [[ $rc -eq 0 || ! -e $work/run/pull-failed || -e $work/run/unexpected-bootc-command ]] ||
+            ! grep -Fqx 'outcome=failed' "$work/run/update-check"; then
+        fail "$description: expected a failed pull without a bootc mutation (rc=$rc; output: $(<"$work/output"))"
         return
     fi
-    if [[ -n "$staged" ]]; then
-        if grep -Fqx "digest=$staged" "$work/run/update-staged"; then pass "updater reasserts real staged deployment after pull failure"; else fail "updater reasserts real staged deployment after pull failure"; fi
+    if [[ $announce == yes ]] && grep -Fqx "digest=$staged" "$work/run/update-staged"; then
+        pass "$description"
+    elif [[ $announce == no && ! -e $work/run/update-staged ]]; then
+        pass "$description"
     else
-        if [[ ! -e "$work/run/update-staged" ]]; then pass "updater clears stale semaphore without staged deployment"; else fail "updater clears stale semaphore without staged deployment"; fi
+        fail "$description"
     fi
 }
-run_updater_fixture sha256:already-staged
-run_updater_fixture ''
+run_updater_fixture sha256:already-staged false same yes 'updater reasserts real staged deployment after pull failure'
+run_updater_fixture sha256:already-staged false true no 'updater clears stale semaphore for a now locked deployment after pull failure'
+run_updater_fixture sha256:already-staged false unavailable yes 'updater reasserts a last known unlocked deployment when status is unavailable'
+run_updater_fixture sha256:already-staged true unavailable no 'updater clears stale semaphore for a last known locked deployment when status is unavailable'
+run_updater_fixture sha256:already-staged null unavailable no 'updater clears stale semaphore when the last known lock state is unknown'
+run_updater_fixture '' false same no 'updater clears stale semaphore without staged deployment'
 
 # A failed run adds exactly one error_class line to update-check (snosi-health
 # S2, ADR-0029). The class comes from the stderr of podman or bootc, which is

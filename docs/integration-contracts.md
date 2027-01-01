@@ -144,6 +144,10 @@ unusable. The flags are `false` when bootc omits them, or empty if status is
 unavailable. These are observations from the check, not live state;
 `snosi-update-status` shows the previous version from live bootc status.
 
+When recovering from a failed pull, the stager writes `update-staged` only
+if the latest readable status shows a staged digest and `downloadOnly: false`.
+Otherwise it removes the file.
+
 `rollback-queued` means bootc has already queued a rollback for the next
 boot. The stager does not stage or unlock an update when it sees this state,
 and removes `update-staged`. Reboot to apply the rollback unless bootc also
