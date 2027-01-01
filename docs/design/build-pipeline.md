@@ -545,8 +545,10 @@ uses the older copies on rollback. Removed links stay, and
 removed Bazaar login link (`user graphical-session.target.wants/bazaar.service`)
 and the two global wants links for GNOME Keyring units masked on Trixie Snow
 and Snowfield. The three former SSH enablement records (service, socket and
-alias) are also omitted from the drift report: they represent a change to
-the new-install default, not a change to local enablement.
+alias) and the scanner socket record (`system sockets.target.wants/saned.socket`)
+are also omitted: they represent new-install defaults, not changes to local
+enablement on routine upgrades. The exemption matches those manifest entries
+only, not other target links or edits to local configuration.
 
 Without a deployment-local snapshot, reconciliation uses the legacy
 snapshot and removal report in `/var/lib/snosi` if present, without updating
