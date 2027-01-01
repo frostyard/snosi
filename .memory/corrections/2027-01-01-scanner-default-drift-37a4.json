@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "preset reconciliation and the /etc drift report",
+  "correction": "Leaving existing enablement links alone is not enough to avoid a drift warning when a new-install default changes. Reconciliation still records the manifest removal; filter only the exact former default link from the drift report so other policy removals and local edits remain visible.",
+  "evidence": "Review of 504feda1; the Snow defaults case in test/preset-reconcile-test.sh fails with the old report and passes with the exact scanner exemption.",
+  "promoted_to": "docs/design/build-pipeline.md"
+}

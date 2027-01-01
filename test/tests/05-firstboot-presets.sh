@@ -118,6 +118,10 @@ if [[ -r /usr/lib/os-release ]]; then
 fi
 case "${IMAGE_ID:-}" in
     snow|snowfield)
+        check "Snow scanner socket is disabled" \
+            bash -c 'test "$(systemctl is-enabled saned.socket)" = disabled'
+        check "Snow has no listener on TCP 6566" \
+            bash -c 'listeners=$(ss -H -ltn "sport = :6566") && [[ -z $listeners ]]'
         check "Snow ModemManager unit is enabled" bash -c 'test "$(systemctl is-enabled ModemManager.service)" = enabled'
         check "Snow ModemManager unit is active" bash -c 'test "$(systemctl is-active ModemManager.service)" = active'
         check "Snow ModemManager D-Bus alias is enabled" \

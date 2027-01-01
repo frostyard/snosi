@@ -41,6 +41,8 @@ if [[ -s "$PRESET_REMOVALS" ]]; then
         [[ "$line" == 'system multi-user.target.wants/ssh.service' ||
            "$line" == 'system sockets.target.wants/ssh.socket' ||
            "$line" == 'system sshd.service' ]] && continue
+        # The new-install scanner default also leaves routine upgrades alone.
+        [[ "$line" == 'system sockets.target.wants/saned.socket' ]] && continue
         [[ -n "$line" ]] && printf 'P\t%s\n' "$line" >> "$tmp"
     done < "$PRESET_REMOVALS"
 fi

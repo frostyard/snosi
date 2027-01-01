@@ -51,6 +51,7 @@ verify:
 	./test/os-release-links-test.sh
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/snow-ssh-default-test.py
+	python3 ./test/snow-scanner-preset-test.py
 	./test/modemmanager-preset-test.sh
 	python3 ./test/snow-printer-drivers-test.py
 	python3 ./test/docs-bootc-switch-test.py

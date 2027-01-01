@@ -335,34 +335,48 @@ if ! cmp -s "$legacy_dir/etc-drift.report" <(printf 'P\tuser %s\n' "$other_link"
     rc=1
 fi
 
-# Snow's new-install default removes exactly these three manifest lines,
-# without changing existing enablement or suppressing other SSH link removals.
-setup snow-ssh-default system
-ssh_links=(multi-user.target.wants/ssh.service sockets.target.wants/ssh.socket sshd.service)
+# Snow's new-install defaults remove these manifest lines without changing
+# existing enablement or suppressing other SSH and scanner link removals.
+setup snow-new-install-defaults system
+old_defaults=(multi-user.target.wants/ssh.service sockets.target.wants/ssh.socket sshd.service
+              sockets.target.wants/saned.socket)
+other_links=(other.target.wants/ssh.service other.target.wants/saned.socket)
 for target in multi-user.target sockets.target; do
     cp "$vendor/system/default.target" "$vendor/system/$target"
 done
 unit ssh.service multi-user.target
 printf 'Alias=sshd.service\n' >> "$vendor/system/ssh.service"
 printf '[Socket]\nListenStream=22\n[Install]\nWantedBy=sockets.target\n' > "$vendor/system/ssh.socket"
-write_manifest "${ssh_links[@]}" other.target.wants/ssh.service
-ctl enable ssh.service ssh.socket
+printf '[Socket]\nListenStream=6566\nAccept=yes\n[Install]\nWantedBy=sockets.target\n' > "$vendor/system/saned.socket"
+write_manifest "${old_defaults[@]}" "${other_links[@]}"
+ctl enable ssh.service ssh.socket saned.socket
 run
-write_manifest other.target.wants/ssh.service
+write_manifest "${other_links[@]}"
 run
+if ! cmp -s "$state_dir/preset-removals" <(printf 'system %s\n' "${old_defaults[@]}" | LC_ALL=C sort); then
+    echo "not ok - $scenario/$scope: reconcile must still record all default removals" >&2
+    rc=1
+fi
 report_removals
 if [[ -e "$legacy_dir/etc-drift.report" || -e "$legacy_dir/etc-drift.hash" ]]; then
-    echo "not ok - $scenario/$scope: no drift report for the three obsolete manifest entries" >&2
+    echo "not ok - $scenario/$scope: no drift report for the old SSH and scanner defaults" >&2
     rc=1
 fi
 expect_state ssh.service enabled
 expect_state ssh.socket enabled
 expect_state sshd.service alias
+expect_state saned.socket enabled
 : > "$manifest"
 run
+mkdir -p "$root/pristine-etc/sane.d" "$root/etc/sane.d"
+printf '# no clients configured\n' > "$root/pristine-etc/sane.d/saned.conf"
+printf 'scanner-client.example\n' > "$root/etc/sane.d/saned.conf"
 report_removals
-if ! cmp -s "$legacy_dir/etc-drift.report" <(printf 'P\tsystem other.target.wants/ssh.service\n'); then
-    echo "not ok - $scenario/$scope: other SSH link removals must still be reported" >&2
+if ! cmp -s "$legacy_dir/etc-drift.report" <({
+    printf 'M\tsane.d/saned.conf\n'
+    printf 'P\tsystem %s\n' "${other_links[@]}" | LC_ALL=C sort
+}); then
+    echo "not ok - $scenario/$scope: other link removals and local scanner edits must still be reported" >&2
     rc=1
 fi
 
