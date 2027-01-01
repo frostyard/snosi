@@ -102,10 +102,10 @@ history_subpath() { # version
 }
 
 # ---------------------------------------------------------------------------
-# Writes: dest_put_file local-src relpath [cache-control] [rclone-timeout]
+# Writes: dest_put_file local-src relpath [cache-control] [rclone-timeout] [rclone-options...]
 # Copies local-src to DEST/relpath. For local DEST: atomic copy + optional
 # ".meta.json" Cache-Control sidecar. For rclone DEST: rclone copyto with
-# --header-upload when cache-control is given.
+# --header-upload when cache-control is given and any trailing options.
 # ---------------------------------------------------------------------------
 
 _publish_rclone() { # timeout (empty for no limit) args...
@@ -118,7 +118,7 @@ _publish_rclone() { # timeout (empty for no limit) args...
     fi
 }
 
-dest_put_file() { # local-src relpath [cache-control] [rclone-timeout]
+dest_put_file() {
     local src="$1" relpath="$2" cache_control="${3:-}"
     case "$DEST_KIND" in
     local)
@@ -140,7 +140,7 @@ dest_put_file() { # local-src relpath [cache-control] [rclone-timeout]
     rclone)
         local -a args=(copyto "$src" "$DEST_RCLONE_TARGET/$relpath")
         [[ -z "$cache_control" ]] || args+=(--header-upload "Cache-Control: $cache_control")
-        _publish_rclone "${4:-}" "${args[@]}"
+        _publish_rclone "${4:-}" "${args[@]}" "${@:5}"
         ;;
     *)
         echo "Error: dest_put_file called before dest_parse" >&2

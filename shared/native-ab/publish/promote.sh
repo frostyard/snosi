@@ -325,8 +325,9 @@ else
     echo "No --purge-hook given; nothing purged (expected for local rehearsal -- see docs/native-ab-publication.md for the real Cloudflare purge command)."
 fi
 
-# Only start optional work once the index is live and purged. Use the same
-# plain upload path as for the index, but bound each optional R2 operation.
+# Start optional work after the index writes and any CDN purge. Bound each
+# optional R2 operation. Skip rclone 1.60.1's versioned post-PUT HEAD on the
+# two facts uploads: R2 can return 501 after accepting the PUT.
 # Demand a byte-for-byte candidate readback before touching the live key.
 optional_rclone_timeout=20s
 info_ready=0
@@ -343,7 +344,7 @@ if (( ${#object_names[@]} != 1 )) || ! jq -es --arg name "${object_names[0]}" '
     | {iso_version: .version, iso_name: $name, firn_version, snosi_commit: .source_commit}
 ' "$PREPARED_DIR/publication-info.json" >"$info_new"; then
     echo "::warning::Installer facts are missing or invalid; leaving $info_name unchanged." >&2
-elif ! dest_put_file "$info_new" "$info_candidate" "no-store" "$optional_rclone_timeout"; then
+elif ! dest_put_file "$info_new" "$info_candidate" "no-store" "$optional_rclone_timeout" --s3-no-head; then
     echo "::warning::Installer facts candidate upload failed; leaving $info_name unchanged." >&2
 elif ! dest_read_object "$info_candidate" "$info_readback" "$optional_rclone_timeout" || ! cmp -s "$info_new" "$info_readback"; then
     echo "::warning::Installer facts candidate readback failed; leaving $info_name unchanged." >&2
@@ -369,7 +370,7 @@ if [[ "$KEEP_CANDIDATE" == 0 ]]; then
 fi
 
 if (( info_ready )); then
-    if dest_put_file "$info_readback" "$product_dir/$info_name" "no-store" "$optional_rclone_timeout"; then
+    if dest_put_file "$info_readback" "$product_dir/$info_name" "no-store" "$optional_rclone_timeout" --s3-no-head; then
         echo "Published $info_name for $PUB_VERSION."
     else
         echo "::warning::Live installer facts upload failed; ISO promotion is unaffected." >&2
