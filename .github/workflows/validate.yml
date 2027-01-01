@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -57,7 +57,7 @@ jobs:
 
       - name: Install pinned tools
         # mise.toml and mise.lock pin shellcheck.
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: true
           cache: true
@@ -769,7 +769,7 @@ jobs:
           persist-credentials: false
 
       - name: setup-mkosi
-        uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
+        uses: systemd/mkosi@77918b9a881b669db5dfc2ea2105906037430206 # main 2026-11-26
 
       - name: Validate mkosi configuration summaries
         run: |

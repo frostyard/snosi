@@ -181,7 +181,7 @@ jobs:
         run: echo "tag=$(date +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
       - name: setup-mkosi
-        uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
+        uses: systemd/mkosi@77918b9a881b669db5dfc2ea2105906037430206 # main 2026-11-26
 
       - name: Verify attested sysext downloads
         # First-party debs pinned in shared/download/sysext-checksums.json with
@@ -382,7 +382,7 @@ jobs:
         run: echo "tag=$(date +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
       - name: setup-mkosi
-        uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
+        uses: systemd/mkosi@77918b9a881b669db5dfc2ea2105906037430206 # main 2026-11-26
 
       - name: Verify attested sysext downloads
         # The same check as the build job (ADR-0024): the forky build
@@ -521,7 +521,7 @@ jobs:
         run: echo "tag=$(date +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
       - name: setup-mkosi
-        uses: systemd/mkosi@38f0430101a3884733596d0c012477198457bc02 # main 2026-11-26
+        uses: systemd/mkosi@77918b9a881b669db5dfc2ea2105906037430206 # main 2026-11-26
 
       - name: Verify attested sysext downloads
         # The same check as the build job (ADR-0024): the forky build
