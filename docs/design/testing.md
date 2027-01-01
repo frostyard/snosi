@@ -228,7 +228,7 @@ signature checks are stubbed.
 suites with the shipped transfer patterns and checks each transfer's source
 directory and current symlink setting. It does not fetch or install a sysext.
 `test/snosi-stream-test.sh` drives `snosi-stream` (ADR-0042) with
-PATH stubs for `bootc`, `podman` and `systemctl` and a fixture os-release
+PATH stubs for deployment commands and a fixture os-release
 behind the paired hook `SNOSI_STREAM_TEST_HOOKS=1`, and proves the pairing:
 hooks=1 without `SNOSI_STREAM_OS_RELEASE` exits 2 before the root check, and
 the os-release alone leaves the root check in force (ADR-0009 class 3). It
@@ -247,7 +247,10 @@ unlocked deployment staged it reports that a deployment is staged that is not
 download-only and applies at the next reboot, without attributing its origin;
 and when the status read fails it says the state is unknown. It also pins the
 command's source: one `readonly BOOTC_POLICY=` line, no `--policy` and no
-`POLICY:-`.
+`POLICY:-`. In the rollback branch it checks full sync before the device
+flush, and both before completion output or reboot. It covers a missing or
+invalid boot identity and a failed sync. The stub test does not exercise a
+real boot device ([ADR-0082](../adr/0082-flush-the-boot-partition-after-a-stream-rollback.md)).
 `test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
 fixture trees and checks the vendor drop-in directives and profile wiring
 for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
