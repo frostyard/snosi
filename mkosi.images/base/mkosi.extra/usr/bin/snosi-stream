@@ -269,6 +269,32 @@ report_failed_switch() { # rc
     exit 1
 }
 
+boot_partition_device() {
+    local LC_ALL=C raw uuid='' i hex='(3[0-9]00|4[1-6]00|6[1-6]00)'
+    # Read efivarfs sequentially: four attribute bytes, then a UTF-16LE
+    # UUID with an optional NUL. Read one byte past the longest valid value.
+    raw=$(od -An -v -tx1 -N79 -- /sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f 2>/dev/null) || return 1
+    raw=${raw//[[:space:]]/}
+    raw=${raw:8}
+    [[ $raw =~ ^${hex}{8}(2d00${hex}{4}){3}2d00${hex}{12}(0000)?$ ]] || return 1
+    for ((i = 0; i < 144; i += 4)); do
+        printf -v uuid '%s%b' "$uuid" "\\x${raw:i:2}"
+    done
+    printf '/dev/disk/by-partuuid/%s\n' "${uuid,,}"
+}
+
+flush_rollback_boot() {
+    local device
+    sync || return 1
+    if ! device=$(boot_partition_device) ||
+            [[ $(LC_ALL=C stat -Lc %F -- "$device" 2>/dev/null) != 'block special file' ]]; then
+        echo 'snosi-stream: cannot identify the boot partition via LoaderDevicePartUUID; device cache flush skipped.' >&2
+        return 0
+    fi
+    # With a file argument and no -f, GNU sync calls fsync on the open device.
+    sync -- "$device"
+}
+
 if already_follows; then
     report_already_follows
 fi
@@ -343,13 +369,24 @@ fi
 # (ADR-0042).
 rollback_digest=$(jq -r '.status.rollback.image.imageDigest // empty' <<<"$status")
 rollback_ref=$(jq -r '.status.rollback.image.image.image // empty' <<<"$status")
+rollback_output=''
 if [[ -n $rollback_digest && $pulled == "$rollback_digest" ]]; then
     if [[ $rollback_ref != "$target" ]]; then
         echo "snosi-stream: the pulled image $pulled is the rollback deployment, but that deployment follows '${rollback_ref:-none}', not $target; a rollback would leave this machine on another stream. Refusing." >&2
         exit 1
     fi
     echo "The pulled image is the rollback deployment ($rollback_ref), and bootc refuses that switch. Rolling back."
-    bootc rollback
+    # Hold back bootc's own "Next boot" message until after the flush.
+    rollback_output=$(bootc rollback) || {
+        rollback_rc=$?
+        [[ -z $rollback_output ]] || printf '%s\n' "$rollback_output"
+        exit "$rollback_rc"
+    }
+    if ! flush_rollback_boot; then
+        echo 'snosi-stream: rollback is set, but writes to disk could not be confirmed. It may not survive a power cut. Restart normally; do not force the computer off.' >&2
+        transfer_complete || true
+        exit 1
+    fi
 else
     # Refuse when the local tag no longer names the image the strict policy
     # accepted. The check is cheap but NOT atomic: bootc resolves the mutable
@@ -411,6 +448,7 @@ transfer_complete
 
 # Only a successful switch or rollback reaches here, so a failed run never
 # reboots (ADR-0042).
+[[ -z $rollback_output ]] || printf '%s\n' "$rollback_output"
 echo "The new deployment ($pulled) applies at the next reboot."
 if [[ $REBOOT -eq 1 ]]; then
     systemctl reboot
