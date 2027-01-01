@@ -1,2 +1,2 @@
 ### Fixed
-- New Snow installs with core apps get Firefox even if you skip the first-run suggestions.
+- Firefox is now part of the core app set for new Snow and Snowfield installs.

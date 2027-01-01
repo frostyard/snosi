@@ -17,7 +17,7 @@ before changing an interface.
 | `frostyard-updex` deb | Base sysext `.feature`/`.transfer` registrations and chairlift | Per-component systemd-sysupdate discovery and Updex's CLI/Go SDK schema; keep the component-capable release ahead of clients. |
 | `frostyard-updex` deb (`updex system-image-server`, hidden) | `snosi-system-image@.service` in base | One accepted connection on descriptor 3. `Upgrade` runs `/usr/libexec/bootc-update-stage` and reads its last line; `RollBack` selects the next boot under the same lock and requires its own polkit action. See the [Varlink contract](specs/system-image-varlink.md). 🟢 `system-image-server.chroot` fails an image build with `frostyard-updex` below 2.8.0 or without the command. |
 | `frostyard-chairlift` deb | Snow/Snowfield and Sundog package sets | Desktop feature UI; the retired native OS firstboot backend does not ship. |
-| `frostyard-chairlift` deb (`/usr/bin/chairlift-first-run`, chairlift ADR-0014) | Snow tree autostart entry `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` | `Type=Application`, only the keys `Name`, `GenericName`, `Comment` (and their localized forms), `Exec`, `Icon`, `Terminal=false`, `NoDisplay`, `StartupNotify`, `Categories` and `Version` (no `TryExec`, `OnlyShowIn`, `Hidden` or other launch condition), `Exec=/usr/bin/chairlift-first-run` exactly, and the program executable by every user; the program gates on `${XDG_CONFIG_HOME:-~/.config}/chairlift/first-run.done` or the legacy `snow-first-setup.done`, and `--mark-done` writes both. The deb ships no autostart entry. 🟢 `first-login.finalize` fails Snow/Snowfield without the executable, with another `Exec`, or with zero or two first-login entries ([ADR-0028](adr/0028-first-login-runs-chairlift-first-run.md)). It also requires installed `frostyard-chairlift` at least 0.19.0 so the new Thunderbird offer detects installs under the retired ID. |
+| `frostyard-chairlift` deb (`/usr/bin/chairlift-first-run`, chairlift ADR-0014) | Snow tree autostart entry `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` | `Type=Application`, only the keys `Name`, `GenericName`, `Comment` (and their localized forms), `Exec`, `Icon`, `Terminal=false`, `NoDisplay`, `StartupNotify`, `Categories` and `Version` (no `TryExec`, `OnlyShowIn`, `Hidden` or other launch condition), `Exec=/usr/bin/chairlift-first-run` exactly, and the program executable by every user; the program gates on `${XDG_CONFIG_HOME:-~/.config}/chairlift/first-run.done` or the legacy `snow-first-setup.done`, and `--mark-done` writes both. The deb ships no autostart entry. 🟢 `first-login.finalize` fails Snow/Snowfield without the executable, with another `Exec`, or with zero or two first-login entries ([ADR-0028](adr/0028-first-login-runs-chairlift-first-run.md)). It also requires installed `frostyard-chairlift` at least 0.23.0 for Welcome’s [installed-app detection](https://github.com/frostyard/chairlift/pull/500). |
 | Snow tree `/usr/share/snow/first-run/apps.json` | chairlift first run (`first_run_apps_group`, default `apps_path`) | First-setup's shape: category → `[{name, id, active?}]`, `active` defaults to true, ids are valid Flatpak application IDs and unique. Snosi ships no chairlift config. At most 1 MiB. 🟢 `first-login-check.py` (finalize and `test/first-login-trigger-test.sh`) fails the build on every fault chairlift's `LoadApps`/`ParseApps` rejects, and also on a duplicate JSON key or an empty category key; chairlift hides the Apps step on a bad list. |
 | Snow tree `/usr/share/snow/bundles/*.Brewfile` | ChairLift Apps → Bundles and `brew bundle --file=PATH` on Snow and Snowfield | ChairLift scans the directory, reads the first-line comment and previews package names; no fixed CLI filename. Homebrew installs the whole file on request. `test/snow-brew-bundles.test.mjs` checks the plain, tap-free catalog format and unique package names ([ADR-0062](adr/0062-ship-small-homebrew-bundles.md)). |
 | frostyard/apt-publisher | Snosi APT sandbox (`frostyard.sources`) | Signed `trixie` indexes (components `main` and `image`) under `https://repository.frostyard.org/debian/`, signed with the same `frostyard.gpg` key; a `build` dispatch to Snosi after each publication from a producer that notifies it. |
@@ -264,12 +264,12 @@ Sources are `flatpaks/snow.json` (Snow and Snowfield) and
 `flatpaks/sundog.json`; Floe maps to no file and carries no label key.
 
 With core apps enabled, Firn requests Firefox for Snow and Snowfield at
-install time, independent of the first-login app choices. Turning core apps
-off does not request Firefox from this set. The first-login list still
-includes it for people who do not have it. To avoid a second copy, the
-first-run consumer must skip Firefox when it is already installed in either
-the system or user Flatpak installation. Firefox's Flatpak supplies the web
-link associations; Snosi does not set a browser preference for the user.
+install time. Turning core apps off skips that request. Keep Firefox in the
+first-login list so Welcome can still offer it. Welcome 0.23.0 marks
+suggestions it finds in the system or user Flatpak installation as already
+installed, without an install switch
+([ChairLift #500](https://github.com/frostyard/chairlift/pull/500)). Snosi
+does not set a browser preference for the user.
 
 `flatpaks/core-flatpaks.py` holds the product mapping, validates the files
 (Flatpak application IDs, names, no duplicates, no empty set), prints each

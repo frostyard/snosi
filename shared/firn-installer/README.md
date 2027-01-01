@@ -317,9 +317,6 @@ Snow's set, is gone, and `test/firn-installer-iso-test.sh --static`
 keeps it off the medium.
 
 The optional seed reads the app IDs directly from `flatpaks/snow.json`,
-including Firefox. Rebuild an older seed to include it for offline use.
+including Firefox. Rebuild an older seed to add Firefox.
 The seed is Snow's set only: Firn copies the whole seeded installation,
-so seeding other products' sets would put them on every install. On a
-seedless install with core apps enabled, Firn downloads Firefox and any
-missing runtime refs; if it cannot reach Flathub, it reports missing apps
-in the install summary rather than failing the OS install.
+so seeding other products' sets would put them on every install.
