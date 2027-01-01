@@ -342,8 +342,9 @@ It also checks the Snow composition and package list, plus the manifest entries
 that first boot and preset reconciliation consume; live modem and VM evidence
 stay in the separate VM suites.
 `test/snow-scanner-preset-test.py` exercises the scanner socket preset and
-manual enablement with `systemctl --root` for the product preset trees. The
-first-boot guest test checks Snow and Snowfield for a listener on TCP 6566.
+manual enablement with `systemctl --root` for all four product preset trees
+on both suites. The first-boot guest test checks for a disabled scanner
+socket and no listener on TCP 6566 on each product.
 `test/xfs-healer-preset-test.sh` keeps the root instance of forky's
 `xfs_healer@.service` disabled
 ([#1326](https://github.com/frostyard/snosi/issues/1326)): its

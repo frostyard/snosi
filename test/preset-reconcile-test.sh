@@ -335,22 +335,42 @@ if ! cmp -s "$legacy_dir/etc-drift.report" <(printf 'P\tuser %s\n' "$other_link"
     rc=1
 fi
 
-# Snow's new-install defaults remove these manifest lines without changing
-# existing enablement or suppressing other SSH and scanner link removals.
-setup snow-new-install-defaults system
+scanner_socket() {
+    cp "$vendor/system/default.target" "$vendor/system/sockets.target"
+    printf '[Socket]\nListenStream=6566\nAccept=yes\n[Install]\nWantedBy=sockets.target\n' > "$vendor/system/saned.socket"
+    printf '[Install]\nAlso=saned.socket\n' > "$vendor/system/saned@.service"
+}
+scanner_preset="$repo/shared/floe/tree/usr/lib/systemd/system-preset/09-floe-scanner.preset"
+
+# With no previous manifest, reconciliation only seeds its snapshot.
+setup fresh-scanner-default system
+scanner_socket
+cp "$scanner_preset" "$vendor/system-preset/"
+ctl preset-all
+write_manifest
+run
+expect_state saned.socket disabled
+report_removals
+if [[ -s "$state_dir/preset-removals" || -e "$legacy_dir/etc-drift.report" || -e "$legacy_dir/etc-drift.hash" ]]; then
+    echo "not ok - $scenario/$scope: no drift report for the fresh scanner default" >&2
+    rc=1
+fi
+
+# New-install defaults remove these manifest lines without changing existing
+# enablement or suppressing other SSH and scanner link removals.
+setup new-install-defaults-upgrade system
 old_defaults=(multi-user.target.wants/ssh.service sockets.target.wants/ssh.socket sshd.service
               sockets.target.wants/saned.socket)
 other_links=(other.target.wants/ssh.service other.target.wants/saned.socket)
-for target in multi-user.target sockets.target; do
-    cp "$vendor/system/default.target" "$vendor/system/$target"
-done
+cp "$vendor/system/default.target" "$vendor/system/multi-user.target"
 unit ssh.service multi-user.target
 printf 'Alias=sshd.service\n' >> "$vendor/system/ssh.service"
 printf '[Socket]\nListenStream=22\n[Install]\nWantedBy=sockets.target\n' > "$vendor/system/ssh.socket"
-printf '[Socket]\nListenStream=6566\nAccept=yes\n[Install]\nWantedBy=sockets.target\n' > "$vendor/system/saned.socket"
+scanner_socket
 write_manifest "${old_defaults[@]}" "${other_links[@]}"
 ctl enable ssh.service ssh.socket saned.socket
 run
+cp "$scanner_preset" "$vendor/system-preset/"
 write_manifest "${other_links[@]}"
 run
 if ! cmp -s "$state_dir/preset-removals" <(printf 'system %s\n' "${old_defaults[@]}" | LC_ALL=C sort); then

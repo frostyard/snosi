@@ -376,6 +376,17 @@ printers need no driver. Snow and Snowfield also include the Brother laser
 Printers that need downloaded firmware (HP LaserJet 1000, 1005, 1018, 1020,
 P1005-P1008, P1505) don't work on Snow.
 
+### Share a scanner on the network
+
+The image presets leave scanner sharing off on new Snow, Snowfield, Floe
+and Sundog installs. This is a first-boot default, not a change to your
+scanner sharing settings on routine image updates.
+
+To share a scanner, list the computers you want to allow in
+`/etc/sane.d/saned.conf`, then run `sudo systemctl enable --now saned.socket`.
+This is for network sharing, not for scanning from the computer the scanner
+is connected to.
+
 ### Pair a phone on Snow
 
 Snow and Snowfield include GSConnect. To turn it on for your account, run
