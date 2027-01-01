@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Snow GSConnect activation guard",
+  "correction": "GNOME Shell can report the image extension active before the new enabled setting is visible to an activated process. Wait briefly for the settings to agree with Shell before starting, without opening a listener or admitting the process on Shell state alone.",
+  "evidence": "VM report for 13179ad4 reproduced enablement failures on Trixie and Forky, more often under disk load; test/snow-gsconnect-test.py delays each enabling write and checks no listener opens before it arrives.",
+  "promoted_to": "docs/design/build-pipeline.md"
+}

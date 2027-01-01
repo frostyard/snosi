@@ -376,6 +376,41 @@ printers need no driver. Snow and Snowfield also include the Brother laser
 Printers that need downloaded firmware (HP LaserJet 1000, 1005, 1018, 1020,
 P1005-P1008, P1505) don't work on Snow.
 
+### Pair a phone on Snow
+
+Snow and Snowfield include GSConnect. To turn it on for your account, run
+`gnome-extensions enable gsconnect@andyholmes.github.io` in your GNOME session.
+Then open **GSConnect → Mobile Settings** in Quick Settings. Open KDE Connect on
+your phone on the same local network, select your computer, and accept the
+pairing request. If you have disabled extensions globally, turn them back on
+first. If the GSConnect tile is off, turn it on too.
+
+Mobile Settings may still show **Browser Add-Ons** links. Ignore them: Snow
+does not ship the browser helper those add-ons need. Phone pairing does not
+require a browser add-on.
+
+While on, GSConnect normally binds UDP and TCP port **1716**. If the TCP port is
+busy it can use TCP **1717–1764**; transfers can listen on TCP **1739–1764**.
+Snow does not configure a firewall for this. Turn the tile off or run
+`gnome-extensions disable gsconnect@andyholmes.github.io` to close the image
+service and its listeners without signing out. While GSConnect is on, it stays
+connected when you lock the screen by default. Turn off the keep-alive setting
+in Mobile Settings to disconnect on lock instead.
+
+The image does not register GSConnect as an `sms:` or `tel:` handler or add a
+GSConnect entry to Files or the app grid. A link goes to another installed
+handler if there is one; otherwise the calling app reports no handler or offers
+an app chooser. A previously saved choice for GSConnect may fail to open while
+it is off; pick another handler if needed.
+
+Upgrades do not remove copies installed into your home directory, their
+activation files, or saved extension settings. A saved GSConnect enable choice
+can still take effect; a user copy or its leftover activation files can also
+override the image's copy. The off/listener guarantee applies only to the
+image-provided service. To switch from a manual install, disable and remove
+that copy and its leftover user activation files, then sign out and back in
+before enabling the image copy.
+
 ## Try the next Debian release (forky)
 
 Each bootc product also has a forky stream: the same composition, built on

@@ -1,0 +1,4 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+exec /usr/bin/python3 "${SRCDIR:?SRCDIR must name the source tree}/shared/snow/finalize/gsconnect-package.py"

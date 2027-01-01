@@ -74,6 +74,7 @@ required before declaring the deployment contract proven.
 ## References
 
 - Shapes: [build pipeline](../design/build-pipeline.md)
+- Proposed refinement for `info`: [ADR-0080](0080-preserve-old-dpkg-file-lists.md)
 - Builds on: [ADR-0001](0001-var-factory-state-outcome-maps.md)
 - Issue: [#1138](https://github.com/frostyard/snosi/issues/1138)
 - Design review: [PR #1149](https://github.com/frostyard/snosi/pull/1149#pullrequestreview-5641414745)

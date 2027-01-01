@@ -4,9 +4,6 @@
 # OCI manifest annotation and the image config label, and that both equal the
 # expected version (frostyard/snosi#1125).
 #
-# bootc reads the image version from the manifest annotation. A config label
-# alone leaves `bootc status` reporting a null version, so both are required.
-#
 # Usage: check-image-version.sh IMAGE_REF EXPECTED_VERSION [AUTH_FILE]
 #
 # IMAGE_REF is a skopeo transport reference, for example

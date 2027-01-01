@@ -132,9 +132,8 @@ jobs:
         run: ./test/core-flatpaks-test.sh
 
       - name: Validate image version annotation
-        # bootc reads the image version from the OCI manifest annotation, not
-        # the config label (frostyard/snosi#1125). Pin the label/annotation
-        # contract, the os-release consistency check and the lane wiring.
+        # Check the label/annotation contract, the os-release consistency
+        # check and the lane wiring.
         run: ./test/image-version-annotation-test.sh
 
       - name: Validate Firn ISO Forky sandbox
@@ -178,8 +177,10 @@ jobs:
       - name: Install GIO MIME fixture dependencies
         run: sudo apt-get update && sudo apt-get install --yes libglib2.0-bin shared-mime-info desktop-file-utils python3-gi
 
-      - name: Validate Snow GNOME extension compatibility
-        run: node --test test/snow-gnome-extensions.test.mjs
+      - name: Validate Snow GNOME extension compatibility and GSConnect opt-in
+        run: |
+          node --test test/snow-gnome-extensions.test.mjs
+          /usr/bin/python3 ./test/snow-gsconnect-test.py
 
       - name: Validate Snow default applications
         # Static and GIO fixtures cover Snow's system defaults, user precedence,

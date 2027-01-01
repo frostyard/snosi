@@ -283,6 +283,11 @@ required_coverage = {
     "mkosi.images/base/mkosi.extra/usr/libexec/snosi-network-is-metered": "update-verification",
     "shared/composition/snow/mkosi.conf": "update-verification",
     "shared/packages/snow/mkosi.conf": "update-verification",
+    "shared/snow/finalize/gsconnect-package.chroot": "publication",
+    "shared/snow/finalize/gsconnect-package.py": "publication",
+    "shared/snow/finalize/gsconnect-guard.mjs": "publication",
+    "shared/snow/finalize/gsconnect-lock-mode.mjs": "publication",
+    "shared/snow/finalize/gnome-extensions.mjs": "publication",
     "shared/snow/tree/usr/libexec/snow-flatpak-update": "update-verification",
     "shared/snow/tree/usr/lib/systemd/user/snow-flatpak-update.service": "update-verification",
     "shared/snow/tree/usr/lib/systemd/user/snow-flatpak-update.timer": "update-verification",
@@ -370,6 +375,23 @@ completion_coverage = {
     "shared/snow/scripts/postinstall/brew-completion.chroot": "authentication",
     "shared/snow/tree/etc/bash_completion.d/snow-brew.sh": "authentication",
 }
+dpkg_coverage = (
+    "shared/outformat/image/dpkg.conf",
+    "shared/outformat/image/finalize/package-metadata.finalize",
+    "shared/outformat/image/tree/usr/libexec/snosi-dpkg-info-migrate",
+    "shared/outformat/image/tree/usr/lib/systemd/system/snosi-dpkg-info-migrate.service",
+    "shared/outformat/image/tree/usr/lib/systemd/system/systemd-tmpfiles-setup.service.wants/snosi-dpkg-info-migrate.service",
+    "mkosi.images/base/mkosi.extra/usr/lib/tmpfiles.d/dpkg.conf",
+    "mkosi.images/base/mkosi.extra/usr/lib/tmpfiles.d/apt.conf",
+    "shared/snow/tree/usr/lib/tmpfiles.d/apt.conf",
+    "shared/floe/tree/usr/lib/tmpfiles.d/apt.conf",
+    "shared/composition/floe/mkosi.conf",
+    "shared/composition/snow/mkosi.conf",
+    "shared/composition/sundog/mkosi.conf",
+)
+for path in dpkg_coverage:
+    if "destructive-disk-operations" not in covering_boundaries(entries, path):
+        fail(f"{path} must have destructive-disk-operations coverage")
 for path, boundary in (*required_coverage.items(), *completion_coverage.items()):
     covering = covering_boundaries(entries, path)
     if boundary not in covering:
@@ -402,7 +424,7 @@ for glob in globs:
         if not matched:
             fail(f"stale risk-path glob: {glob}")
 
-coverage_paths = required_coverage.keys() | completion_coverage.keys()
+coverage_paths = required_coverage.keys() | completion_coverage.keys() | set(dpkg_coverage)
 for path in sorted(coverage_paths):
     if path not in tracked_files:
         fail(f"coverage path {path} is not a tracked file; update the coverage list")

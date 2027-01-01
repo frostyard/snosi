@@ -16,11 +16,20 @@ the main image finalize. It copies the full dpkg database into
 `/usr/lib/sysimage/dpkg`, then installs `shared/outformat/image/dpkg.conf` as
 `/usr/lib/tmpfiles.d/dpkg.conf`. Installing this rule after the snapshot is
 essential: mkosi runs tmpfiles before finalizers, when base and product roots
-still need a normal writable database. The shipped rule maintains per-file `L+`
-links for `status`, `info`, `triggers`, `diversions`, `available` and
-`arch-native` from `/var/lib/dpkg` to that snapshot. At boot it replaces stale
-identity files and populated directories; repeated runs repair the same links.
-See [ADR-0021](../adr/0021-query-deployment-package-metadata.md).
+still need a normal writable database. The shipped config uses `L+` for `status`,
+`triggers`, `diversions`, `available` and `arch-native`, and non-replacing `L`
+for `info`, targeting the deployment snapshot. `dpkg.conf` owns these paths
+and the dpkg directory rules; `apt.conf` must not claim any of them because
+it sorts first. The finalizer rejects a second rule for any of those paths.
+See [ADR-0021](../adr/0021-query-deployment-package-metadata.md) and its
+[`info` migration amendment](../adr/0080-preserve-old-dpkg-file-lists.md).
+
+The vendor wants link for `systemd-tmpfiles-setup.service` pulls in
+`snosi-dpkg-info-migrate.service` before tmpfiles. Its helper renames any
+real `/var/lib/dpkg/info` directory to `/var/lib/dpkg/info.saved.XXXXXXXX/info`
+(the randomly named parent is root-only). It leaves existing backups alone
+and has no copy-and-delete fallback. The `L` rule does not remove a directory
+if the migration fails or is skipped.
 
 The parent `/var/lib/dpkg` remains a real directory. `alternatives/`,
 `statoverride`, `lock*`, `updates/` and `parts/` remain real writable state.
@@ -41,8 +50,12 @@ The frozen `/usr/share/frostyard/<image>.packages.txt` API is unchanged.
 Run `python3 test/live/package-metadata.py` after a fresh installation, two
 successive image updates, and rollback: it compares package queries and apt
 against the frozen inventory and running systemd/bootc versions, and checks
-the link layout. Fixture coverage in `test/package-metadata-test.py` does not
-replace these live lifecycle checks.
+the link layout. For the `info` migration, also capture `dpkg -S` stdout,
+stderr and exit status before and after updating from a published image with
+a stale real `info` directory. Query a file listed by the new deployment and
+check that the old directory's contents and administrator state survive.
+Repeat on trixie and forky and check the link and lookup on a fresh install.
+`test/package-metadata-test.py` exercises scratch roots, not live boot ordering.
 
 
 ## Configuration and script phases
@@ -151,7 +164,9 @@ Image builds have four phases, in order:
    A factory-enabled extension in `/usr/share/gnome-shell/extensions` must
    ship `extension.js` and `metadata.json` with the matching UUID and Shell
    major. The guard names each mismatch and stops the build without changing
-   settings or metadata. The guard allows one extension to be absent from
+   settings or metadata. It also checks the presence and compatibility of the
+   opt-in GSConnect extension and rejects it in the factory-enabled list.
+   The guard allows one extension to be absent from
    the image: `intuneme extension install` installs it per user under
    `~/.local/share/gnome-shell/extensions/`. This checks compatibility
    declarations, not whether an extension works in a running GNOME session.
@@ -221,6 +236,42 @@ and existing account/state handling. Sysext factory `/etc` captures must
 match only tmpfiles `C` targets; copying the buildroot's full `/etc` would
 publish sensitive base state. See [sysext design](sysexts.md).
 
+### GSConnect
+
+[ADR-0078](../adr/0078-ship-gsconnect-without-background-activation.md) keeps
+Debian's GSConnect installed but outside the factory-enabled list on Snow and
+Snowfield. `gsconnect-package.chroot` accepts only reviewed Debian payloads:
+62-1+deb13u1 on Trixie (GNOME Shell 48) and 74-1 on Forky (GNOME Shell 51).
+It verifies the installed checksum manifest and the activation files it uses,
+then inserts the opt-in check before the daemon or preferences code runs.
+For a Debian update, review the new payload and activation paths on both suites
+before updating those checks.
+
+The extension's normal session D-Bus service and Quick Settings preferences
+entry go through the guard. Both desktop entries stay hidden. The image
+removes the SMS/telephone MIME declarations and their runtime registration
+and rebuilds the MIME cache. It drops the Files provider, browser native
+messaging host, and extension-list preferences shortcut. It does not install
+the optional Debian browser integration package or run upstream's cleanup of
+user activation files.
+
+The guard requires the UUID to be enabled and not disabled in Shell settings,
+the global extension switch and GSConnect tile to be on, and GNOME Shell to
+report the system copy as active before the daemon or preferences can run.
+If Shell already reports it active but the guard still sees the previous dconf
+values, the guard waits up to ten seconds for all settings to agree. It
+opens no listener while waiting and checks Shell again before starting. An
+unreadable or inactive Shell state does not grant opt-in. The process exits on
+opt-out, if Shell leaves the session,
+or if the session bus closes. Shell also reports its unlock-dialog mode via
+a read-only endpoint provided by the system extension. An already-running
+process can survive Shell temporarily deactivating the extension at lock only
+while the upstream `keep-alive-when-locked` preference is on; it must see the
+extension return to active after unlock. Lock does not permit a cold start.
+This policy gates the
+installed service, not executables or activation files already in a user's home.
+See [pairing and network behavior](../installing.md#pair-a-phone-on-snow).
+
 ## Suite-specific content
 
 The Debian release is a build input
@@ -233,7 +284,7 @@ when the forky fragments are cut out. The suite-specific content today:
 
 | Content | Trixie | Forky |
 | --- | --- | --- |
-| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.5 / 2026.7 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.5 / 2026.7 `~deb14`, `libgpgme45` |
+| bootc/libostree pair and libgpgme | `shared/packages/bootc/trixie.conf`: 1.17.7 / 2026.8 `~deb13`, `libgpgme11t64` | `shared/packages/bootc/forky.conf`: 1.17.7 / 2026.8 `~deb14`, `libgpgme45` |
 | Bootc host tools (`sg`, `newgrp`, `lsmem`, `script`, `renice`, `nmtui`) | `login`, `util-linux`, `bsdutils` and `network-manager` supply the commands | `shared/suite/forky/host-tools.conf` selects `util-linux-extra`, `bsdutils` and `network-manager-tui` in all four bootc products; `host-tools.finalize.chroot` checks the executables in each finished root |
 | Secure assembly contract (`/usr/lib/snosi/bootc-secure.json`) | `shared/bootc-secure/tree` | `shared/bootc-secure/suite/forky/tree`, added after the shared tree by `shared/bootc-secure/forky.conf` |
 | Isolation pin (forky source, `n=forky` at 50) | `shared/bootc-secure/trixie.conf` adds `shared/bootc-secure/package-manager` | not read: the forky suite sandbox gives the forky source |
@@ -334,7 +385,7 @@ second digest probe must agree. No post-assembly chunk pass is permitted.
 The assembler runs ukify inside the pinned candidate, offline, with
 read-only credential binds, a public-only writable work area and no retained
 private material. ukify embeds the candidate's `/usr/lib/os-release` as `.osrel`.
-bootc 1.17.5 makes the BLS title from `PRETTY_NAME` plus `VERSION_ID`,
+bootc makes the Type #2 BLS title from `PRETTY_NAME` plus `VERSION_ID`,
 and records `VERSION_ID` separately as the entry version. Snow's finalizer
 includes its numeric `IMAGE_VERSION` in `PRETTY_NAME` so a user can tell
 which Snow build to select when rolling back. Neither the suite version
@@ -458,9 +509,10 @@ network or a mutable dpkg database.
 
 Published images carry `org.opencontainers.image.version` as both a config
 label and a manifest annotation, and both equal the image's os-release
-`IMAGE_VERSION`. bootc reads the version from the manifest annotation, so
-`shared/outformat/image/check-image-version.sh` checks the packaged image
-and the pushed digest.
+`IMAGE_VERSION`. For composefs deployments, bootc 1.17.7 prefers the image
+config labels and falls back to the manifest annotation.
+`shared/outformat/image/check-image-version.sh` still checks both fields on
+the packaged image and on the pushed digest.
 
 The `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh` sidecar
 library writes an identity-bound, write-once package inventory and atomically
