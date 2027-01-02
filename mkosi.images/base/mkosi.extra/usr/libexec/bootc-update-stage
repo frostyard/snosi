@@ -27,6 +27,11 @@ source "${BASH_SOURCE[0]%/*}/../lib/snosi/bootc-transfer.sh"
 transfer_paths
 CHECK="$RUN_DIR/update-check"
 NOTICE="$RUN_DIR/update-staged"
+SPACE_FAILURE="$RUN_DIR/update-space-failure"
+space_state_dir=/var/lib/snosi
+# The transfer fixtures clear simulated /run without clearing this state.
+[[ -z ${SNOSI_TRANSFER_TEST_ROOT:-} ]] || space_state_dir="${RUN_DIR%/*}/persistent"
+SPACE_SUCCESS="$space_state_dir/update-space-success"
 check_status=null
 downloaded=false
 confirmed_unlocked=false
@@ -135,6 +140,21 @@ if [[ -r /usr/lib/os-release ]]; then
     running_version=$(. /usr/lib/os-release && echo "${IMAGE_VERSION:-}")
 fi
 
+reset_space_notice() {
+    local stamp tmp
+    rm -f -- "$SPACE_FAILURE" || return 1
+    # A success invalidates all per-user acknowledgements, even for users
+    # who were logged out. Only success writes to the persistent filesystem.
+    stamp=$(cat /proc/sys/kernel/random/uuid) || return 1
+    (umask 022; mkdir -p -- "$space_state_dir") || return 1
+    tmp=$(mktemp "$space_state_dir/.update-space-success.XXXXXX") || return 1
+    if printf '%s\n' "$stamp" >"$tmp" && mv -fT -- "$tmp" "$SPACE_SUCCESS"; then
+        return 0
+    fi
+    rm -f -- "$tmp"
+    return 1
+}
+
 write_check() { # outcome [error_class]
     local versions tmp checked_at
     # Display only. Control characters in image metadata could break the
@@ -154,6 +174,30 @@ write_check() { # outcome [error_class]
         # Only outcome=failed carries a class (snosi-health S2, ADR-0029).
         { [[ -z ${2:-} ]] || printf 'error_class=%s\n' "$2"; }
     } >"$tmp" && chmod 0644 "$tmp" && mv -fT -- "$tmp" "$CHECK"; then
+        if [[ $1 != failed ]] &&
+                [[ ${SNOSI_UPDATE_BACKGROUND:-} == 1 || -x /usr/libexec/bootc-update-space-notify || -e $SPACE_FAILURE || -e $SPACE_SUCCESS ]]; then
+            reset_space_notice || echo 'WARNING: could not reset the update space notice' >&2
+        fi
+        return 0
+    fi
+    rm -f -- "$tmp"
+    return 1
+}
+
+# Keep the space failure separate from the last check: a later network
+# failure must neither emit an alert nor hide a pending space alert at login.
+# Use the manifest already probed before the pull, or the pulled digest if
+# no probe succeeded. An unknown digest isn't evidence of a new update.
+write_space_failure() {
+    local digest=${remote_digest:-${pulled:-}} previous="" previous_success="" success tmp
+    success=$(cat -- "$SPACE_SUCCESS" 2>/dev/null) || success=-
+    if [[ -z $digest && -r $SPACE_FAILURE ]]; then
+        read -r previous previous_success <"$SPACE_FAILURE" || true
+        [[ $previous_success != "$success" ]] || digest=$previous
+    fi
+    tmp=$(mktemp "$RUN_DIR/.update-space-failure.XXXXXX") || return 1
+    if printf '%s %s\n' "${digest:--}" "$success" >"$tmp" &&
+            chmod 0644 "$tmp" && mv -fT -- "$tmp" "$SPACE_FAILURE"; then
         return 0
     fi
     rm -f -- "$tmp"
@@ -313,6 +357,9 @@ finish() {
             [[ $confirmed_unlocked != true ]] || eligible_notice=$pulled
             [[ $rollback_queued != true ]] || eligible_notice=""
             reconcile_staged_notice "$eligible_notice" || true
+        fi
+        if [[ ${SNOSI_UPDATE_BACKGROUND:-} == 1 && $error_class == disk_space && -n ${image:-} ]]; then
+            write_space_failure || echo "WARNING: could not publish $SPACE_FAILURE" >&2
         fi
         write_check failed "$error_class"
     elif [[ -n $run_result ]]; then

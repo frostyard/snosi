@@ -50,6 +50,7 @@
     { "glob": "shared/outformat/image/mkosi.conf", "level": "L1", "why": "update-verification: wires the installed private store check for all bootc products" },
     { "glob": "**/libexec/bootc-update-stage", "level": "L1", "why": "update-verification: pulls and stages updates under the strict policy" },
     { "glob": "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.{service,timer}", "level": "L1", "why": "update-verification: the units that run the strict-policy update stager and set its schedule" },
+    { "glob": "shared/snow/tree/usr/lib/systemd/system/bootc-update-stage.service.d/10-space-notice.conf", "level": "L1", "why": "update-verification: sets the environment for the root update stager on Snow and Snowfield" },
     { "glob": "shared/snow/tree/usr/lib/systemd/system/snosi-update-unmetered@.service", "level": "L1", "why": "update-verification: starts the timer-only dispatcher as root" },
     { "glob": "shared/snow/tree/usr/lib/systemd/system/{bootc-update-stage,updex-update}.timer.d/10-metered.conf", "level": "L1", "why": "update-verification: routes scheduled OS and feature updates through the metered gate" },
     { "glob": "shared/snow/tree/usr/lib/systemd/system/brew-{update,upgrade}.{service,timer}", "level": "L1", "why": "update-verification: runs and schedules Homebrew downloads" },

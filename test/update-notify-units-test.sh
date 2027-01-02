@@ -26,7 +26,12 @@ fail() {
     echo "not ok $test_number - $1"
 }
 
-    dir="$base_user"; name="bootc-update-notify"
+for name in bootc-update-notify bootc-update-space-notify; do
+    if [[ $name == bootc-update-notify ]]; then
+        dir=$base_user marker=update-staged
+    else
+        dir="$root/shared/snow/tree/usr/lib/systemd/user" marker=update-space-failure
+    fi
     path_unit="$dir/$name.path"
     svc_unit="$dir/$name.service"
 
@@ -36,7 +41,7 @@ fail() {
         ok "$name.path has no level-triggered path condition"
     fi
 
-    if grep -q '^PathModified=/run/snosi/update-staged$' "$path_unit"; then
+    if grep -qxF "PathModified=/run/snosi/$marker" "$path_unit"; then
         ok "$name.path watches the semaphore via PathModified="
     else
         fail "$name.path watches the semaphore via PathModified="
@@ -50,7 +55,7 @@ fail() {
         fi
     done
 
-    if grep -q '^ConditionPathExists=/run/snosi/update-staged$' "$svc_unit"; then
+    if grep -qxF "ConditionPathExists=/run/snosi/$marker" "$svc_unit"; then
         ok "$name.service is condition-gated on the semaphore"
     else
         fail "$name.service is condition-gated on the semaphore"
@@ -70,6 +75,15 @@ fail() {
     else
         ok "$name units carry no [Install] section (static-link activation only)"
     fi
+
+done
+
+if grep -qxF 'Environment=SNOSI_UPDATE_BACKGROUND=1' \
+        "$root/shared/snow/tree/usr/lib/systemd/system/bootc-update-stage.service.d/10-space-notice.conf"; then
+    ok 'the Snow stager service enables the background space notice'
+else
+    fail 'the Snow stager service does not enable the background space notice'
+fi
 
 # --- notify script: ack only after a successful send ----------------------
 # The login-time run races the session's notification daemon (some shells
@@ -137,6 +151,70 @@ if run_script 'exit 1'; then
     fi
 else
     fail "notify script exits 0 when every send fails (no spurious failed unit)"
+fi
+
+# The space notice uses the same desktop transport, but an independent ack.
+space="$work/run/update-space-failure"
+sed "s|NOTICE=/run/snosi/update-space-failure|NOTICE=$space|" \
+    "$root/shared/snow/tree/usr/libexec/bootc-update-space-notify" >"$work/space-script"
+mkdir "$work/runtime"
+rm -f "$work/notice"
+cat >"$work/bin/notify-send" <<EOF
+#!/bin/bash
+$capture
+EOF
+run_space() {
+    PATH="$work/bin:$PATH" XDG_STATE_HOME="$work/state" XDG_RUNTIME_DIR="$work/runtime" \
+        HOME="$work" SNOSI_NOTIFY_RETRY_DELAY=0 bash "$work/space-script"
+}
+printf 'digest-one -\n' >"$space"
+if run_space && diff -u <(printf '%s\n' '--app-name=Snow Linux' '--icon=software-update-available' \
+        'Not enough space to update' 'Make some room on your disk. Snow will try again automatically.') "$work/notice"; then
+    ok 'space notice gives an action and explains automatic retry'
+else
+    fail 'space notice gives an action and explains automatic retry'
+fi
+rm -f "$work/notice" "$work/runtime/snosi-update-space-failure.ack"
+if run_space && [[ ! -e $work/notice ]]; then
+    ok 'space notice stays acknowledged after the user runtime directory clears'
+else
+    fail 'space notice stays acknowledged after the user runtime directory clears'
+fi
+printf '%s\n' '- -' >"$space"
+if run_space && [[ ! -e $work/notice ]]; then
+    ok 'an unknown digest after restart does not override a home acknowledgement'
+else
+    fail 'an unknown digest after restart does not override a home acknowledgement'
+fi
+rm -f "$work/state/snosi/update-space-failure.ack"
+printf '%s\n' '- -' >"$space"
+if run_space && [[ -s $work/notice ]]; then
+    ok 'the first space failure notifies even without a known digest'
+else
+    fail 'the first space failure notifies even without a known digest'
+fi
+rm -f "$work/notice"
+printf 'digest-one -\n' >"$space"
+if run_space && [[ ! -e $work/notice && $(<"$work/state/snosi/update-space-failure.ack") == 'digest-one -' ]]; then
+    ok 'an initially unknown digest is acknowledged once it becomes known without resending'
+else
+    fail 'an initially unknown digest is acknowledged once it becomes known without resending'
+fi
+
+# Prevent writes to the fixture state directory without depending on the UID.
+mv "$work/state" "$work/old-state"
+touch "$work/state"
+printf 'digest-two -\n' >"$space"
+if run_space 2>/dev/null && [[ -s $work/notice ]]; then
+    ok 'a new incident notifies even if the home state directory is unavailable'
+else
+    fail 'a new incident notifies even if the home state directory is unavailable'
+fi
+rm -f "$work/notice"
+if run_space && [[ ! -e $work/notice ]]; then
+    ok 'runtime acknowledgement suppresses retries when home state is unavailable'
+else
+    fail 'runtime acknowledgement suppresses retries when home state is unavailable'
 fi
 
 echo

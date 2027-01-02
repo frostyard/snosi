@@ -1,0 +1,43 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+
+NOTICE=/run/snosi/update-space-failure
+STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/snosi
+ACK=$STATE_DIR/update-space-failure.ack
+RUNTIME_ACK=${XDG_RUNTIME_DIR:?}/snosi-update-space-failure.ack
+
+acknowledge() {
+    # Keep an acknowledgement on /run even when there's no space in HOME.
+    printf '%s\n' "$notice" >"$RUNTIME_ACK" || true
+    if mkdir -p -- "$STATE_DIR"; then
+        printf '%s\n' "$notice" >"$ACK" || true
+    fi
+}
+
+notice=$(cat -- "$NOTICE" 2>/dev/null) || exit 0
+read -r digest success <<<"$notice"
+[[ -n $digest && -n $success ]] || exit 0
+ack=$(cat -- "$RUNTIME_ACK" 2>/dev/null || cat -- "$ACK" 2>/dev/null || true)
+read -r seen_digest seen_success <<<"$ack"
+if [[ $success == "$seen_success" ]]; then
+    [[ $digest != "$seen_digest" && $digest != - ]] || exit 0
+    if [[ $seen_digest == - ]]; then
+        # The first failure had no known digest. Remember the digest once
+        # available without treating it as evidence of a different update.
+        acknowledge
+        exit 0
+    fi
+fi
+command -v notify-send >/dev/null || exit 0
+
+# Like the staged-update notice, allow the notification daemon time to start.
+for _ in 1 2 3 4 5 6; do
+    [[ $notice == "$(cat -- "$NOTICE" 2>/dev/null)" ]] || exit 0
+    if notify-send --app-name="Snow Linux" --icon=software-update-available \
+        "Not enough space to update" "Make some room on your disk. Snow will try again automatically." 2>/dev/null; then
+        acknowledge
+        exit 0
+    fi
+    sleep "${SNOSI_NOTIFY_RETRY_DELAY:-5}"
+done
