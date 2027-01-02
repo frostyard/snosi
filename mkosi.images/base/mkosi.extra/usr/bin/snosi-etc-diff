@@ -101,8 +101,9 @@ done
 ignored() { # relative path
     local p="$1" pat
     for pat in "${IGNORE_PATTERNS[@]}"; do
-        # shellcheck disable=SC2254
-        case "$p" in $pat) return 0 ;; esac
+        # [[ == ]] also supports extglobs, so a cache rule can exclude slashes.
+        # shellcheck disable=SC2053
+        [[ "$p" == $pat ]] && return 0
     done
     return 1
 }
