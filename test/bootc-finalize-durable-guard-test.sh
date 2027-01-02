@@ -6,7 +6,10 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 guard=shared/outformat/image/finalize/bootc-finalize-durable.finalize
 fragment=shared/outformat/image/mkosi.conf
-path=usr/lib/systemd/system/bootc-finalize-staged.service.d/10-durable.conf
+unit_dir=usr/lib/systemd/system
+finalize=bootc-finalize-staged.service
+hold=bootc-finalize-staged-hold.service
+path="$unit_dir/$finalize.d/10-durable.conf"
 source="$root/mkosi.images/base/mkosi.extra/$path"
 export BUILDROOT
 BUILDROOT=$(mktemp -d)
@@ -16,21 +19,50 @@ mkdir -p "$(dirname "$file")"
 
 reject() {
     local output
-    if output=$("$root/$guard" 2>&1) || [[ $output != *"/$path must be"* ]]; then
+    if output=$("$root/$guard" 2>&1) || [[ $output != *"$2"* ]]; then
         echo "FAIL: $1 (unexpected guard result: $output)" >&2
         exit 1
     fi
     echo "PASS: $1"
 }
 
-reject 'missing drop-in fails'
+hold_file="$BUILDROOT/$unit_dir/$hold"
+finalize_file="$BUILDROOT/$unit_dir/$finalize"
+printf '[Service]\nType=exec\n' > "$hold_file"
+printf '[Unit]\nWants=%s\nAfter=%s\n' "$hold" "$hold" > "$finalize_file"
+
+reject 'missing drop-in fails' "/$path must be"
 touch "$file"
-reject 'empty drop-in fails'
+reject 'empty drop-in fails' "/$path must be"
 rm "$file"
 ln -s "$source" "$file"
-reject 'symlink to a valid drop-in fails'
+reject 'symlink to a valid drop-in fails' "/$path must be"
 rm "$file"
 cp "$source" "$file"
+"$root/$guard"
+
+mv "$hold_file" "$hold_file.saved"
+reject 'missing hold unit fails' "/$unit_dir/$hold must be"
+mv "$hold_file.saved" "$hold_file"
+
+# Leave the real ordering relationship in place. A comment, a similar name,
+# and a Wants= outside [Unit] must not count as pulling in the hold.
+cat > "$finalize_file" <<UNIT
+[Unit]
+# Wants=$hold
+Wants=not-$hold
+After=$hold
+[Service]
+Wants=$hold
+UNIT
+reject 'missing hold dependency fails' "/$unit_dir/$finalize must list $hold in [Unit] Wants="
+
+# An exact unit name in a continued Wants= list does count.
+cat > "$finalize_file" <<'UNIT'
+[Unit]
+Wants = another.service \
+    bootc-finalize-staged-hold.service
+UNIT
 "$root/$guard"
 
 # Pin the active directives, not the comments. A presence check in BUILDROOT

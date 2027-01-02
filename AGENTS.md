@@ -415,8 +415,10 @@ Both suites ship `bootc-finalize-staged.service.d/10-durable.conf` to sync
 hook does not mount the ESP
 ([ADR-0072](docs/adr/0072-flush-bootc-deployment-writes.md)). The shared
 finished-image fragment runs `bootc-finalize-durable.finalize` to check for
-the drop-in; `test/bootc-finalize-durable-guard-test.sh` checks the guard and
-its wiring, not live power-loss behavior.
+the drop-in, the packaged `bootc-finalize-staged-hold.service`, and the
+`[Unit]` `Wants=` that pulls it in from `bootc-finalize-staged.service`.
+`test/bootc-finalize-durable-guard-test.sh` checks the guard and its wiring,
+not live power-loss behavior.
 
 Base also ships the root command
 `/usr/bin/snosi-stream`, which moves a machine between the 2 streams of its

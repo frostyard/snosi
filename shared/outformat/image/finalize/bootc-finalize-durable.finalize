@@ -4,10 +4,46 @@
 set -euo pipefail
 
 : "${BUILDROOT:?bootc-finalize-durable.finalize: BUILDROOT must be set}"
-path=usr/lib/systemd/system/bootc-finalize-staged.service.d/10-durable.conf
-file="$BUILDROOT/$path"
-if [[ ! -f $file || -L $file || ! -r $file || ! -s $file ]]; then
-    echo "bootc-finalize-durable.finalize: /$path must be a readable, non-empty regular file (not a symlink)" >&2
+unit_dir=usr/lib/systemd/system
+finalize=bootc-finalize-staged.service
+hold=bootc-finalize-staged-hold.service
+
+require_file() {
+    local file="$BUILDROOT/$1"
+    if [[ ! -f $file || -L $file || ! -r $file || ! -s $file ]]; then
+        echo "bootc-finalize-durable.finalize: /$1 must be a readable, non-empty regular file (not a symlink)" >&2
+        exit 1
+    fi
+}
+
+require_file "$unit_dir/$finalize.d/10-durable.conf"
+require_file "$unit_dir/$hold"
+require_file "$unit_dir/$finalize"
+
+# Check the packaged [Unit] dependency. After= orders the jobs but does not
+# pull in the hold service. Read logical lines so a continuation is not
+# mistaken for a separate directive.
+if ! awk -v hold="$hold" '
+    /^[[:space:]]*[#;]/ { next }
+    {
+        line = continued $0
+        continued = ""
+        if (sub(/\\$/, " ", line)) {
+            continued = line
+            next
+        }
+        sub(/^[[:space:]]+/, "", line)
+        sub(/[[:space:]]+$/, "", line)
+        if (line ~ /^\[/) in_unit = (line == "[Unit]")
+        if (in_unit && sub(/^Wants[[:space:]]*=[[:space:]]*/, "", line)) {
+            n = split(line, units, /[[:space:]]+/)
+            for (i = 1; i <= n; i++)
+                if (units[i] == hold) found = 1
+        }
+    }
+    END { exit !found }
+' "$BUILDROOT/$unit_dir/$finalize"; then
+    echo "bootc-finalize-durable.finalize: /$unit_dir/$finalize must list $hold in [Unit] Wants=" >&2
     exit 1
 fi
-echo "bootc-finalize-durable.finalize: /$path ships"
+echo "bootc-finalize-durable.finalize: durability drop-in, hold unit and Wants= dependency ship"

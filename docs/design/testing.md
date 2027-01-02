@@ -252,9 +252,11 @@ flush, and both before completion output or reboot. It covers a missing or
 invalid boot identity and a failed sync. The stub test does not exercise a
 real boot device ([ADR-0083](../adr/0083-flush-the-boot-partition-after-a-stream-rollback.md)).
 `test/bootc-finalize-durable-guard-test.sh` exercises the build guard against
-fixture trees and checks the vendor drop-in directives and profile wiring
-for all four bootc products ([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)).
-It does not prove disk durability or systemd shutdown ordering.
+fixture trees, including rejection of a missing bootc hold unit or a missing
+`Wants=` dependency on it. It checks the vendor drop-in directives and
+profile wiring for all four bootc products
+([ADR-0072](../adr/0072-flush-bootc-deployment-writes.md)). It does not prove
+disk durability or systemd shutdown ordering.
 `test/ghostty-terminfo-test.sh` checks that base compiles the shipped
 `xterm-ghostty` terminfo (Debian ships only `ghostty`) into `/usr/share/terminfo`.
 `test/firn-catalog-test.sh` checks the

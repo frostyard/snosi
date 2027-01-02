@@ -206,10 +206,13 @@ Image builds have four phases, in order:
    `/usr/libexec/snosi-health-report`, and it fails a build that ships
    `/etc/snosi-health` ([ADR-0029](../adr/0029-snosi-health-records-problems.md),
    [ADR-0030](../adr/0030-floe-sends-problem-reports-with-admin-consent.md)).
-   `shared/outformat/image/finalize/bootc-finalize-durable.finalize` rejects a
-   finished bootc image without a readable, non-empty regular
-   `bootc-finalize-staged.service.d/10-durable.conf` under
-   `/usr/lib/systemd/system/`.
+   `shared/outformat/image/finalize/bootc-finalize-durable.finalize` requires
+   readable, non-empty regular files, not symlinks, under
+   `/usr/lib/systemd/system/` in the finished bootc image: the
+   `bootc-finalize-staged.service.d/10-durable.conf` drop-in and the packaged
+   `bootc-finalize-staged.service` and `bootc-finalize-staged-hold.service`
+   units. It also requires the finalizer to name the hold unit in its
+   `[Unit]` `Wants=` list.
    `shared/bootc-secure/finalize/coredump.finalize` (secure composition)
    fails the build unless systemd-coredump ships with `Storage=none`,
    `ProcessSizeMax` at most 1G, `%d` and `%F` in `kernel.core_pattern`, no
