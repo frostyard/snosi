@@ -325,30 +325,47 @@ local_path() {
     printf '%s\n' "$path"
 }
 record() { printf '%s%s\n' "$1" "${BOUNDED_RCLONE:+ (bounded)}" >>"$EVENTS"; }
+bad_args() {
+    record "unexpected rclone arguments: $*"
+    exit 2
+}
 case "$1" in
     lsf)
+        [[ $# -eq 2 ]] || bad_args "$@"
         source_path=$(local_path "$2")
         if [[ -f $source_path ]]; then basename "$source_path"; fi
         ;;
     copyto)
+        event=""
+        expected=()
         case "$2:$3" in
-            *:fixture:*/.candidate/*/installer-info-data.json) record candidate ;;
-            fixture:*/.candidate/*/installer-info-data.json:*) record readback ;;
-            *:fixture:*/installer-info-data.json)
-                record live
-                if [[ $STALL_LIVE == yes ]]; then
-                    trap '' TERM
-                    exec sleep 30
-                fi
-                ;;
-            *:fixture:/isos/native/v1/SHA256SUMS.gpg) record signature ;;
-            *:fixture:/isos/native/v1/SHA256SUMS) record index ;;
+            *:fixture:*/.candidate/*/installer-info-data.json) event=candidate ;;
+            fixture:*/.candidate/*/installer-info-data.json:*) event=readback ;;
+            *:fixture:*/installer-info-data.json) event=live ;;
+            *:fixture:/isos/native/v1/SHA256SUMS.gpg) event=signature ;;
+            *:fixture:/isos/native/v1/SHA256SUMS) event=index ;;
+            *:fixture:*.iso) expected=(--header-upload 'Cache-Control: public, max-age=31536000, immutable') ;;
         esac
+        case "$event" in
+            candidate | live) expected=(--header-upload 'Cache-Control: no-store' --s3-no-head) ;;
+            signature | index) expected=(--header-upload 'Cache-Control: no-store') ;;
+        esac
+        [[ $# -eq $((3 + ${#expected[@]})) ]] || bad_args "$@"
+        for i in "${!expected[@]}"; do
+            arg=$((4 + i))
+            [[ ${!arg} == "${expected[i]}" ]] || bad_args "$@"
+        done
+        [[ -z $event ]] || record "$event"
+        if [[ $event == live && $STALL_LIVE == yes ]]; then
+            trap '' TERM
+            exec sleep 30
+        fi
         target=$(local_path "$3")
         mkdir -p "$(dirname "$target")"
         cp "$(local_path "$2")" "$target"
         ;;
     purge)
+        [[ $# -eq 2 ]] || bad_args "$@"
         record cleanup
         rm -rf "$(local_path "$2")"
         ;;
@@ -383,11 +400,12 @@ check 'live facts timeout warns without failing promotion' \
     grep -q '^::warning::Live installer facts upload failed' "$work/expiry.log"
 check 'live facts timeout preserves the previous live facts' cmp "$work/first-facts" "$index_dir/$facts"
 
-"$publish/publish-candidate.sh" "$work/two" "$dest" >/dev/null
 : >"$work/order"
+PATH="$work/rclone-bin:$PATH" RCLONE_ROOT="$dest" EVENTS="$work/order" \
+    "$publish/publish-candidate.sh" "$work/two" 'rclone:fixture:' >/dev/null
 rclone_promote no >"$work/rclone-promoted.log" 2>&1
 check 'successful rclone promotion ends with the live facts write' diff -u "$work/expected-order" "$work/order"
-check 'successful retry publishes live facts for the second ISO' \
+check 'successful upload publishes live facts for the second ISO' \
     jq -e --arg name "$(basename "$iso2")" '.iso_name == $name' "$index_dir/$facts"
 check 'second promotion archives the outgoing signed ISO index' \
     test -f "$index_dir/.history/$v1/SHA256SUMS.gpg"

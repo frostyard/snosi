@@ -372,13 +372,15 @@ ISO promotion, `build-installer-iso.yml` runs
 
 The same Worker serves [`installer-info.json`](https://repository.frostyard.org/isos/native/v1/installer-info.json).
 After writing the signed index and running the configured CDN purge hook,
-promotion uses the same plain upload as `SHA256SUMS` to write
-`installer-info-data.json` into the current candidate folder. It reads the
-file back, compares the bytes, and runs candidate cleanup before uploading
-to the single live facts key as its last R2 operation. Each optional R2
-operation has a 20-second timeout and a 5-second grace before forced
-termination. A failed or timed-out facts upload or readback warns; it
-does not undo the index or stop retention. There is no facts history.
+promotion uploads `installer-info-data.json` into the current candidate
+folder. It reads the file back, compares the bytes, and runs candidate
+cleanup before uploading to the single live facts key as its last R2
+operation. Only the two facts uploads use `--s3-no-head`: rclone 1.60.1's
+versioned post-upload HEAD can return HTTP 501 on R2 even after a successful
+PUT. Each optional R2 operation has a 20-second timeout and a 5-second grace
+before forced termination. A failed or timed-out facts upload or readback
+warns; it does not undo the index or stop retention. There is no facts
+history.
 
 The Worker reads that one live facts file and exposes the facts only if
 its ISO filename matches the live index. A failed facts publish normally
