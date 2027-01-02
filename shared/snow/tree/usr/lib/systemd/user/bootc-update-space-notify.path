@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+[Unit]
+Description=Watch for an OS update blocked by lack of disk space
+PartOf=graphical-session.target
+StartLimitIntervalSec=0
+
+[Path]
+# A level-triggered watch would loop while the record exists.
+PathModified=/run/snosi/update-space-failure

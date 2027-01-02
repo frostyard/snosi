@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+[Unit]
+Description=Notify about an OS update blocked by lack of disk space
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionPathExists=/run/snosi/update-space-failure
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/bootc-update-space-notify

@@ -129,7 +129,7 @@ is not repaired or pruned; only the legacy OS tag for the followed or
 target product stream is eligible for retirement.
 See [ADR-0079](adr/0079-isolate-the-os-download-store.md).
 
-The sole shipped stager writes key/value files under `/run/snosi/`:
+The sole shipped stager writes these records under `/run/snosi/`:
 
 ```text
 update-check: outcome=current|staged|held-rollback|rollback-queued|failed
@@ -138,6 +138,7 @@ update-check: outcome=current|staged|held-rollback|rollback-queued|failed
               staged_locked=true|false|<empty>, rollback_queued=true|false|<empty>
               error_class=network|registry|signature|disk_space|lock|other   (outcome=failed only)
 update-staged: image=<ref>, digest=sha256:<hex>, staged_at=<timestamp>
+update-space-failure: <incident UUID> <manifest digest or empty>
 ```
 
 The stager replaces `update-check` by atomic rename. The four deployment
@@ -196,8 +197,8 @@ tokens together with updex.
 | `busy` | The stager did not get the lock and did not write a check record. |
 
 The motd hook and desktop notifier consume these files; `snosi-update-status`
-uses `update-check` as history. Readers take keys by name, so they ignore keys
-they do not know. 🟢
+uses `update-check` as history. Readers of `update-check` and `update-staged`
+take keys by name and ignore keys they do not know. 🟢
 
 On Snow and Snowfield the timer-only dispatcher records a scheduled OS
 deferral with a separate presence marker,
@@ -207,15 +208,26 @@ check fails; reboot clears it as well. This is the last scheduled decision,
 not live network or deployment state. A manual update does not clear it.
 The MOTD and `snosi-update-status` read the marker; it is not an
 `update-check` outcome. Homebrew and feature deferrals are visible only
-in the journal. The Varlink and desktop notification contracts are unchanged.
+in the journal. Deferral does not change the Varlink or staged-update notification contracts.
 `error_class` ([ADR-0029](adr/0029-snosi-health-records-problems.md)) is the
 class of the stderr of the stager's podman and bootc calls, picked by fixed
 patterns; it never holds error text. `snosi-health` reads it for
 `update_stage_failed`; `test/bootc-container-policy-test.sh` covers each
 class.
-The notifier uses the digest only to acknowledge each staged update once per
-user. The notice says the system update is ready and applies at the next
-restart, without showing the digest. Files under `/run` clear at reboot.
+The staged-update notifier uses the digest only to acknowledge each staged
+update once per user. The notice says the system update is ready and applies
+at the next restart, without showing the digest.
+
+On Snow and Snowfield, `bootc-update-stage.service` publishes a readable,
+atomically replaced `update-space-failure` record for `disk_space` failures.
+Direct Varlink invocations do not publish it. Non-space failures leave it
+alone; a completed non-failed check removes it. A retry keeps the incident ID
+unless a different digest is known. The digest comes from the pre-pull manifest
+probe or, if unavailable, the verified pull; it is not used to authorize an
+update. The desktop watches for changes and reads any pending incident at
+login. It acknowledges an incident per user after `notify-send` succeeds,
+with a runtime acknowledgement when writing to the home directory fails.
+Files under `/run`, including the incident record, clear at reboot.
 `snosi-update-status --pkg-diff` resolves only an identity-matched
 write-once package sidecar through
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh`:

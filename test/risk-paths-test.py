@@ -316,6 +316,7 @@ required_coverage = {
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.service": "update-verification",
     "mkosi.images/base/mkosi.extra/usr/lib/systemd/system/bootc-update-stage.timer": "update-verification",
     "shared/snow/tree/usr/lib/systemd/system/snosi-update-unmetered@.service": "update-verification",
+    "shared/snow/tree/usr/lib/systemd/system/bootc-update-stage.service.d/10-space-notice.conf": "update-verification",
     "shared/snow/tree/usr/lib/systemd/system/bootc-update-stage.timer.d/10-metered.conf": "update-verification",
     "shared/snow/tree/usr/lib/systemd/system/updex-update.timer.d/10-metered.conf": "update-verification",
     "shared/snow/tree/usr/lib/systemd/system/brew-update.service": "update-verification",
