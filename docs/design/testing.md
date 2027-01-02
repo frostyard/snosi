@@ -468,6 +468,10 @@ access, and 48.1 seals the RDP credentials with `Esys_ContextSave` and
 restores them with `Esys_ContextLoad`, which a reboot's TPM Reset invalidates
 ([#1131](https://github.com/frostyard/snosi/issues/1131));
 PR #1191 removed it, and the daemons use the GKeyFile backend without a TPM.
+`test/grd-state-test.py` pins Snow's three directory-only tmpfiles rules and
+the leaf's `/var` outcome ([ADR-0085](../adr/0085-create-remote-desktop-state-before-startup.md)).
+A non-root scratch-root run checks directory modes and that an existing file
+survives; it does not start either daemon.
 `test/frostyard-apt-image-component-test.sh` keeps the Frostyard `image` APT
 component (core ADR-0059) in the build sandbox only: `frostyard.sources` must
 list exactly `main image`, and no other tracked APT source may name

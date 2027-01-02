@@ -52,6 +52,7 @@ verify:
 	./test/preset-vendor-pin-test.sh
 	python3 ./test/snow-ssh-default-test.py
 	python3 ./test/snow-scanner-preset-test.py
+	python3 ./test/grd-state-test.py
 	./test/modemmanager-preset-test.sh
 	python3 ./test/snow-printer-drivers-test.py
 	python3 ./test/docs-bootc-switch-test.py

@@ -243,6 +243,9 @@ jobs:
         # daemons the tss group. No root, network, or image build.
         run: ./test/grd-no-tpm-access-test.sh
 
+      - name: Validate Remote Desktop credential directories
+        run: python3 ./test/grd-state-test.py
+
       - name: Validate installer ISO publication pipeline
         # Ephemeral OpenPGP key, local Range-capable HTTP origin, no R2 writes.
         run: ./test/iso-publication-pipeline-test.sh
