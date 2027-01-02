@@ -341,6 +341,7 @@ transfer_begin
 
 # The pull carries the strict policy: the verified image is the only thing that
 # can be staged, and a failed pull stops everything (ADR-0025, ADR-0042).
+printf 'Downloading the %s image. This can take several minutes.\n' "$STREAM"
 if transfer_pull "$BOOTC_POLICY" "$target"; then
     pulled_id=$(<"$transfer_run/pull-id")
 else

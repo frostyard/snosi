@@ -142,6 +142,7 @@ image)
     esac
     ;;
 pull)
+    cp "$FIXTURE_STATE/../output" "$FIXTURE_STATE/stdout-at-pull"
     if [[ ${FAIL_PULL:-0} == 1 ]]; then
         echo 'Error: Source image rejected: A signature was required, but no signature exists' >&2
         exit 1
@@ -332,6 +333,16 @@ check_stdout_not() { # needle description
         fail "$2 (stdout: $(<"$work/output"))"
     else
         pass "$2"
+    fi
+}
+
+check_download_notice() { # stream
+    local notice="Downloading the $1 image. This can take several minutes."
+    if grep -Fxq -- "$notice" "$work/state/stdout-at-pull" &&
+            [[ $(grep -Fxc -- "$notice" "$work/output") == 1 ]]; then
+        pass "$1 announces the download exactly once, before the pull"
+    else
+        fail "$1 announces the download exactly once, before the pull (stdout: $(<"$work/output"))"
     fi
 }
 
@@ -577,6 +588,7 @@ stream_run forky --reboot
 check_rc 0 "a machine that already follows the target exits 0"
 check_stdout "$TARGET_FORKY" "the already-following message names the target"
 check_no_call podman pull "a machine that already follows the target pulls nothing"
+check_stdout_not 'Downloading the ' "a machine that already follows the target prints no download notice"
 check_stage_calls "a machine that already follows the target stages nothing"
 check_no_reboot "a machine that already follows the target does not reboot, even with --reboot"
 
@@ -622,6 +634,7 @@ status "$TARGET_FORKY" "$manifest" true '' '' false >"$work/state/status-locked"
 status "$TARGET_FORKY" "$manifest" false '' '' false >"$work/state/status-unlocked"
 stream_run forky
 check_rc 0 "a forky switch succeeds"
+check_download_notice forky
 if [[ ! -e $work/run/transfer-fixture/state/download-in-progress ]]; then
     pass 'successful switch clears the transfer marker'
 else
@@ -646,6 +659,7 @@ status "$TARGET_TRIXIE" "$manifest" true '' '' false >"$work/state/status-locked
 status "$TARGET_TRIXIE" "$manifest" false '' '' false >"$work/state/status-unlocked"
 stream_run trixie --reboot
 check_rc 0 "a trixie switch with --reboot succeeds"
+check_download_notice trixie
 check_podman_calls "a trixie switch pulls :latest under the strict policy" \
     'image prune -f' \
     "pull --quiet --signature-policy $POLICY_PATH $TARGET_TRIXIE" \
@@ -677,7 +691,11 @@ new_work
 env_extra=(FAIL_PULL=1)
 stream_run forky --reboot
 check_rc 1 "a failed pull fails the command"
-check_stderr 'nothing was pulled or staged' "a failed pull says nothing was staged"
+check_download_notice forky
+check_stderr 'Error: Source image rejected: A signature was required, but no signature exists' \
+    "a failed pull preserves the pull error"
+check_stderr "snosi-stream: the pull of $TARGET_FORKY under $POLICY_PATH failed; nothing was pulled or staged" \
+    "a failed pull says nothing was pulled or staged"
 if [[ $(grep -cE '^pull ' "$work/state/podman-calls") == 1 ]] &&
         [[ $(grep -cE '^image inspect' "$work/state/podman-calls") == 0 ]]; then
     pass "a failed pull inspects nothing"
@@ -937,6 +955,7 @@ stream_run forky --reboot
 check_rc 0 "a spec that already follows the target under the lock exits 0"
 check_stdout "$TARGET_FORKY" "the under-lock read reports the followed target"
 check_no_call podman pull "a spec changed under the lock pulls nothing"
+check_stdout_not 'Downloading the ' "a spec changed under the lock prints no download notice"
 check_stage_calls "a spec changed under the lock stages nothing"
 check_no_reboot "a spec changed under the lock does not reboot"
 

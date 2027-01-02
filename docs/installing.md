@@ -461,6 +461,9 @@ sudo snosi-stream forky          # switch to :forky, then print the reboot step
 sudo snosi-stream forky --reboot # switch to :forky and reboot in 1 step
 ```
 
+Before pulling an image, `snosi-stream` names the stream and says the download
+can take several minutes.
+
 `snosi-stream` is the supported way to move a machine between the 2 streams of
 its own product. It pulls the image with Podman under the strict update policy
 in `/usr`, takes the run lock of `bootc-update-stage` while it works, and
