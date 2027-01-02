@@ -1,7 +1,7 @@
 # Optional shell setup
 
 Snow and Snowfield install these optional snippets without activating them.
-[Bash completion for Homebrew](../design/overview.md#homebrew-completion) is separate.
+[Homebrew completion](../design/overview.md#homebrew-completion) is separate.
 
 ## Loader and links
 
