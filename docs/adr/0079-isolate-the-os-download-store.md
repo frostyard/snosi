@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
+- **Amended by:** [ADR-0086](0086-keep-finished-downloads-after-a-space-refusal.md) exempts the stager's normal disk-space refusals from the failed-import reset.
 
 ## Context
 
