@@ -106,6 +106,7 @@ states intent; the categories below hold the record.
 - [adr/0078-ship-gsconnect-without-background-activation.md](adr/0078-ship-gsconnect-without-background-activation.md) — **Proposed:** install GSConnect on Snow and Snowfield with guarded activation and no phone URI handlers
 - [adr/0080-preserve-old-dpkg-file-lists.md](adr/0080-preserve-old-dpkg-file-lists.md) — **Proposed:** ship the dpkg info link in new images and save real directories on existing installs
 - [adr/0085-create-remote-desktop-state-before-startup.md](adr/0085-create-remote-desktop-state-before-startup.md) — **Proposed:** pre-create private Remote Desktop credential directories on both suites
+- [adr/0087-distinguish-older-default-boots.md](adr/0087-distinguish-older-default-boots.md) — **Proposed:** skip new older-image problems when bootc lists the running image first
 
 ### Design
 

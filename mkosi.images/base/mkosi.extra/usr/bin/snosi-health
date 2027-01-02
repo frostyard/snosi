@@ -102,6 +102,7 @@ readonly OS_RELEASE="$ROOT/usr/lib/os-release"
 readonly CMDLINE="$ROOT/proc/cmdline"
 readonly BOOT_ID_FILE="$ROOT/proc/sys/kernel/random/boot_id"
 readonly UPDATE_CHECK="$ROOT/run/snosi/update-check"
+readonly BOOT_ROLLBACK_QUEUED="$ROOT/run/snosi/boot-rollback-queued"
 readonly LAST_RUN="$ROOT/var/lib/updex/last-run.json"
 
 # The schema rules, in jq. Each pattern is a byte copy of a pattern in core's
@@ -431,6 +432,10 @@ prev_state='{}'
 if [[ -r $STATE ]] && jq -e 'type == "object"' "$STATE" >/dev/null 2>&1; then
     prev_state=$(jq -c . "$STATE")
 fi
+boot_rollback_queued=$(jq -r --arg boot "$boot_id" '
+    if $boot != "" and .boot_id == $boot then
+        .boot_rollback_queued | select(. == "true" or . == "false" or . == "null")
+    else empty end' <<<"$prev_state")
 prev_uc=$(jq -r '.update_check // ""' <<<"$prev_state")
 prev_lr=$(jq -r '.last_run // ""' <<<"$prev_state")
 prev_updex_keys=$(jq -c '.updex_keys // {} | if type == "object" then . else {} end' <<<"$prev_state")
@@ -527,7 +532,20 @@ collect_update() {
     fi
     booted=$(jq -r '.status.booted.image.version // empty | strings' <<<"$status" 2>/dev/null) || booted=""
     rollback=$(jq -r '.status.rollback.image.version // empty | strings' <<<"$status" 2>/dev/null) || rollback=""
-    if [[ $booted =~ ^[0-9]{14}$ && $rollback =~ ^[0-9]{14}$ && $rollback > $booted ]]; then
+    if [[ -z $boot_rollback_queued && $booted =~ ^[0-9]{14}$ ]]; then
+        # Prefer the boot service's sample to the live next-boot order. Keep
+        # the first decision with this boot ID if the boot sample was missed.
+        if [[ -r $BOOT_ROLLBACK_QUEUED ]]; then
+            read -r boot_rollback_queued <"$BOOT_ROLLBACK_QUEUED" || boot_rollback_queued=""
+        fi
+        case $boot_rollback_queued in
+            true | false | null) ;;
+            *) boot_rollback_queued=$(jq -r '
+                .status.rollbackQueued | if type == "boolean" then . else null end' <<<"$status") ;;
+        esac
+    fi
+    if [[ $booted =~ ^[0-9]{14}$ && $rollback =~ ^[0-9]{14}$ && $rollback > $booted &&
+        $boot_rollback_queued != false ]]; then
         how=unknown
         [[ $outcome == held-rollback ]] && how=manual_rollback
         jq -nc --arg newer "$rollback" --arg how "$how" --arg at "$now" '
@@ -777,6 +795,7 @@ jq -n \
     --arg schema "$SCHEMA_NAME" \
     --argjson nowe "$now_epoch" \
     --arg boot "$boot_id" \
+    --arg boot_rollback_queued "$boot_rollback_queued" \
     --arg image_id "$image_id" \
     --arg image_version "$image_version" \
     --argjson secure "$secure" \
@@ -852,7 +871,7 @@ jq -n \
     | {problems: ({format: 1, schema: $schema, generated: $now} + $env + {problems: $problems}),
        details: {format: 1, generated: $now,
                  problems: ($acc.det | with_entries(select(.key as $k | any($keep[]; . == $k))))},
-       state: {format: 1, boot_id: $boot,
+       state: {format: 1, boot_id: $boot, boot_rollback_queued: $boot_rollback_queued,
                boot_slots: ($acc.slots | with_entries(select(.value as $v | any($keep[]; . == $v)))),
                update_check: $uc, last_run: $lr, updex_keys: $updex_keys}}
     ' >"$RESULT"
