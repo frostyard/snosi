@@ -520,6 +520,9 @@ upgrade|switch)
         if [[ ${TERM_AT:-} == stage ]]; then
             kill -TERM "$STAGER_PID"
         fi
+        if [[ -n ${BOOTC_STAGE_ERROR:-} ]]; then
+            printf '%s\n' "$BOOTC_STAGE_ERROR" >&2
+        fi
         exit "${BOOTC_STAGE_RC:-0}"
         ;;
     *' --from-downloaded '*)
@@ -1421,6 +1424,26 @@ run_stager_failed_stage_fixture() {
     fi
 }
 run_stager_failed_stage_fixture
+
+run_stager_insufficient_space_fixture() {
+    local work before
+    local error='Insufficient free space for ghcr.io/frostyard/snow:latest (available: 2.4 GB required: 3.1 GB)'
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' RETURN
+    make_stager_fixture "$work"
+    before=$(staged_status "$old" '' containers-storage false)
+    run_stager "$work" "$before" "$before" "$before" BOOTC_STAGE_RC=1 BOOTC_STAGE_ERROR="$error"
+    if [[ $CASE_RC -eq 1 ]] &&
+            grep -Fqx 'outcome=failed' "$work/run/update-check" &&
+            grep -Fqx 'error_class=disk_space' "$work/run/update-check" &&
+            grep -Fqx "$error" "$work/output" &&
+            ! grep -Fq "$error" "$work/run/update-check"; then
+        pass 'a bootc insufficient-space refusal records disk_space without the error text'
+    else
+        fail "bootc insufficient-space refusal was not recorded as disk_space (rc=$CASE_RC; check: $(<"$work/run/update-check"))"
+    fi
+}
+run_stager_insufficient_space_fixture
 
 # The stager runs as root and root can carry dotfiles and environment that
 # point at a permissive policy. None of them may change its own pull: the
