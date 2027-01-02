@@ -415,7 +415,7 @@ this kernel boot ID so a change to the next boot's order does not relabel
 the running boot. A missing or unknown bootc flag keeps the version-only
 check. `held-rollback` still supplies the legacy `how=manual_rollback` label
 on an observation, not evidence of a request. Existing records remain in
-history under the usual retention rule. See [ADR-0086](adr/0086-distinguish-older-default-boots.md).
+history under the usual retention rule. See [ADR-0087](adr/0087-distinguish-older-default-boots.md).
 
 #### Kernel storage and verification records
 

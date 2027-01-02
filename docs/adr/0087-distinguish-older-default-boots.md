@@ -1,4 +1,4 @@
-# 0086 — Distinguish older default boots
+# 0087 — Distinguish older default boots
 
 - **Status:** Proposed
 - **Date:** 2027-01-02
