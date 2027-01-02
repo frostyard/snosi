@@ -207,8 +207,8 @@ in the journal. The Varlink and desktop notification contracts are unchanged.
 `error_class` ([ADR-0029](adr/0029-snosi-health-records-problems.md)) is the
 class of the stderr of the stager's podman and bootc calls, picked by fixed
 patterns; it never holds error text. `snosi-health` reads it for
-`update_stage_failed`; `test/bootc-container-policy-test.sh` pins 1 case for
-each class.
+`update_stage_failed`; `test/bootc-container-policy-test.sh` covers each
+class.
 The notifier uses the digest only to acknowledge each staged update once per
 user. The notice says the system update is ready and applies at the next
 restart, without showing the digest. Files under `/run` clear at reboot.

@@ -182,7 +182,7 @@ cap() {
 classify_error() {
     if [[ -z $err_log || ! -s $err_log ]]; then
         echo other
-    elif grep -qiE 'no space left on device|ENOSPC|disk quota exceeded' "$err_log"; then
+    elif grep -qiE 'no space left on device|ENOSPC|disk quota exceeded|Insufficient free space for ' "$err_log"; then
         echo disk_space
     elif grep -qiE 'Source image rejected|policy requirements|does not satisfy policy' "$err_log"; then
         # An explicit policy rejection wins over the network words it can hold.
