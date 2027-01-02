@@ -1,8 +1,9 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Compile Snow's terminal and file-sorting defaults and check user precedence."""
+"""Check Snow's terminal launcher, shortcut and file-sorting defaults."""
 
 import ast
+import json
 import os
 from pathlib import Path
 import re
@@ -96,10 +97,68 @@ def environment(root, schemas, profile):
     }
 
 
+def check_terminal_search(root):
+    trixie = REPO / "shared/suite/trixie"
+    hook = trixie / "ptyxis-launcher.postinst"
+    config = (trixie / "snow.conf").read_text()
+    assert config.startswith("[Match]\nRelease=trixie\n\n")
+    assert f"PostInstallationScripts=%D/{hook.relative_to(REPO)}\n" in config
+
+    share = root / "usr/share"
+    apps = share / "applications"
+    apps.mkdir(parents=True)
+    terminal = "org.gnome.Ptyxis.desktop"
+    lodge = "org.frostyard.Lodge.desktop"
+    desktop = apps / terminal
+    launch_fields = (
+        "Type=Application\nExec=/bin/true\nIcon=org.gnome.Ptyxis\n"
+        "DBusActivatable=true\nCategories=System;TerminalEmulator;\n"
+        "Keywords=terminal;ptyxis;\nActions=new-window;\n\n"
+        "[Desktop Action new-window]\nName=New Window\nName[fa]=پنجرهٔ جدید\nExec=/bin/true\n"
+    )
+    desktop.write_text(
+        "[Desktop Entry]\nName[fa]=چنبره\nName[es]=Ptyxis\nName=Ptyxis\n"
+        "GenericName[fa]=پایانه\nGenericName=Terminal\n" + launch_fields,
+        encoding="utf-8",
+    )
+    (apps / lodge).write_text(
+        "[Desktop Entry]\nType=Application\nName=Lodge\nExec=/bin/true\n"
+        "GenericName=Terminal Setup\nKeywords=terminal;shell;setup;\n"
+    )
+    env = {
+        **os.environ,
+        "XDG_DATA_HOME": str(root / "empty"),
+        "XDG_DATA_DIRS": str(share),
+        "LC_ALL": "C.UTF-8",
+    }
+    probe = """
+        const Gio = imports.gi.Gio;
+        const [query, id] = ARGV;
+        print(JSON.stringify([Gio.DesktopAppInfo.search(query),
+                              Gio.DesktopAppInfo.new(id).get_display_name()]));
+    """
+
+    def search(query, language=""):
+        return json.loads(run(["gjs", "-c", probe, query, terminal], {**env, "LANGUAGE": language}))
+
+    groups, name = search("Terminal")
+    assert groups and set(groups[0]) == {terminal, lodge}, groups
+    assert name == "Ptyxis", name
+
+    subprocess.run([str(hook)], env={**env, "BUILDROOT": str(root)}, check=True)
+    assert desktop.read_text(encoding="utf-8") == (
+        "[Desktop Entry]\nName[fa]=پایانه\nGenericName[fa]=پایانه\n"
+        "Name=Terminal\nGenericName=Terminal\n" + launch_fields
+    )
+    assert search("Terminal") == [[[terminal], [lodge]], "Terminal"]
+    assert search("پایانه", "fa") == [[[terminal]], "پایانه"]
+    assert search("Terminal", "es") == [[[terminal], [lodge]], "Terminal"]
+
+
 def main():
-    for tool in ("dconf", "glib-compile-schemas", "gsettings"):
+    for tool in ("dconf", "glib-compile-schemas", "gsettings", "gjs"):
         if shutil.which(tool) is None:
-            raise SystemExit(f"{tool} is required (install dconf-cli and libglib2.0-bin)")
+            raise SystemExit(f"{tool} is required (install dconf-cli, libglib2.0-bin and gjs)")
     for name in SCHEMA_NAMES:
         if not (SYSTEM_SCHEMAS / name).is_file():
             raise SystemExit(
@@ -135,6 +194,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="snow-desktop-defaults-") as temp:
         root = Path(temp)
+        check_terminal_search(root)
         schemas = root / "schemas"
         schemas.mkdir()
         for name in SCHEMA_NAMES:
@@ -196,7 +256,7 @@ def main():
             assert read_dconf(env, PERSONAL_PATH + "command") == repr("/usr/bin/true")
             assert read_dconf(env, PERSONAL_PATH + "binding") == repr("<Control><Alt>p")
 
-    print("PASS: compiled defaults provide folders first and a terminal shortcut without replacing stored user choices")
+    print("PASS: Trixie search ranks Terminal before Lodge; shortcut and sort defaults preserve user choices")
 
 
 if __name__ == "__main__":
