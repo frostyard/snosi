@@ -347,6 +347,12 @@ For bootc migration-specific backup and failure guidance, see the
 partition, update, and boot contracts are retained as history in
 [Native A/B Contracts](native-ab-contracts.md).
 
+### Type in Japanese, Korean or Simplified Chinese
+
+On Snow and Snowfield, open **Settings → Keyboard → Add Input Source**.
+Choose **Japanese (Mozc)**, **Korean (Hangul)** or **Chinese (Intelligent
+Pinyin)**; use the **⋮** button to search for a language if it isn't listed.
+
 ### Fingerprint readers
 
 Snow, Snowfield and Sundog include fprintd and libfprint for supported readers.

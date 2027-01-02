@@ -155,7 +155,8 @@ by another test (`nested`), helpers, and known CI gaps (`unwired`).
 references; it does not follow calls through Make targets. The
 `debian-leftovers-test.py` fixture runs in both `make verify` (and thus
 `make ci`) and `validate.yml`, which names the test directly. It runs the
-Snow finalizer against a scratch tree, not a live GNOME session.
+Snow finalizer against a scratch tree and checks the Mozc autostart mask
+in the Snow extra tree. It does not start a GNOME session.
 Three tests remain `unwired`: `bootc-migration-test.sh` and
 `bootc-update-test.sh`, which need image references, and
 `dps-luks-cleanup-test.sh`, which needs root. The shared

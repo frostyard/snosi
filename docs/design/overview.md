@@ -67,6 +67,11 @@ in each fresh session, then exercise Orca with the screen-reader switch.
 Snow and Snowfield mount a separate writable tmpfs at `/media` for Trixie
 UDisks, so Files sees each drive once; Forky UDisks uses `/run/media` instead.
 
+Snow and Snowfield select the IBus engines Mozc, Hangul and Intelligent Pinyin
+on both suites. The Snow extra tree masks Debian's Mozc initial-setup
+launcher rather than writing the user's input sources
+([ADR-0084](../adr/0084-ship-opt-in-cjk-input-engines.md)).
+
 ## Snow Files thumbnails
 
 Snow and Snowfield use Debian's `ffmpegthumbnailer` for video and `poppler-utils`
