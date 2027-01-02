@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -29,6 +29,7 @@ function fixture(t) {
   assert.match(readFileSync(rc, "utf8"), /^# Packaged defaults\n/);
   assert.equal(readFileSync(rc, "utf8").match(/^# Snow Homebrew Zsh completion$/gm)?.length, 1);
   return {
+    site,
     installBrew() {
       mkdirSync(site, { recursive: true });
       mkdirSync(join(prefix, "bin"));
@@ -65,10 +66,21 @@ test("only the owner's interactive Zsh adds the path; it leaves initialization t
     . "$RC"
     (( \${fpath[(Ie)$SITE]} && ! $+functions[compdef] )) || exit 1
     (( \${fpath[(ie)$SITE]} == \${fpath[(Ie)$SITE]} )) || exit 1
+    # Test completion discovery, not the CI runner’s system-directory permissions.
     autoload -Uz compinit
-    compinit -D
+    compinit -u -D
     [[ \${_comps[brew-fixture]} == _snow_fixture ]]
   `);
+});
+
+test("Zsh skips a completion directory owned by another account", { skip: ownerSkip }, t => {
+  const { site, installBrew, run } = fixture(t);
+  installBrew();
+  // A foreign-owned target models a different owner without needing chown.
+  assert.notEqual(statSync("/dev").uid, process.getuid());
+  rmSync(site, { recursive: true });
+  symlinkSync("/dev", site);
+  run(absent);
 });
 
 test("root does not add the path even for a matching owner", { skip: !zsh || process.getuid() !== 0 }, t => {

@@ -33,7 +33,7 @@
     { "glob": "**/libexec/snow-flatpak-update", "level": "L1", "why": "update-verification: gates automatic Flatpak deployments on a desktop session and unchanged sandbox access" },
     { "glob": "**/systemd/user/{snow-flatpak-update.service,snow-flatpak-update.timer,graphical-session.target.wants/snow-flatpak-update.timer}", "level": "L1", "why": "update-verification: runs and enables the unattended Flatpak transactions in the graphical user session" },
     { "glob": "shared/{composition,packages}/snow/mkosi.conf", "level": "L1", "why": "update-verification: composes the Flatpak updater and selects the libflatpak binding used to gate transactions" },
-    { "glob": "shared/{composition/snow/mkosi.conf,snow/scripts/postinstall/brew-completion.chroot}", "level": "L1", "why": "authentication: adds the guarded Bash hook to the Snow and Snowfield site rc after dpkg" },
+    { "glob": "shared/{composition/snow/mkosi.conf,snow/scripts/postinstall/brew-completion.chroot}", "level": "L1", "why": "authentication: wires the guarded Bash and Zsh startup hooks via brew-completion.chroot and brew-zsh-completion.chroot after dpkg" },
     { "glob": "shared/snow/scripts/postinstall/brew-zsh-completion.chroot", "level": "L1", "why": "authentication: limits Zsh completion code from the Homebrew prefix to its unprivileged owner" },
     { "glob": "mkosi.images/base/mkosi.extra/usr/libexec/snosi-etc-drift-report", "level": "L1", "why": "authentication: filters manifest removals for SSH and scanner enablement from the update drift report" },
     { "glob": "mkosi.images/himmelblau/mkosi.extra/usr/bin/snosi-himmelblau-setup", "level": "L1", "why": "authentication: configures Entra ID authentication and local account mapping" },
