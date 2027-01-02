@@ -5,11 +5,12 @@ set -euo pipefail
 
 run_dir=${SNOSI_RUN_DIR:-/run/snosi}
 record="$run_dir/deployments"
+boot_queued="$run_dir/boot-rollback-queued"
 case $#:$* in
     0:)
-        # At boot fill in a record only if the stager hasn't done it. Don't
-        # take its lock: a slow boot-time read must not make an update busy.
-        [[ ! -e $record ]] || exit 0
+        # Don't take the stager's lock: a slow boot-time read must not make
+        # an update busy. The collector needs a separate, boot-only sample.
+        [[ ! -e $record || ! -e $boot_queued ]] || exit 0
         status=$(bootc status --format json)
         ;;
     1:--from-status)
@@ -54,4 +55,8 @@ else
         echo "Could not initialize $record" >&2
         exit 1
     }
+    rm -f -- "$tmp"
+    tmp=$(mktemp "$run_dir/.boot-rollback-queued.XXXXXX")
+    jq -r '.status.rollbackQueued' <<<"$status" >"$tmp"
+    ln -T -- "$tmp" "$boot_queued" 2>/dev/null || [[ -f $boot_queued ]]
 fi

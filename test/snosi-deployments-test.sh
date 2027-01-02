@@ -16,6 +16,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SNOSI_RUN_DIR="$work/run" FIXTURE="$work" PATH="$work/bin:$PATH"
 record="$SNOSI_RUN_DIR/deployments"
+boot_queued="$SNOSI_RUN_DIR/boot-rollback-queued"
 mkdir "$work/bin"
 cat >"$work/bin/bootc" <<'STUB'
 #!/bin/bash
@@ -43,6 +44,8 @@ jq --arg digest "$staged" --arg bad_digest "$booted"$'\nunsafe=value' '
 umask 077
 "$WRITER"
 [[ $(stat -c '%a' "$record") == 644 ]]
+[[ $(stat -c '%a' "$boot_queued") == 600 ]]
+grep -Fxq 'null' "$boot_queued"
 [[ $(stat -c '%a' "$SNOSI_RUN_DIR") == 755 ]]
 grep -Eq '^read_at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}\+00:00$' "$record"
 diff -u - <(sed '1d' "$record") <<EXPECTED
@@ -84,12 +87,16 @@ cmp "$record" "$work/complete"
 
 # Simulate the stager publishing between the boot reader starting and the
 # boot reader completing. The older boot read must not replace the record.
-rm "$record"
+rm "$record" "$boot_queued"
+jq '.status.rollbackQueued = false' "$work/fresh.json" >"$work/boot.json"
+mv "$work/boot.json" "$work/fresh.json"
 RACE=yes "$WRITER"
 grep -Fxq 'staged_locked=true' "$record"
+grep -Fxq 'rollback_queued=true' "$record"
+grep -Fxq 'false' "$boot_queued"
 
 # A boot-time write failure leaves nothing consumable or partially published.
-rm "$record"
+rm "$record" "$boot_queued"
 cat >"$work/bin/ln" <<'STUB'
 #!/bin/bash
 exit 1

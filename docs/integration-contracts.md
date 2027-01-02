@@ -380,7 +380,7 @@ It publishes these files together as 1 recoverable transaction (staged in
 | --- | --- | --- |
 | `/var/lib/snosi-health/problems.json` | 0644 root | Format 1: `format`, `schema`, `generated`, `image` (`id`, `version`), `secure`, `client`, and `problems[]` with `id`, `kind`, `detail`, `week`, `first_seen`, `last_seen`, `occurrences`, `reportable`. `detail` holds only v1 report fields whose value passes its v1 property schema; `reportable` is true only when the envelope validates and the record is not local-only: a `tpm_unlock` with `outcome` `ok_after_retry`, `tpm_rc` `PCR_CHANGED` and fewer than 10 `retries` is never reportable ([ADR-0043](adr/0043-keep-routine-tpm-unlock-retries-local.md)). No journal text, command line, path, username, unit instance, hostname, machine ID or boot ID. At most 200 records, none older than 90 days |
 | `/var/lib/snosi-health/details.json` | 0640 root:sudo | Format 1: for each `id`, `kind`, `local` (the detail before sanitizing), `extra` (full unit names, a crash's executable path) and up to 5 journal texts of at most 1024 characters |
-| `/var/lib/snosi-health/state.json`, `journal.cursor` | 0600 root | Private collector state: boot slots, the hashes of the last counted inputs, the updex feature keys, and the system-journal cursor |
+| `/var/lib/snosi-health/state.json`, `journal.cursor` | 0600 root | Private collector state: boot slots and the boot-order flag latched by boot ID, the hashes of the last counted inputs, the updex feature keys, and the system-journal cursor |
 
 Consumers: chairlift's Problems page (both files; `details.json` only for
 `sudo` members), `snosi-health --list`, and Floe's sender
@@ -391,8 +391,9 @@ record and posts it (below). A consumer must accept a `null` `image.id`,
 collector's inputs are other contracts:
 
 - `/run/snosi/update-check` (above), with `error_class`;
-- `bootc status --format json`: `.status.booted.image.version` and
-  `.status.rollback.image.version`;
+- `bootc status --format json`: `.status.booted.image.version`,
+  `.status.rollback.image.version` and `.status.rollbackQueued`; the boot
+  service's sample of the flag is in `/run/snosi/boot-rollback-queued`;
 - `/var/lib/updex/last-run.json`, format 1
   ([updex spec](https://github.com/frostyard/updex/blob/main/docs/specs/last-run-record.md)):
   an absent file or another format is no record; only features of origin
@@ -403,6 +404,18 @@ collector's inputs are other contracts:
   fields validated by core's spec rule 4), and this boot's
   systemd-cryptsetup and kernel lines. The systemd-cryptsetup texts are
   systemd v262's; the Forky sentinel PR body asks for a recheck.
+
+#### Older system starts
+
+A newer rollback deployment's version is not enough to record
+`booted_older_image`: the collector skips the observation when the observed
+`.status.rollbackQueued` is `false`. It prefers the boot service's flag and
+uses live status if the file is missing. Once sampled, the flag is kept for
+this kernel boot ID so a change to the next boot's order does not relabel
+the running boot. A missing or unknown bootc flag keeps the version-only
+check. `held-rollback` still supplies the legacy `how=manual_rollback` label
+on an observation, not evidence of a request. Existing records remain in
+history under the usual retention rule. See [ADR-0086](adr/0086-distinguish-older-default-boots.md).
 
 #### Kernel storage and verification records
 

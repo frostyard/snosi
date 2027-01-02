@@ -615,7 +615,8 @@ identity-bound local staged-package sidecar; the shared library at
 
 The base's `snosi-health.timer` (3 minutes after boot, then hourly, at idle
 priority) runs `snosi-health`, which records failed image units, failed
-stages (the stager's `error_class`), rollbacks, failed sysext updates
+stages (the stager's `error_class`), older boots not excluded by the boot-order
+check, failed sysext updates
 (updex's `last-run.json`), TPM unlock retries, integrity errors, system
 crashes (systemd-coredump with `Storage=none`) and frostyard app problems in
 `/var/lib/snosi-health/problems.json` and `details.json`. It sends nothing;

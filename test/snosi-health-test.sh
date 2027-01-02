@@ -824,6 +824,68 @@ check "an image id outside the enum makes nothing reportable" \
 check "an image id outside the enum is stored as null" test "$(jq -c '.image.id' "$PROBLEMS")" = null
 if validate_problems; then pass "records still validate with an unknown image id"; else fail "records still validate with an unknown image id"; fi
 
+# --- S3. An older default boot, followed by the same pair in a fallback ----
+# Recreate the flags observed on Snow with bootc 1.17.7, on the existing
+# status fixture: O running first after Go back, or O running with N first
+# after systemd-boot falls back. No raw status capture was retained.
+setup_fixture
+status="$FIX/bootc-status.json"
+boot_queued="$HROOT/run/snosi/boot-rollback-queued"
+jq '.status.rollbackQueued = false' "$FIXTURES/base/bootc-status.json" >"$status"
+printf 'outcome=held-rollback\n' >"$HROOT/run/snosi/update-check"
+collect
+check "S3: an older default boot has no record even with held-rollback" \
+    test "$(count_of '.kind == "booted_older_image"')" -eq 0
+jq '.status.rollbackQueued = true' "$FIXTURES/base/bootc-status.json" >"$status"
+collect
+check "S3: queueing another boot after the first collection does not reclassify the running boot" \
+    test "$(count_of '.kind == "booted_older_image"')" -eq 0
+
+# A reboot clears /run. The boot-time sample can also predate a reversal
+# made before the first health collection.
+echo 00000000-0000-0000-0000-000000000031 >"$HROOT/proc/sys/kernel/random/boot_id"
+echo false >"$boot_queued"
+collect
+check "S3: a boot-time sample of false wins over a later true before the first collection" \
+    test "$(count_of '.kind == "booted_older_image"')" -eq 0
+
+rm "$boot_queued"
+echo 00000000-0000-0000-0000-000000000032 >"$HROOT/proc/sys/kernel/random/boot_id"
+printf 'outcome=rollback-queued\n' >"$HROOT/run/snosi/update-check"
+collect
+check "S3: the same pair on an automatic fallback records a reportable occurrence" \
+    jq -e '[.problems[] | select(.kind == "booted_older_image") | [.detail.how, .occurrences, .reportable]] == [["unknown", 1, true]]' "$PROBLEMS"
+older_record=$(problem '.kind == "booted_older_image"')
+
+# A later update boots a newer image. Its lack of an S3 observation neither
+# creates a record for the requested older boot nor deletes prior history.
+echo 00000000-0000-0000-0000-000000000033 >"$HROOT/proc/sys/kernel/random/boot_id"
+jq '.status |= (.booted as $old | .booted = .rollback | .rollback = $old | .rollbackQueued = false)' \
+    "$FIXTURES/base/bootc-status.json" >"$status"
+collect
+check "S3: a newer boot leaves existing older-boot history unchanged" \
+    test "$(problem '.kind == "booted_older_image"')" = "$older_record"
+cp "$status" "$FIX/newer.json"
+jq '.status.rollbackQueued = true' "$FIX/newer.json" >"$status"
+collect
+cp "$FIX/newer.json" "$status"
+collect
+check "S3: queueing and undoing a Go back while running the newer image adds nothing" \
+    test "$(problem '.kind == "booted_older_image"')" = "$older_record"
+
+# An unrequested older start is also a reportable event. An unknown flag
+# deliberately retains the legacy version comparison on that boot.
+older_id=$(jq -r '.[0].id' <<<"$older_record")
+expected=1
+for flag in true null '"false"'; do
+    expected=$((expected + 1))
+    echo "00000000-0000-0000-0000-00000000004$expected" >"$HROOT/proc/sys/kernel/random/boot_id"
+    jq --argjson flag "$flag" '.status.rollbackQueued = $flag' "$FIXTURES/base/bootc-status.json" >"$status"
+    collect
+    check "S3: flag $flag does not silence an unrequested older start" \
+        test "$(occurrences "$older_id")" -eq "$expected"
+done
+
 # --- 3g. pruning and re-sanitizing an older file -------------------------
 setup_fixture
 rm -f "$FIX/events.json" "$FIX/kernel.json" "$FIX/cryptsetup.json" "$FIX/units.json" "$FIX/bootc-status.json"
