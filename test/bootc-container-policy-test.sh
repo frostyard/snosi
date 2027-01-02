@@ -1449,6 +1449,16 @@ run_stager_insufficient_space_fixture() {
 }
 run_stager_insufficient_space_fixture
 
+notify_space_fixture() {
+    local work=$1 expected=$2 label=$3
+    if PATH="$work/bin:$PATH" XDG_RUNTIME_DIR="$work/runtime" XDG_STATE_HOME="$work/user-state" \
+            NOTICE_LOG="$work/sent" bash "$work/notifier" && [[ $(wc -l <"$work/sent") == "$expected" ]]; then
+        pass "$label"
+    else
+        fail "$label"
+    fi
+}
+
 run_space_notice_fixture() {
     local work before locked unlocked notice first second error
     work=$(mktemp -d)
@@ -1458,6 +1468,15 @@ run_space_notice_fixture() {
     locked=$(staged_status "$old" "$manifest" containers-storage true)
     unlocked=$(staged_status "$old" "$manifest" containers-storage false)
     notice="$work/run/update-space-failure"
+    mkdir "$work/runtime"
+    touch "$work/sent"
+    sed "s|NOTICE=/run/snosi/update-space-failure|NOTICE=$notice|" \
+        "$PROJECT_ROOT/shared/snow/tree/usr/libexec/bootc-update-space-notify" >"$work/notifier"
+    cat >"$work/bin/notify-send" <<'EOF'
+#!/bin/bash
+printf 'sent\n' >>"$NOTICE_LOG"
+EOF
+    chmod +x "$work/bin/notify-send"
     error='writing blob: No space left on device'
     run_stager "$work" "$before" "$before" "$before" PULL_RC=1 PULL_ERROR="$error"
     if [[ $CASE_RC != 1 || -e $notice ]]; then
@@ -1472,47 +1491,54 @@ run_space_notice_fixture() {
         PULL_RC=1 PULL_ERROR="$error" REMOTE_MANIFEST=first
     if [[ $CASE_RC != 1 || ! -s $notice || $(stat -c %a "$notice") != 644 ]] ||
             ! grep -Fqx 'error_class=disk_space' "$work/run/update-check"; then
-        fail 'a background pull ENOSPC publishes a readable incident record'
+        fail 'a background pull ENOSPC publishes a readable space failure record'
         return
     fi
-    first=$(cut -d' ' -f1 "$notice")
+    first=$(<"$notice")
+    notify_space_fixture "$work" 1 'the first failure for a digest notifies'
     run_stager "$work" "$before" "$before" "$before" SNOSI_UPDATE_BACKGROUND=1 \
         PULL_RC=1 PULL_ERROR='network is unreachable'
-    if [[ $(cut -d' ' -f1 "$notice") != "$first" ]]; then
-        fail 'a network failure leaves the pending space incident alone'
+    if [[ $(<"$notice") != "$first" ]]; then
+        fail 'a network failure leaves the pending space notice alone'
     fi
     run_stager "$work" "$before" "$before" "$before" SNOSI_UPDATE_BACKGROUND=1 \
         PULL_RC=1 PULL_ERROR="$error"
-    if [[ $(cut -d' ' -f1 "$notice") != "$first" ]]; then
-        fail 'an unknown digest does not make a space retry a new incident'
+    if [[ $(<"$notice") != "$first" ]]; then
+        fail 'an unknown digest keeps the last known digest within the same check history'
     fi
-    rm -f -- "$work/state/bootc-calls"
+    # Restart: both system and user /run vanish, but the home and /var survive.
+    rm -rf -- "${work:?}/run" "${work:?}/runtime"
+    mkdir "$work/run" "$work/runtime"
     run_stager "$work" "$before" "$before" "$before" SNOSI_UPDATE_BACKGROUND=1 REMOTE_MANIFEST=first \
         BOOTC_STAGE_RC=1 BOOTC_STAGE_ERROR='Insufficient free space for ghcr.io/frostyard/snow:latest'
-    if [[ $CASE_RC != 1 || $(cut -d' ' -f1 "$notice") != "$first" ]]; then
-        fail 'a bootc space refusal for the same update keeps the incident ID'
+    if [[ $CASE_RC != 1 || $(<"$notice") != "$first" ]]; then
+        fail 'the same digest has the same space failure record after restart'
     fi
+    notify_space_fixture "$work" 1 'the same failing digest is silent after restart'
     run_stager "$work" "$before" "$before" "$before" SNOSI_UPDATE_BACKGROUND=1 \
         PULL_RC=1 PULL_ERROR="$error" REMOTE_MANIFEST=second
-    second=$(cut -d' ' -f1 "$notice")
+    second=$(<"$notice")
     if [[ -z $second || $second == "$first" ]]; then
-        fail 'a different update gets its own space incident ID'
+        fail 'a different update gets its own space failure record'
     fi
+    notify_space_fixture "$work" 2 'a different failing digest notifies'
     rm -f -- "$work/state/bootc-calls"
     run_stager "$work" "$before" "$locked" "$unlocked" SNOSI_UPDATE_BACKGROUND=1
     if [[ $CASE_RC != 0 || -e $notice || ! -e $work/run/update-staged ]]; then
         fail 'a successful check clears the space notice and still announces the ready update'
     fi
+    # Restart again, without running the notifier between success and restart.
+    rm -rf -- "${work:?}/run" "${work:?}/runtime"
+    mkdir "$work/run" "$work/runtime"
     rm -f -- "$work/state/bootc-calls"
     run_stager "$work" "$before" "$before" "$before" SNOSI_UPDATE_BACKGROUND=1 \
         PULL_RC=1 PULL_ERROR="$error" REMOTE_MANIFEST=second
     local next
-    next=$(cut -d' ' -f1 "$notice")
-    if [[ -n $next && $next != "$second" ]]; then
-        pass 'new space incident after a successful check, including for the same digest'
-    else
-        fail 'the same digest can get a new space incident after success'
+    next=$(<"$notice")
+    if [[ $next == "$second" || ${next%% *} != "${second%% *}" ]]; then
+        fail 'a successful check resets the acknowledgement without changing the digest'
     fi
+    notify_space_fixture "$work" 3 'success while logged out rearms the same digest across restart'
 }
 run_space_notice_fixture
 

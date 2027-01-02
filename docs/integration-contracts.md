@@ -138,7 +138,7 @@ update-check: outcome=current|staged|held-rollback|rollback-queued|failed
               staged_locked=true|false|<empty>, rollback_queued=true|false|<empty>
               error_class=network|registry|signature|disk_space|lock|other   (outcome=failed only)
 update-staged: image=<ref>, digest=sha256:<hex>, staged_at=<timestamp>
-update-space-failure: <incident UUID> <manifest digest or empty>
+update-space-failure: <manifest digest or -> <last-success token or ->
 ```
 
 The stager replaces `update-check` by atomic rename. The four deployment
@@ -221,13 +221,20 @@ at the next restart, without showing the digest.
 On Snow and Snowfield, `bootc-update-stage.service` publishes a readable,
 atomically replaced `update-space-failure` record for `disk_space` failures.
 Direct Varlink invocations do not publish it. Non-space failures leave it
-alone; a completed non-failed check removes it. A retry keeps the incident ID
-unless a different digest is known. The digest comes from the pre-pull manifest
-probe or, if unavailable, the verified pull; it is not used to authorize an
-update. The desktop watches for changes and reads any pending incident at
-login. It acknowledges an incident per user after `notify-send` succeeds,
-with a runtime acknowledgement when writing to the home directory fails.
-Files under `/run`, including the incident record, clear at reboot.
+alone. The digest comes from the pre-pull manifest probe or, if unavailable,
+the verified pull; it does not authorize an update. The desktop watches for
+changes and reads any pending failure at login. It acknowledges the digest
+per user after `notify-send` succeeds. An unknown digest (`-`) is not evidence
+of a new update.
+
+A completed non-failed check removes the pending record and replaces the token
+in `/var/lib/snosi/update-space-success`. Later failure records carry that
+token, so they do not match an acknowledgement from before the success, even
+if the user was logged out during the successful check. Reboot clears the
+pending record under `/run`, not the success token or the acknowledgement in
+`$XDG_STATE_HOME/snosi/update-space-failure.ack` (default state directory:
+`~/.local/state`). If home state cannot be written, a runtime acknowledgement
+can suppress repeat notices until the user runtime directory clears.
 `snosi-update-status --pkg-diff` resolves only an identity-matched
 write-once package sidecar through
 `mkosi.images/base/mkosi.extra/usr/lib/snosi/staged-packages.sh`:

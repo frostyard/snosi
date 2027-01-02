@@ -598,9 +598,11 @@ The base's `bootc-update-stage.timer` uses Podman for needed pulls under
 the strict update policy in
 `/usr/lib/snosi/containers/bootc-policy.json`, stages a checked digest without
 rebooting, and records `/run/snosi/update-check` and
-`/run/snosi/update-staged`. The motd and desktop notifier consume these
-records, which can lag manual deployment changes. `snosi-update-status`
-uses `update-check` as history and reads live bootc state for the next boot.
+`/run/snosi/update-staged`. On Snow and Snowfield it also records background
+space failures in `/run/snosi/update-space-failure`. The MOTD and desktop
+notifiers use recorded state, which can lag manual deployment changes.
+`snosi-update-status` uses `update-check` as history and reads live bootc
+state for the next boot.
 On Snow and Snowfield, the OS, Homebrew and feature (sysext) timers defer
 on metered connections without gating manual updates
 ([ADR-0075](../adr/0075-defer-scheduled-updates-on-metered-connections.md)).

@@ -167,7 +167,7 @@ run_space() {
     PATH="$work/bin:$PATH" XDG_STATE_HOME="$work/state" XDG_RUNTIME_DIR="$work/runtime" \
         HOME="$work" SNOSI_NOTIFY_RETRY_DELAY=0 bash "$work/space-script"
 }
-printf 'incident-one digest-one\n' >"$space"
+printf 'digest-one -\n' >"$space"
 if run_space && diff -u <(printf '%s\n' '--app-name=Snow Linux' '--icon=software-update-available' \
         'Not enough space to update' 'Make some room on your disk. Snow will try again automatically.') "$work/notice"; then
     ok 'space notice gives an action and explains automatic retry'
@@ -180,10 +180,31 @@ if run_space && [[ ! -e $work/notice ]]; then
 else
     fail 'space notice stays acknowledged after the user runtime directory clears'
 fi
+printf '%s\n' '- -' >"$space"
+if run_space && [[ ! -e $work/notice ]]; then
+    ok 'an unknown digest after restart does not override a home acknowledgement'
+else
+    fail 'an unknown digest after restart does not override a home acknowledgement'
+fi
+rm -f "$work/state/snosi/update-space-failure.ack"
+printf '%s\n' '- -' >"$space"
+if run_space && [[ -s $work/notice ]]; then
+    ok 'the first space failure notifies even without a known digest'
+else
+    fail 'the first space failure notifies even without a known digest'
+fi
+rm -f "$work/notice"
+printf 'digest-one -\n' >"$space"
+if run_space && [[ ! -e $work/notice && $(<"$work/state/snosi/update-space-failure.ack") == 'digest-one -' ]]; then
+    ok 'an initially unknown digest is acknowledged once it becomes known without resending'
+else
+    fail 'an initially unknown digest is acknowledged once it becomes known without resending'
+fi
+
 # Prevent writes to the fixture state directory without depending on the UID.
 mv "$work/state" "$work/old-state"
 touch "$work/state"
-printf 'incident-two digest-two\n' >"$space"
+printf 'digest-two -\n' >"$space"
 if run_space 2>/dev/null && [[ -s $work/notice ]]; then
     ok 'a new incident notifies even if the home state directory is unavailable'
 else

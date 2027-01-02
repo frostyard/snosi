@@ -398,8 +398,13 @@ default Podman storage here; migration is limited to the exact legacy OS tag.
 The stager leaves a queued rollback alone and records `rollback-queued`
 instead of staging or unlocking an update. It checks the staged digest
 and writes `/run/snosi/update-check` and `/run/snosi/update-staged`.
-The motd and desktop notifier consume these
-records; `snosi-update-status` reads the check result and live bootc state.
+On Snow and Snowfield the background stager also writes
+`/run/snosi/update-space-failure` for a disk-space failure. Keep the notice
+acknowledgement keyed to the update digest across boots; a successful check
+clears the pending record and invalidates acknowledgements via the token in
+`/var/lib/snosi/update-space-success`. The MOTD and desktop notifiers consume
+the recorded state; `snosi-update-status` reads the check result and live
+bootc state.
 The stager atomically replaces `update-check` with the observed rollback and
 staged versions, stage lock and rollback queue flags. The last output line on
 exit zero carries `snosi-result` tags for that run, not a deployment status.

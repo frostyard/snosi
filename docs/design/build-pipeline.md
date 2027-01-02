@@ -452,16 +452,19 @@ deployment with `bootc upgrade --from-downloaded`, which performs no new fetch.
 A deployment staged from a tag that moved stays locked, so it never applies. No
 reboot is forced. It writes
 `/run/snosi/update-check` atomically on each completed check and maintains
-`/run/snosi/update-staged` for update notices. When bootc reports a queued
-rollback, the stager records `rollback-queued`, removes the staged-update
+`/run/snosi/update-staged` for the ready notice. The Snow and Snowfield
+background service also writes `/run/snosi/update-space-failure` for space
+failures. When bootc reports a queued rollback, the stager records
+`rollback-queued`, removes the staged-update
 notice and leaves the bootc deployments unchanged. The other outcomes are
 `current`, `staged`,
 `held-rollback` and `failed`. The motd and desktop notifier use recorded
 state, which can lag manual deployment changes. The stager's final result
 line distinguishes a verified download from a verified unlock; see the
 [update state contract](../integration-contracts.md#bootc-status-and-update-state).
-The desktop helper is ack-gated per digest and requires `libnotify-bin` on
-graphical products.
+The desktop helpers use `libnotify-bin` on graphical products and remember
+acknowledged digests across restarts. For the space notice, a successful
+check invalidates the acknowledgement using `/var/lib/snosi/update-space-success`.
 
 At shutdown, the `bootc-finalize-staged.service` drop-in syncs `/sysroot` to
 reduce the risk of losing merged `/etc`. It also syncs `/boot` and requests a

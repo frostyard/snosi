@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Snow update space notification",
+  "correction": "Key the per-user space acknowledgement to the manifest digest and a persistent successful-check token, not to a random ID created under /run for a failure. A successful check invalidates old acknowledgements even when nobody is logged in.",
+  "evidence": "Delivery review blocked 2c86a1c3 for repeated notices after restart. The restart fixture in test/bootc-container-policy-test.sh clears both runtime directories and checks suppression for the same digest and rearming after an offline success.",
+  "promoted_to": "AGENTS.md"
+}
