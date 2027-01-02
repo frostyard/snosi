@@ -13,8 +13,8 @@ because Firn's bootc steps declare them.
 
 ## The firn binaries come from the frostyard apt repo
 
-`mkosi.conf` installs `Packages=frostyard-firn=0.15.2` and
-`Packages=frostyard-firn-gui=0.15.2` from [Frostyard APT's trixie main
+`mkosi.conf` installs `Packages=frostyard-firn=0.16.0` and
+`Packages=frostyard-firn-gui=0.16.0` from [Frostyard APT's trixie main
 component](https://repository.frostyard.org/debian/dists/trixie/main/binary-amd64/Packages.gz).
 CI needs no sibling Firn checkout. The two pins select the same release;
 its graphical frontend uses GTK 4 and provides `--kiosk`. The postinst
@@ -53,8 +53,11 @@ a fresh bus, audio stack and Orca for every compositor.
 
 On the local terminal, Firn can use `ckbcomp` and `loadkeys` to load the
 account layout, then restore English (US). Serial and SSH clients map their
-own keys. Disk unlock and MokManager remain English (US); this does not
-change the installed image's startup files.
+own keys. MokManager stays on English (US). For disk passphrases, follow the
+layout shown by Firn: a non-US layout requires both a verified image that
+[advertises startup keyboard support](../../docs/adr/0067-use-the-installed-keyboard-at-disk-unlock.md)
+and a supported layout that Firn can apply locally. If either is missing,
+Firn gives English (US) instructions for the disk passphrase.
 
 ## The product catalog is snosi's
 

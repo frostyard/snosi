@@ -218,9 +218,12 @@ Once you are connected, install with Firn:
    Firn refuses the installer medium, mounted or ambiguous disks, and targets
    that cannot hold the selected bootc installation.
 3. Choose the filesystem and the encryption and Secure Boot settings offered
-   for your hardware. With Firn 0.15.2, the graphical installer turns on disk
+   for your hardware. With Firn 0.16.0, the graphical installer turns on disk
    encryption when it detects a TPM 2.0. Older media can start with
    **No encryption** even with a TPM. You can change the setting on **Security**.
+   When setting a disk passphrase, use the layout shown next to the field.
+   See [Startup keyboard](bootc-secure-operations.md#startup-keyboard) for
+   supported layouts and US fallback. MokManager still uses English (US).
 4. Set the hostname, locale, time zone, and first user and groups. If your
    installer offers the keyboard layout picker on a later page instead of
    **Welcome**, choose your layout there. Add SSH keys and system Flatpaks
@@ -273,7 +276,7 @@ You can enroll it without the installer USB drive or the one-time password:
 4. If it does not match, stop. Do not enroll the key. If it matches, press a
    key to go back and select **Continue**, **Yes**, then **Reboot**.
 
-See [Firn's Secure Boot guide](https://github.com/frostyard/firn/blob/v0.15.2/site/content/guides/secure-boot.md#recover-from-a-missed-enrollment)
+See [Firn's Secure Boot guide](https://github.com/frostyard/firn/blob/v0.16.0/site/content/guides/secure-boot.md#recover-from-a-missed-enrollment)
 for more help with the key menu.
 
 #### Use a verified installer USB drive
