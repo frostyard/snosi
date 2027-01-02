@@ -1,0 +1,29 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Use Ptyxis's translated terminal description as its launcher name."""
+
+import os
+from pathlib import Path
+
+
+desktop = Path(os.environ["BUILDROOT"]) / "usr/share/applications/org.gnome.Ptyxis.desktop"
+lines = []
+main_entry = False
+terminal_names = 0
+for line in desktop.read_bytes().splitlines(keepends=True):
+    if line.startswith(b"["):
+        main_entry = line.rstrip() == b"[Desktop Entry]"
+    if main_entry:
+        if line.startswith((b"Name=", b"Name[")):
+            continue
+        if line.startswith((b"GenericName=", b"GenericName[")):
+            if line.rstrip(b"\r\n") == b"GenericName=Terminal":
+                terminal_names += 1
+            # GLib ranks Name matches before keyword matches such as Lodge's.
+            name = line.removeprefix(b"Generic")
+            lines.append(name if name.endswith(b"\n") else name + b"\n")
+    lines.append(line)
+
+if terminal_names != 1:
+    raise SystemExit(f"{desktop}: expected one GenericName=Terminal in [Desktop Entry]")
+desktop.write_bytes(b"".join(lines))

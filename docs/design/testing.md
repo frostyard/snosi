@@ -37,8 +37,10 @@ suites, and checks the single terminal shortcut, folders-first defaults and
 higher-priority user shortcut and sort choices. It also checks that GTK 4
 retains its stock `true` default without a redundant override. On first start,
 Files copies the GTK 3 value into GTK 4; accounts that already opened Files
-keep their stored GTK 4 value. The desktop-defaults test does not start GNOME
-or perform that copy.
+keep their stored GTK 4 value. The test also runs the Trixie Ptyxis build hook
+on a launcher fixture and calls GLib app search via `gjs` to check its rank
+against a Lodge fixture and its translated name. It does not start GNOME,
+launch a terminal or perform the Files copy.
 
 The separate live VM proof must record the new-account before/after behavior:
 Bazaar store apps appear only after Bazaar's window has been opened once and
