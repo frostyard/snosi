@@ -283,6 +283,7 @@ required_coverage = {
     "mkosi.images/base/mkosi.extra/usr/libexec/snosi-network-is-metered": "update-verification",
     "shared/composition/snow/mkosi.conf": "update-verification",
     "shared/packages/snow/mkosi.conf": "update-verification",
+    "shared/snow/tree/usr/lib/tmpfiles.d/gnome-remote-desktop-state.conf": "credentials",
     "shared/snow/finalize/gsconnect-package.chroot": "publication",
     "shared/snow/finalize/gsconnect-package.py": "publication",
     "shared/snow/finalize/gsconnect-guard.mjs": "publication",

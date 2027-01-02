@@ -25,6 +25,7 @@
     { "glob": "mkosi.images/base/mkosi.conf", "level": "L1", "why": "signing: installs the Frostyard repository key as /usr/lib/systemd/import-pubring.{gpg,pgp}, which verifies sysext manifests" },
     { "glob": "cosign.pub", "level": "L1", "why": "signing: the Cosign public key that verifies published images" },
     { "glob": "shared/security/**", "level": "L1", "why": "credentials: the guard that fails a build that ships a private key" },
+    { "glob": "shared/snow/tree/usr/lib/tmpfiles.d/gnome-remote-desktop-state.conf", "level": "L1", "why": "credentials: sets ownership and modes on the Remote Desktop credential directories" },
     { "glob": "shared/snosi-report/**", "level": "L1", "why": "publication: the opt-in Floe problem-report sender, its timer, preset and consent motd; it sends host data off the machine (ADR-0030)" },
     { "glob": "**/containers/bootc-policy.json", "level": "L1", "why": "update-verification: the strict signed-image policy for bootc updates" },
     { "glob": "**/etc/containers/policy.json", "level": "L1", "why": "update-verification: the system container policy that keeps the Frostyard scopes signed" },

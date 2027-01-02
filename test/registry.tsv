@@ -84,6 +84,7 @@ var-audit-suite-map-test.sh	ci	validate.yml
 frostyard-apt-image-component-test.sh	ci	build-images.yml,validate.yml
 gdm-autologin-scope-test.sh	ci	validate.yml
 grd-no-tpm-access-test.sh	ci	validate.yml
+grd-state-test.py	ci	validate.yml
 geoclue-state-scope-test.py	ci	validate.yml
 github-copilot-url-test.sh	ci	validate.yml
 github-release-create-test.sh	ci	validate.yml

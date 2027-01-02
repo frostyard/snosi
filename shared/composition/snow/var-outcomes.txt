@@ -174,7 +174,7 @@ lib/flatpak/repo/**	discard
 lib/gdm3/greeter-dconf-defaults	discard
 lib/ghostscript/fonts/**	discard
 lib/git	discard
-lib/gnome-remote-desktop	discard
+lib/gnome-remote-desktop/.local/share/gnome-remote-desktop	tmpfiles
 lib/grub/ucf/grub.previous	discard
 lib/machines	discard
 # auto-update caches a debconf choice for dpkg triggers; runtime mandb does
