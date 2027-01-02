@@ -16,10 +16,18 @@ package list on Trixie and Forky. Keep Recommends disabled, including
 `mozc-utils-gui`. Do not add spelling dictionaries or set input sources,
 source order, locale or login-screen defaults.
 
-Both suites' Mozc debs include `ibus-mozc-gnome-initial-setup.desktop`.
-Its script can prepend `mozc-jp` to the user's source list. Replace that
-conffile with a `Hidden=true` entry via the Snow extra tree after dpkg.
-Leave engine registration and the separate Xwayland helper alone.
+Replace both Mozc login conffiles with `Hidden=true` entries via the Snow
+extra tree after dpkg:
+
+- `ibus-mozc-gnome-initial-setup.desktop` can prepend `mozc-jp` to the
+  user's source list.
+- `ibus-mozc-launch-xwayland.desktop` runs `xrefresh` at GNOME Wayland
+  login to start Xwayland early for the IBus X11 bridge (`ibus-x11`).
+  Let X11 clients start Xwayland when needed instead.
+
+Leave IBus engine registration intact. These are the only XDG autostart
+entries added by the engines and their required package delta on either
+suite; those packages add no systemd units.
 
 ## Consequences
 

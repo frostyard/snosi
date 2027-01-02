@@ -1,0 +1,6 @@
+# Override the Debian conffile after package installation. Leave Xwayland
+# to start on demand instead of starting it at every GNOME Wayland login.
+[Desktop Entry]
+Type=Application
+Name=Mozc Xwayland Startup
+Hidden=true

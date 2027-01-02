@@ -352,6 +352,14 @@ partition, update, and boot contracts are retained as history in
 On Snow and Snowfield, open **Settings → Keyboard → Add Input Source**.
 Choose **Japanese (Mozc)**, **Korean (Hangul)** or **Chinese (Intelligent
 Pinyin)**; use the **⋮** button to search for a language if it isn't listed.
+Use **Super+Space** to switch between added sources.
+
+Mozc and Hangul start in Latin mode when first used:
+
+- **Japanese (Mozc):** Open the top-bar input menu and choose **Input Mode
+  (A) → Hiragana**. Choose **Direct input** in the same submenu to go back.
+- **Korean (Hangul):** Press **Shift+Space** to toggle between Latin and
+  Hangul while the Korean source is active.
 
 ### Fingerprint readers
 
