@@ -503,6 +503,7 @@ fi
 refresh_stage_status
 echo "Staging update: $image ($pulled), locked until verified"
 withdraw_staged_notice
+stage_rc=0
 if [[ "$transport" == "containers-storage" ]]; then
     # The spec already follows containers-storage:<image> — the steady state
     # after the FIRST staged update flips the transport. `bootc switch` to an
@@ -510,9 +511,17 @@ if [[ "$transport" == "containers-storage" ]]; then
     # returns before staging when new_spec == host.spec), which left every
     # install unable to take a second update while this script reported
     # success (root-caused 2026-07-06 on minisnow).
-    cap transfer_exec bootc upgrade --quiet --download-only
+    cap transfer_exec bootc upgrade --quiet --download-only || stage_rc=$?
 else
-    cap transfer_exec bootc switch --quiet --download-only --transport containers-storage "$image"
+    cap transfer_exec bootc switch --quiet --download-only --transport containers-storage "$image" || stage_rc=$?
+fi
+if (( stage_rc != 0 )); then
+    # The signed pull and package capture finished. Keep the durably flushed
+    # cache on a normal space refusal, but not on an interrupted import.
+    if (( stage_rc < 126 )) && [[ $(classify_error) == disk_space ]] && ! transfer_complete; then
+        transfer_failed=true
+    fi
+    exit "$stage_rc"
 fi
 
 # Verify bootc staged the image the strict policy accepted AND that it left the

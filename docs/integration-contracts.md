@@ -117,6 +117,10 @@ the booted manifest, it skips the pull without setting or clearing the
 marker. This never authorizes staging. Before attempting a pull, write a
 durable marker. A successful transfer, a normal pull error, or the managed
 pull-stop handler syncs the private filesystem before removing the marker.
+The stager also does this when bootc exits normally with a disk-space refusal
+at staging, after the signed pull and package-list capture. This preserves
+the cache for the next pull without treating the refusal as a successful
+stage ([ADR-0086](adr/0086-keep-finished-downloads-after-a-space-refusal.md)).
 The units send TERM to the service cgroup and allow 90 seconds to stop
 before escalating to KILL; they stop before unmounting `/var/lib`. The
 preflight unmounts leftover private mounts and resets a marked store before

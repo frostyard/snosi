@@ -1434,13 +1434,14 @@ run_stager_insufficient_space_fixture() {
     before=$(staged_status "$old" '' containers-storage false)
     run_stager "$work" "$before" "$before" "$before" BOOTC_STAGE_RC=1 BOOTC_STAGE_ERROR="$error"
     if [[ $CASE_RC -eq 1 ]] &&
+            [[ ! -e $work/run/transfer-fixture/state/download-in-progress ]] &&
             grep -Fqx 'outcome=failed' "$work/run/update-check" &&
             grep -Fqx 'error_class=disk_space' "$work/run/update-check" &&
             grep -Fqx "$error" "$work/output" &&
             ! grep -Fq "$error" "$work/run/update-check"; then
-        pass 'a bootc insufficient-space refusal records disk_space without the error text'
+        pass 'a bootc insufficient-space refusal keeps the cache and records disk_space without the error text'
     else
-        fail "bootc insufficient-space refusal was not recorded as disk_space (rc=$CASE_RC; check: $(<"$work/run/update-check"))"
+        fail "bootc insufficient-space refusal did not preserve the cache or report disk_space (rc=$CASE_RC; check: $(<"$work/run/update-check"))"
     fi
 }
 run_stager_insufficient_space_fixture
@@ -1484,7 +1485,7 @@ run_stager_hostile_env_fixture
 
 run_transfer_fixture() {
     local kind=$1 work before locked unlocked fixture graph marker
-    local expected=yes pull_rc=0 import_rc=0 stop="" remote_manifest="" booted=$old
+    local expected=yes pull_rc=0 import_rc=0 import_error="" stop="" remote_manifest="" booted=$old
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
     make_stager_fixture "$work"
@@ -1518,6 +1519,10 @@ STUB
         pull-error) pull_rc=125 ;;
         pull-signal) pull_rc=143 ;;
         import-error) import_rc=1 ;;
+        import-signal)
+            import_rc=143
+            import_error='No space left on device'
+            ;;
         clean-stop|crash) stop=$kind ;;
         current|current-dirty)
             remote_manifest='{"schemaVersion":2,"image":"booted fixture"}'
@@ -1556,8 +1561,8 @@ STUB
     locked=$(staged_status "$old" "$manifest" containers-storage true)
     unlocked=$(staged_status "$old" "$manifest" containers-storage false)
     run_stager "$work" "$before" "$locked" "$unlocked" EXPECT_CACHE_SENTINEL="$expected" \
-        LEGACY_RM_RC=2 PULL_RC="$pull_rc" BOOTC_STAGE_RC="$import_rc" TERM_AT="$stop" \
-        REMOTE_MANIFEST="$remote_manifest"
+        LEGACY_RM_RC=2 PULL_RC="$pull_rc" BOOTC_STAGE_RC="$import_rc" BOOTC_STAGE_ERROR="$import_error" \
+        TERM_AT="$stop" REMOTE_MANIFEST="$remote_manifest"
     case $kind in
         healthy|interrupted|mount)
             if [[ $CASE_RC == 0 && -f $graph/downloaded && -f $fixture/legacy/unrelated-image &&
@@ -1614,6 +1619,14 @@ STUB
                 fail "$kind did not leave the marker and cache alone ($(cat "$work/output"))"
             fi
             ;;
+        import-signal)
+            if [[ $CASE_RC == 143 && -f $marker && ! -e $work/state/store-synced ]] &&
+                  grep -Fqx "$import_error" "$work/output"; then
+                pass 'a signaled import leaves the marker even if it logged a space error'
+            else
+                fail "signaled import did not leave the marker (rc=$CASE_RC; output: $(<"$work/output"))"
+            fi
+            ;;
         pull-signal|import-error|crash)
             if [[ $CASE_RC != 0 && -f $marker && ! -e $work/state/store-synced ]]; then
                 pass "$kind leaves a marker for the next run to discard the cache"
@@ -1623,7 +1636,7 @@ STUB
             ;;
     esac
 }
-for scenario in healthy interrupted mount reset-fails unsafe pull-error pull-signal import-error clean-stop crash current current-dirty; do
+for scenario in healthy interrupted mount reset-fails unsafe pull-error pull-signal import-error import-signal clean-stop crash current current-dirty; do
     run_transfer_fixture "$scenario"
 done
 
