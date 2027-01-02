@@ -1,6 +1,7 @@
 #!/usr/bin/python3
-"""Check that Snow hides Debian chooser entries and launchers without deleting data."""
+"""Check that Snow hides Debian chooser entries and disables unwanted launchers."""
 
+from configparser import ConfigParser
 from pathlib import Path
 import os
 import subprocess
@@ -28,6 +29,16 @@ def main() -> None:
 
     composition = COMPOSITION.read_text()
     assert "PostInstallationScripts=%D/shared/snow/scripts/postinstall/snow.postinst.chroot" in composition
+
+    # Mozc's Debian conffile is replaced after package installation, not via skel.
+    assert "ExtraTrees=%D/shared/snow/tree" in lines
+    mask = ROOT / "shared/snow/tree/etc/xdg/autostart/ibus-mozc-gnome-initial-setup.desktop"
+    entry = ConfigParser(interpolation=None)
+    with mask.open() as f:
+        entry.read_file(f)
+    assert entry["Desktop Entry"]["Type"] == "Application"
+    assert entry["Desktop Entry"]["Hidden"] == "true"
+    assert "Exec" not in entry["Desktop Entry"]
 
     # Both suites include the same neutral Snow composition.
     assert (ROOT / "mkosi.profiles/snow/mkosi.conf").read_text().find("shared/composition/snow/mkosi.conf") >= 0

@@ -1,0 +1,6 @@
+# Override the Debian conffile after package installation. Its setup script
+# can prepend Mozc to the user's GNOME input sources at login.
+[Desktop Entry]
+Type=Application
+Name=Mozc GNOME Initial Setup
+Hidden=true
