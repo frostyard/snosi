@@ -373,10 +373,11 @@ required_coverage = {
     "mkosi.profiles/firn-installer/mkosi.conf": "destructive-disk-operations",
     "shared/firn-installer/catalog.json": "installer",
 }
-# Snow's composition also loads the site rc hook; require both boundaries.
+# The shared Snow composition also wires the completion hooks; require authentication coverage.
 completion_coverage = {
     "shared/composition/snow/mkosi.conf": "authentication",
     "shared/snow/scripts/postinstall/brew-completion.chroot": "authentication",
+    "shared/snow/scripts/postinstall/brew-zsh-completion.chroot": "authentication",
     "shared/snow/tree/etc/bash_completion.d/snow-brew.sh": "authentication",
 }
 dpkg_coverage = (

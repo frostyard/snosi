@@ -57,6 +57,9 @@ The Snow extension fixtures also use `gjs`, `glib-compile-schemas`, and
 Debian completion loader to check the startup guards, lazy compatibility
 fallback, and user precedence. It does not open a graphical terminal.
 
+`test/snow-brew-zsh-completion.test.mjs` uses Zsh to check that the startup
+fragment makes a symlinked completion visible to the user’s `compinit`.
+
 `test/snow-flatpak-update-test.py` uses Debian/Ubuntu's `/usr/bin/python3`,
 `flatpak`, `python3-gi` and `gir1.2-flatpak-1.0`. It tests opt-out and the
 NetworkManager decision, and uses a disposable Flatpak remote and loopback

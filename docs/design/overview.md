@@ -551,7 +551,9 @@ environment when brew is installed.
 Snow and Snowfield enable option completion for Homebrew commands on `PATH`
 that ship Bash completions. It applies to interactive Bash in both login and
 non-login terminals, including Ptyxis on Trixie and Igloo on Forky, without a
-change to personal startup files. Zsh and Fish are unchanged.
+change to personal startup files. Interactive Zsh adds Homebrew’s completion
+path for the Homebrew owner before reading personal startup files, without
+starting completion itself. Fish is unchanged.
 
 The Snow composition adds the Bash hook to the packaged `/etc/bash.bashrc`
 after dpkg at build time. The hook skips root, mismatched real and effective

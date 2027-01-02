@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Append after dpkg, keeping Debian's defaults. Use zshenv so even a user's
+# .zshenv or .zprofile can run compinit after the path is set.
+rc=/etc/zsh/zshenv
+marker='# Snow Homebrew Zsh completion'
+test -f "$rc" || exit 1
+if ! grep -Fqx "$marker" "$rc"; then
+    printf '\n%s\n' "$marker" >> "$rc"
+    cat >> "$rc" <<'ZSH'
+# Completion functions are code owned by the Homebrew account.
+() {
+    [[ -o interactive && -o rcs && -o globalrcs ]] || return 0
+    (( UID == EUID && EUID != 0 )) || return 0
+    local prefix=/home/linuxbrew/.linuxbrew
+    local site=$prefix/share/zsh/site-functions
+    [[ -O /home/linuxbrew && -O $prefix && -O $site && -d $site && -x $prefix/bin/brew ]] || return 0
+    if (( ! ${fpath[(Ie)$site]} )); then
+        fpath+=("$site")
+    fi
+}
+ZSH
+fi
