@@ -1,7 +1,6 @@
 # Default ignore globs for snosi-etc-diff (one per line, relative to /etc,
-# shell glob syntax matched against the full relative path).
-# These are expected to differ on every healthy installed system; reporting
-# them would train users to dismiss the drift report.
+# Bash glob syntax matched against the full relative path).
+# These can differ on healthy installed systems without a local config edit.
 
 # Machine identity, committed/generated at first boot or install time.
 machine-id
@@ -52,9 +51,13 @@ tuned/active_profile
 tuned/profile_mode
 tuned/ppd_base_profile
 modprobe.d/tuned.conf
-console-setup/cached_setup_keyboard.sh
 default/keyboard
 fwupd/fwupd.conf
+
+# setupcon writes keymaps, font/map copies and helper scripts with the
+# cached_ prefix. Debian's console-setup postrm also reserves this prefix
+# for cleanup. Match only a basename directly under console-setup.
+console-setup/cached_+([^/])
 
 # NOTE: /etc/systemd is deliberately NOT ignored. Runtime-created
 # enablement symlinks are A-class (hidden unless --added), while a

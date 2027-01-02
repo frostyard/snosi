@@ -292,7 +292,7 @@ else
     record_fail "a successful empty diff clears the old report and hash"
 fi
 
-echo "# snosi-etc-drift-report filters only the two exact no-ops"
+echo "# snosi-etc-drift-report with the shipped ignore rules"
 LIVE="$DRIFT/live"
 PRISTINE="$DRIFT/image"
 mkdir -p "$DRIFT/bin" "$LIVE"/{tuned,systemd/system} "$PRISTINE"/{tuned,systemd/system}
@@ -351,6 +351,31 @@ report_filter() {
     fi
 }
 
+# A regenerated keymap, removed font and added translation map exercise
+# all three change classes. The cache namespace must not match nested files.
+for tree in "$PRISTINE" "$LIVE"; do
+    mkdir -p "$tree/console-setup/cached_local"
+    printf 'map\n' > "$tree/console-setup/cached_UTF-8_del.kmap.gz"
+    printf 'remap\n' > "$tree/console-setup/remap.inc"
+    printf 'local map\n' > "$tree/console-setup/cached_local/custom.kmap.gz"
+done
+printf 'new map\n' > "$LIVE/console-setup/cached_UTF-8_del.kmap.gz"
+printf 'font\n' > "$PRISTINE/console-setup/cached_Lat15-Terminus16.psf.gz"
+printf 'translation\n' > "$LIVE/console-setup/cached_ISO-8859-15.acm.gz"
+printf 'vendor font map\n' > "$LIVE/console-setup/cached_userfontmap"
+for helper in keyboard font terminal; do
+    printf 'image\n' > "$PRISTINE/console-setup/cached_setup_$helper.sh"
+    printf 'regenerated\n' > "$LIVE/console-setup/cached_setup_$helper.sh"
+done
+assert_eq 'report is empty with only console-setup cache drift' "$(report_filter)" ''
+assert_eq 'list --added also skips console-setup caches' "$("$DRIFT/diff" --machine --added)" ''
+printf 'local edit\n' >> "$LIVE/console-setup/remap.inc"
+printf 'local edit\n' >> "$LIVE/console-setup/cached_local/custom.kmap.gz"
+assert_eq 'report keeps console-setup configuration edits' "$(report_filter)" \
+    $'M\tconsole-setup/cached_local/custom.kmap.gz\nM\tconsole-setup/remap.inc'
+rm -r "$LIVE/console-setup" "$PRISTINE/console-setup"
+
+echo "# snosi-etc-drift-report filters the exact TuneD and remote desktop no-ops"
 image_cmdline=$'# TuneD settings\nTUNED_BOOT_CMDLINE=\nTUNED_BOOT_INITRD_ADD=\n'
 live_cmdline=${image_cmdline/TUNED_BOOT_CMDLINE=/TUNED_BOOT_CMDLINE=\"\"}
 printf '%s' "$image_cmdline" > "$PRISTINE/tuned/bootcmdline"
